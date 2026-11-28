@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vadi Kaçışı 2035</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="canvas-root"></div>
+
+    <!-- Floating Comic World Popups & Survivor Shout Callouts -->
+    <div id="callout-layer"></div>
+    <div id="popup-layer"></div>
+
+    <!-- Gameplay HUD -->
+    <div id="hud" class="hud hidden">
+      <!-- Top Row: Left (Pause + Status) | Right (ONLY Reputation + Camera) -->
+      <div class="hud-top">
+        <div class="hud-top-left">
+          <button id="btn-pause" class="field-btn pause-btn" title="Durdur / Devam Et (P)">
+            <span id="ico-pause" class="ico-slot"></span>
+            <span id="pause-btn-label" class="btn-lbl">DURDUR</span>
+            <span class="key-tag">P</span>
+          </button>
+
+          <div class="field-plate status-plate">
+            <div class="status-head">
+              <div class="mode-cluster">
+                <span id="ico-mode" class="ico-slot mode-ico"></span>
+                <span id="mode-label" class="mode-text">KAÇIŞ-35</span>
+              </div>
+              <div class="seat-cluster" title="Araç Yolcu Koltukları">
+                <span id="seat-pips" class="seat-pips"></span>
+                <span id="val-seats" class="seat-count">0/4</span>
+              </div>
+              <span id="speed-readout" class="speed-val">0 KM/S</span>
+            </div>
+
+            <div class="meters">
+              <div class="meter-row">
+                <span id="ico-battery" class="ico-slot m-ico c-teal"></span>
+                <div class="meter-track"><div id="bar-battery" class="meter-fill f-teal" style="width: 100%"></div></div>
+                <span id="val-battery" class="meter-num">100</span>
+              </div>
+              <div class="meter-row">
+                <span id="ico-hull" class="ico-slot m-ico c-ochre"></span>
+                <div class="meter-track"><div id="bar-hull" class="meter-fill f-ochre" style="width: 100%"></div></div>
+                <span id="val-hull" class="meter-num">100</span>
+              </div>
+              <div class="meter-row">
+                <span id="ico-health" class="ico-slot m-ico c-pine"></span>
+                <div class="meter-track"><div id="bar-health" class="meter-fill f-pine" style="width: 100%"></div></div>
+                <span id="val-health" class="meter-num">100</span>
+              </div>
+              <div id="stamina-row" class="meter-row hidden">
+                <span id="ico-stamina" class="ico-slot m-ico c-moss"></span>
+                <div class="meter-track"><div id="bar-stamina" class="meter-fill f-moss" style="width: 100%"></div></div>
+                <span id="val-stamina" class="meter-num">100</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top-Right: STRICTLY Reputation + Camera -->
+        <div class="hud-top-right">
+          <div class="field-plate rep-plate" title="İtibar Puanı">
+            <span id="ico-rep" class="ico-slot c-ochre"></span>
+            <span class="rep-lbl">İTİBAR</span>
+            <span id="val-rep" class="rep-val">50</span>
+          </div>
+
+          <button id="btn-cam" class="field-btn cam-btn" title="Kamera Bakışı Değiştir (C)">
+            <span id="ico-cam" class="ico-slot"></span>
+            <span id="cam-label" class="btn-lbl">3. KİŞİ</span>
+            <span class="key-tag">C</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Transient Notification Strip & Context Prompt -->
+      <div id="toast-box" class="toast-box"></div>
+      <div id="context-prompt" class="context-prompt hidden"></div>
+
+      <!-- Bottom Row: Compact Action Dock (Left) + Field Radar (Right) -->
+      <div class="hud-bottom">
+        <div class="field-plate dock-compact">
+          <button id="btn-item-battery" class="dock-slot" title="Enerji Hücresi Kullan (1)">
+            <span class="slot-key">1</span>
+            <span id="ico-slot-battery" class="ico-slot c-teal"></span>
+            <span id="cnt-battery" class="slot-cnt">1</span>
+          </button>
+          <button id="btn-item-scrap" class="dock-slot" title="Tamir Kiti Kullan (2)">
+            <span class="slot-key">2</span>
+            <span id="ico-slot-scrap" class="ico-slot c-ochre"></span>
+            <span id="cnt-scrap" class="slot-cnt">1</span>
+          </button>
+          <button id="btn-item-medkit" class="dock-slot" title="Medkit Kullan (3)">
+            <span class="slot-key">3</span>
+            <span id="ico-slot-medkit" class="ico-slot c-pine"></span>
+            <span id="cnt-medkit" class="slot-cnt">1</span>
+          </button>
+
+          <span class="dock-sep"></span>
+
+          <button id="btn-pulse" class="dock-action dock-teal" title="Sonik Korna / İtme (Space)">
+            <span id="ico-pulse" class="ico-slot"></span>
+            <span class="dock-meta">
+              <span id="pulse-label" class="dock-lbl">SONİK</span>
+              <span id="pulse-cd" class="dock-sub">SPC</span>
+            </span>
+          </button>
+
+          <button id="btn-toggle-car" class="dock-action dock-ochre" title="Araçtan İn / Araca Bin (E)">
+            <span id="ico-door" class="ico-slot"></span>
+            <span class="dock-meta">
+              <span id="car-toggle-label" class="dock-lbl">İN</span>
+              <span class="dock-sub">E</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="radar-cluster">
+          <div class="radar-frame">
+            <canvas id="minimap" width="132" height="132"></canvas>
+          </div>
+          <div class="radar-readout">
+            <span class="rad-stat" title="Tahliye Tepesi Mesafesi">
+              <span id="ico-goal" class="ico-slot c-pine"></span>
+              <span id="goal-dist">1150m</span>
+            </span>
+            <span class="rad-sep"></span>
+            <span id="horde-chip" class="rad-stat" title="Sürü Mesafesi">
+              <span id="ico-horde" class="ico-slot c-alert"></span>
+              <span id="horde-dist">58m</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-overlay" class="overlay hidden">
+      <div class="sheet pause-sheet">
+        <div class="sheet-kicker">DURAKLATILDI</div>
+        <h2>KAÇIŞ BEKLEMEDE</h2>
+        <div id="pause-zone" class="pause-sub">Bölge: Çamlı Vadi</div>
+
+        <div id="pause-crew-box" class="pause-crew-box hidden">
+          <div class="mini-head">KURTARILAN EKİP</div>
+          <div id="pause-crew-list" class="pause-crew-list"></div>
+        </div>
+
+        <div class="pause-actions">
+          <button id="btn-resume" class="cta-btn cta-primary">
+            <span id="ico-resume" class="ico-slot"></span>
+            <span>DEVAM ET</span>
+          </button>
+          <button id="btn-mute" class="cta-btn cta-secondary">
+            <span id="ico-mute" class="ico-slot"></span>
+            <span id="mute-label">SES: AÇIK</span>
+          </button>
+          <button id="btn-pause-restart" class="cta-btn cta-ghost">
+            <span id="ico-pause-restart" class="ico-slot"></span>
+            <span>YENİDEN BAŞLAT</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dilemma Choice Modal -->
+    <div id="choice-modal" class="overlay hidden">
+      <div class="sheet choice-sheet">
+        <div class="choice-top">
+          <div id="choice-avatar" class="choice-emblem"></div>
+          <div class="choice-id">
+            <div class="sheet-kicker">YOL KENARI KARARI</div>
+            <h2 id="choice-title">Mekanik Kerem</h2>
+            <div id="choice-perk" class="choice-perk"></div>
+          </div>
+          <div id="choice-seats-badge" class="seats-tag">0 / 4</div>
+        </div>
+
+        <p id="choice-story" class="choice-story"></p>
+
+        <div id="choice-overload-warn" class="warn-strip hidden">
+          Araç koltukları dolu. Yine de kurtarırsan yolcular kasaya sıkışır ve araç hızı düşer.
+        </div>
+
+        <div id="choice-buttons" class="choice-buttons"></div>
+      </div>
+    </div>
+
+    <!-- Start Title Overlay -->
+    <div id="start-overlay" class="overlay">
+      <div class="sheet title-sheet">
+        <div class="title-header">
+          <span class="sheet-kicker">2035 KIRSAL TAHLİYE</span>
+          <h1>VADİ KAÇIŞI</h1>
+          <p class="lead-copy">
+            2035 model elektrikli pickup’ın <strong>KAÇIŞ-35</strong> ile enfekte sürüden sıyrılıp
+            <strong>Tahliye Tepesi’ne (1160m)</strong> ulaş. Ağaçlarda, kulübelerde ve mağaralarda
+            saklanan insanları bulup kimi kurtaracağına karar ver.
+          </p>
+        </div>
+
+        <div class="key-grid">
+          <div class="key-item"><kbd>W A S D</kbd><span>Sürüş / Yürüyüş</span></div>
+          <div class="key-item"><kbd>E</kbd><span>Pickup’tan İn / Bin</span></div>
+          <div class="key-item"><kbd>SPACE</kbd><span>Sonik Korna / İtme</span></div>
+          <div class="key-item"><kbd>C</kbd><span>3. Kişi / 1. Kişi Kamera</span></div>
+          <div class="key-item"><kbd>1 2 3</kbd><span>Enerji / Tamir / Medkit</span></div>
+          <div class="key-item"><kbd>P / ESC</kbd><span>Durdur / Başlat</span></div>
+        </div>
+
+        <div class="field-note">
+          <strong>Saha Notu:</strong> Araç hasarı ile kendi canın ayrıdır. Pickup bozulursa yaya
+          kalırsın; yanında <strong>[2] Tamir Kiti</strong> kullanarak tekrar çalıştırabilir veya
+          yaya kaçmaya devam edebilirsin.
+        </div>
+
+        <button id="btn-start" class="cta-btn cta-primary start-cta">
+          <span id="ico-start" class="ico-slot"></span>
+          <span>KAÇIŞA BAŞLA</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- End Summary Overlay -->
+    <div id="end-overlay" class="overlay hidden">
+      <div class="sheet end-sheet">
+        <div id="end-badge" class="sheet-kicker">TAHLİYE TAMAMLANDI</div>
+        <h2 id="end-title">Tahliye Tepesi'ne Ulaştın</h2>
+        <p id="end-subtitle" class="lead-copy"></p>
+
+        <div class="end-metrics">
+          <div class="metric-tile">
+            <span class="m-val" id="es-rescued">0</span>
+            <span class="m-lbl">Kurtarılan</span>
+          </div>
+          <div class="metric-tile">
+            <span class="m-val" id="es-rep">50</span>
+            <span class="m-lbl">İtibar</span>
+          </div>
+          <div class="metric-tile">
+            <span class="m-val" id="es-rank">Lider</span>
+            <span class="m-lbl">Unvan</span>
+          </div>
+          <div class="metric-tile">
+            <span class="m-val" id="es-time">00:00</span>
+            <span class="m-lbl">Süre</span>
+          </div>
+        </div>
+
+        <div class="log-panel">
+          <div class="mini-head">KARAR KAYDI</div>
+          <ul id="end-log-list"></ul>
+        </div>
+
+        <button id="btn-restart" class="cta-btn cta-primary">
+          <span id="ico-restart" class="ico-slot"></span>
+          <span>YENİDEN OYNA</span>
+        </button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

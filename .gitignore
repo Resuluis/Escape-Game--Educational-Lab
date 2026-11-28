@@ -1,0 +1,23 @@
+# Design references / moodboard
+moodboard/
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# macOS & OS files
+.DS_Store
+Thumbs.db
+
+# Environment & local overrides
+.env
+.env.*
+*.local
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*

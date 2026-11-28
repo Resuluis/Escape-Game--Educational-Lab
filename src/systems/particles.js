@@ -1,0 +1,209 @@
+import * as THREE from 'three';
+
+export class ParticleSystem {
+  constructor(scene) {
+    this.scene = scene;
+    this.particles = [];
+    this.rings = [];
+
+    this.dustGeo = new THREE.DodecahedronGeometry(0.32, 0);
+    this.starGeo = new THREE.OctahedronGeometry(0.24, 0);
+    this.ringGeo = new THREE.RingGeometry(0.85, 1.0, 28);
+    this.ringGeo.rotateX(-Math.PI / 2);
+  }
+
+  spawnDust(pos, count = 2, color = 0xe6d7ba) {
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.72,
+      });
+      const mesh = new THREE.Mesh(this.dustGeo, mat);
+      mesh.position.set(
+        pos.x + (Math.random() - 0.5) * 1.1,
+        pos.y + 0.35,
+        pos.z + (Math.random() - 0.5) * 1.1
+      );
+      const s = 0.65 + Math.random() * 0.7;
+      mesh.scale.setScalar(s);
+      this.scene.add(mesh);
+
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 1.6, 1.2 + Math.random() * 1.2, (Math.random() - 0.5) * 1.6),
+        life: 0.55 + Math.random() * 0.25,
+        maxLife: 0.8,
+        grow: 1.5,
+        spin: 2.0,
+      });
+    }
+  }
+
+  // Dark cartoon engine smoke rising from a broken-down pickup hood (or cabin chimney!)
+  spawnSmoke(pos, dark = true) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: dark ? 0x4b5258 : 0xd6d2c7,
+      transparent: true,
+      opacity: dark ? 0.72 : 0.52,
+    });
+    const mesh = new THREE.Mesh(this.dustGeo, mat);
+    mesh.position.set(
+      pos.x + (Math.random() - 0.5) * 0.45,
+      pos.y,
+      pos.z + (Math.random() - 0.5) * 0.45
+    );
+    mesh.scale.setScalar(0.55 + Math.random() * 0.35);
+    this.scene.add(mesh);
+
+    this.particles.push({
+      mesh,
+      vel: new THREE.Vector3((Math.random() - 0.5) * 0.6, 2.2 + Math.random() * 1.1, (Math.random() - 0.5) * 0.6),
+      life: 1.05,
+      maxLife: 1.05,
+      grow: 1.65,
+      spin: 1.4,
+    });
+  }
+
+  // Heavy mud clods spraying off tires in boggy mud pits
+  spawnMudSplash(pos, count = 3) {
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0x523b26 : 0x3f2d1d,
+        transparent: true,
+        opacity: 0.92,
+      });
+      const mesh = new THREE.Mesh(this.dustGeo, mat);
+      mesh.position.set(
+        pos.x + (Math.random() - 0.5) * 1.4,
+        pos.y + 0.28,
+        pos.z + (Math.random() - 0.5) * 1.2
+      );
+      mesh.scale.setScalar(0.45 + Math.random() * 0.45);
+      this.scene.add(mesh);
+
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(
+          (Math.random() - 0.5) * 4.2,
+          2.6 + Math.random() * 2.2,
+          (Math.random() - 0.5) * 4.2
+        ),
+        life: 0.55 + Math.random() * 0.2,
+        maxLife: 0.75,
+        grow: -0.35,
+        spin: 7.5,
+        gravity: 11.0,
+      });
+    }
+  }
+
+  // Clean cartoon cloud poof when a knocked-out zombie vanishes
+  spawnKoPoof(pos) {
+    for (let i = 0; i < 6; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0xf5efe2 : 0xfacc15,
+        transparent: true,
+        opacity: 0.9,
+      });
+      const mesh = new THREE.Mesh(i % 2 === 0 ? this.dustGeo : this.starGeo, mat);
+      const a = (i / 6) * Math.PI * 2;
+      mesh.position.set(pos.x + Math.cos(a) * 0.35, pos.y + 0.45, pos.z + Math.sin(a) * 0.35);
+      mesh.scale.setScalar(0.85);
+      this.scene.add(mesh);
+
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(Math.cos(a) * 2.6, 2.2 + Math.random() * 1.4, Math.sin(a) * 2.6),
+        life: 0.55,
+        maxLife: 0.55,
+        grow: 1.1,
+        spin: 5.5,
+      });
+    }
+  }
+
+  // Playful non-gory cartoon stars on bumper bonk or pickup!
+  spawnBurst(pos, color = 0xfacc15, count = 7) {
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 1.0,
+      });
+      const mesh = new THREE.Mesh(this.starGeo, mat);
+      mesh.position.set(pos.x, pos.y + 1.2, pos.z);
+      this.scene.add(mesh);
+
+      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.5;
+      const spd = 3.2 + Math.random() * 3.5;
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(Math.cos(angle) * spd, 3.8 + Math.random() * 2.5, Math.sin(angle) * spd),
+        life: 0.65,
+        maxLife: 0.65,
+        grow: -0.6,
+        spin: 8.5,
+        gravity: 9.5,
+      });
+    }
+  }
+
+  // Cyan sonic repulsor ring wave
+  spawnSonicRing(pos, maxRadius = 13.5, color = 0x38f2ff) {
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const mesh = new THREE.Mesh(this.ringGeo, mat);
+    mesh.position.set(pos.x, pos.y + 0.55, pos.z);
+    mesh.scale.setScalar(1.2);
+    this.scene.add(mesh);
+
+    this.rings.push({
+      mesh,
+      life: 0.55,
+      maxLife: 0.55,
+      maxRadius,
+    });
+  }
+
+  update(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.scene.remove(p.mesh);
+        p.mesh.material.dispose();
+        this.particles.splice(i, 1);
+        continue;
+      }
+      if (p.gravity) p.vel.y -= p.gravity * dt;
+      p.mesh.position.addScaledVector(p.vel, dt);
+      p.mesh.rotation.y += p.spin * dt;
+      p.mesh.rotation.x += p.spin * 0.7 * dt;
+      const t = p.life / p.maxLife;
+      p.mesh.material.opacity = t;
+      const s = Math.max(0.08, p.mesh.scale.x + p.grow * dt);
+      p.mesh.scale.setScalar(s);
+    }
+
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const r = this.rings[i];
+      r.life -= dt;
+      if (r.life <= 0) {
+        this.scene.remove(r.mesh);
+        r.mesh.material.dispose();
+        this.rings.splice(i, 1);
+        continue;
+      }
+      const progress = 1 - r.life / r.maxLife;
+      const rad = 1.2 + progress * r.maxRadius;
+      r.mesh.scale.set(rad, rad, 1);
+      r.mesh.material.opacity = (1 - progress) * 0.85;
+    }
+  }
+}
