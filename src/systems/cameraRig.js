@@ -10,9 +10,10 @@ export class CameraRig {
     this.shakeTime = 0;
     this.shakeIntensity = 0;
 
-    // 1st-person driver head look angles (radians relative to vehicle forward)
+    // 1st-person driver head look angles & user-adjustable cockpit FOV (- / + keys)
     this.headYaw = 0;
     this.headPitch = 0;
+    this.cockpitFov = 64;
   }
 
   toggleMode() {
@@ -25,6 +26,11 @@ export class CameraRig {
   resetHeadLook() {
     this.headYaw = 0;
     this.headPitch = 0;
+  }
+
+  adjustCockpitFov(delta) {
+    this.cockpitFov = THREE.MathUtils.clamp(this.cockpitFov + delta, 46, 88);
+    return Math.round(this.cockpitFov);
   }
 
   addHeadLook(dYaw, dPitch) {
@@ -43,6 +49,8 @@ export class CameraRig {
     if (dYaw !== 0 || dPitch !== 0) {
       this.addHeadLook(dYaw, dPitch);
     }
+    if (input.fovOut) this.adjustCockpitFov(36 * dt);
+    if (input.fovIn) this.adjustCockpitFov(-36 * dt);
   }
 
   shake(intensity = 0.45, duration = 0.25) {
@@ -55,11 +63,12 @@ export class CameraRig {
     const desiredLook = new THREE.Vector3();
 
     const nitroOn = !!(inVehicle && vehicle && vehicle.nitroActive);
-    const targetFov = this.mode === 'fp' && inVehicle ? (nitroOn ? 72 : 64) : nitroOn ? 60 : 54;
+    const fpBase = this.cockpitFov;
+    const targetFov = this.mode === 'fp' && inVehicle ? (nitroOn ? Math.min(94, fpBase + 8) : fpBase) : nitroOn ? 60 : 54;
     const targetNear = this.mode === 'fp' ? 0.08 : 0.2;
     let projDirty = false;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 8));
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 10));
       projDirty = true;
     }
     if (Math.abs(this.camera.near - targetNear) > 0.01) {
@@ -79,8 +88,9 @@ export class CameraRig {
     }
 
     if (this.mode === 'fp') {
+      const seatShiftZ = (this.cockpitFov - 64) * 0.0055; // Wider angle sits slightly back; zoomed sits slightly forward
       const pose = inVehicle
-        ? vehicle.getCockpitPose(this.headYaw, this.headPitch)
+        ? vehicle.getCockpitPose(this.headYaw, this.headPitch, seatShiftZ)
         : player.getFirstPersonPose();
       desiredPos.copy(pose.eye);
       desiredLook.copy(pose.look);

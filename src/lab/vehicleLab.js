@@ -216,7 +216,7 @@ export class VehicleLab {
     this.repairAnim = null; // { partKey, fallenIdx, t, duration }
     this.carryingPart = null; // { partKey, label, mesh }
     this.detachedParts = []; // { partKey, label, mesh, ring, pos, vel, rotVel }
-
+    this.flipHelpers = [];
     this.cameraMode = 'top3p'; // 'top3p' | 'fp' | 'orbit'
     this.orbitYaw = 0.65;
     this.orbitPitch = 0.34;
@@ -604,6 +604,7 @@ export class VehicleLab {
   reset() {
     this._restoreDefaults();
     this._clearDetachedParts();
+    this._clearFlipHelpers();
     this.doorAnim = null;
     this.repairAnim = null;
     this.inVehicle = true;
@@ -650,8 +651,8 @@ export class VehicleLab {
         ? [
             { key: 'W A S D', label: 'Sürüş' },
             { key: 'OKLAR / FARE', label: 'İç Bakış & Aynalar' },
-            { key: 'SPACE', label: 'Drift' },
-            { key: 'SHIFT', label: 'Nitro Boost' },
+            { key: '- / +', label: 'Bakış Açısı' },
+            { key: 'SPACE / SHIFT', label: 'Drift / Nitro' },
             { key: 'H / K', label: 'Korna / Silecek' },
             { key: 'E / C', label: 'Kapı İn / Kamera' },
           ]
@@ -808,6 +809,97 @@ export class VehicleLab {
     this.ctx.sound.playCarHorn(hasBeacon);
     this._spawnPopup(this.vehicle.position, hasBeacon ? 'VİU-BİİP!' : 'BİP-BİİP!', '#f5c056');
     this.ctx.toast(hasBeacon ? 'Acil siren & korna çaldı.' : 'Korna çaldı.', 'horn');
+  }
+
+  _createHelperFigure(coatColor, hatColor) {
+    const g = new THREE.Group();
+    const coatMat = new THREE.MeshStandardMaterial({ color: coatColor, flatShading: true });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x334155, flatShading: true });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf4c49c, flatShading: true });
+    const hatMat = new THREE.MeshStandardMaterial({ color: hatColor, flatShading: true });
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.54, 0.32), coatMat);
+    torso.position.y = 0.88;
+    torso.rotation.x = 0.45;
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.56, 0.2), pantsMat);
+    legL.position.set(-0.12, 0.28, 0.08);
+    legL.rotation.x = -0.3;
+    const legR = legL.clone();
+    legR.position.x = 0.12;
+    legR.rotation.x = 0.3;
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.46, 0.14), coatMat);
+    armL.position.set(-0.3, 0.96, -0.22);
+    armL.rotation.x = 1.35;
+    const armR = armL.clone();
+    armR.position.x = 0.3;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), skinMat);
+    head.position.set(0, 1.32, -0.14);
+    const hat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.42), hatMat);
+    hat.position.set(0, 1.56, -0.14);
+    g.add(torso, legL, legR, armL, armR, head, hat);
+    g.userData = { armL, armR };
+    return g;
+  }
+
+  _clearFlipHelpers() {
+    if (this.flipHelpers) {
+      this.flipHelpers.forEach((h) => this.scene.remove(h));
+      this.flipHelpers = [];
+    }
+    if (this.player) this.player.setPushAnim(false);
+  }
+
+  _startCrewFlip() {
+    if (this.inVehicle) {
+      this.ctx.toast('Aracı çevirmek için önce [E] ile araçtan in!', 'doorExit');
+      return;
+    }
+    if (!this.vehicle.isFlipped && Math.abs(this.vehicle.rollAngle) < 0.4) {
+      this.ctx.toast('Araç zaten düz duruyor.', 'car');
+      return;
+    }
+    const carDist = Math.hypot(
+      this.player.position.x - this.vehicle.position.x,
+      this.player.position.z - this.vehicle.position.z
+    );
+    if (carDist > 5.8) {
+      this.ctx.toast('Aracı çevirmek için yanına yaklaş.', 'flip');
+      return;
+    }
+    if (this.vehicle.flipAnim) return;
+
+    const crew = 1 + this.passengerCount;
+    this.vehicle.flipUpright(crew);
+
+    const dx = this.vehicle.position.x - this.player.position.x;
+    const dz = this.vehicle.position.z - this.player.position.z;
+    this.player.yaw = Math.atan2(-dx, -dz);
+    this.player.group.rotation.y = this.player.yaw;
+    this._clearFlipHelpers();
+    this.player.setPushAnim(true);
+
+    const cosY = Math.cos(this.vehicle.yaw);
+    const sinY = Math.sin(this.vehicle.yaw);
+    for (let i = 0; i < this.passengerCount; i++) {
+      const [coat, hat] = PASSENGER_PALETTE[i % PASSENGER_PALETTE.length];
+      const helper = this._createHelperFigure(coat, hat);
+      const side = i % 2 === 0 ? -1 : 1;
+      const lx = side * (this.vehicle.halfW + 0.85);
+      const lz = -0.9 + Math.floor(i / 2) * 1.15;
+      const hx = this.vehicle.position.x + lx * cosY + lz * sinY;
+      const hz = this.vehicle.position.z - lx * sinY + lz * cosY;
+      const hy = this.env.getTerrainHeight(hx, hz);
+      helper.position.set(hx, hy, hz);
+      helper.rotation.y = Math.atan2(-(this.vehicle.position.x - hx), -(this.vehicle.position.z - hz));
+      this.scene.add(helper);
+      this.flipHelpers.push(helper);
+    }
+
+    this.ctx.toast(
+      this.passengerCount > 0
+        ? `Araç çevriliyor (${crew} kişi birlikte itiyor)...`
+        : 'Araç tek başına çevriliyor (yolcu olsa daha hızlı olur)...',
+      'flip'
+    );
   }
 
   _cycleCamera() {
@@ -1081,11 +1173,7 @@ export class VehicleLab {
     });
 
     document.getElementById('veh-btn-door').addEventListener('click', () => this._toggleVehicleAnimated());
-    document.getElementById('veh-btn-flip').addEventListener('click', () => {
-      const crew = 1 + this.passengerCount;
-      this.vehicle.flipUpright(crew);
-      this.ctx.toast(`Araç çevriliyor (${crew} kişi itiyor)...`, 'flip');
-    });
+    document.getElementById('veh-btn-flip').addEventListener('click', () => this._startCrewFlip());
 
     const centerBtn = document.getElementById('veh-btn-centercam');
     if (centerBtn) {
@@ -1230,22 +1318,27 @@ export class VehicleLab {
     });
   }
 
-  onKeyDown(code) {
+  onKeyDown(code, e) {
+    const key = e ? e.key : '';
     if (code === 'KeyH' && this.inVehicle) this._triggerCarHorn();
     else if (code === 'KeyK' && this.inVehicle) {
       const on = this.vehicle.toggleWipers();
       this.ctx.toast(`Silecekler: ${on ? 'AÇIK' : 'KAPALI'}`, 'car');
-    }
-    else if (code === 'KeyC') this._cycleCamera();
+    } else if (code === 'KeyC') this._cycleCamera();
     else if (code === 'KeyE') this._toggleVehicleAnimated();
     else if (code === 'KeyF') this._tryInteractOnFoot();
-    else if (code === 'KeyT') {
-      const crew = 1 + this.passengerCount;
-      this.vehicle.flipUpright(crew);
-      this.ctx.toast(`Araç çevriliyor (${crew} kişi itiyor)...`, 'flip');
-    } else if (code === 'KeyV' && this.inVehicle && this.cameraMode === 'fp') {
-      this.cameraRig.resetHeadLook();
-      this.ctx.toast('Kokpit bakışı ortalandı.', 'centerView');
+    else if (code === 'KeyT') this._startCrewFlip();
+    else if (this.inVehicle && this.cameraMode === 'fp') {
+      if (key === '+' || key === '=' || code === 'Equal' || code === 'NumpadAdd') {
+        const fov = this.cameraRig.adjustCockpitFov(-4);
+        this.ctx.toast(`Kokpit Bakışı Yakınlaştırıldı (${fov}°)`, 'camera1p');
+      } else if (key === '-' || key === '_' || code === 'Minus' || code === 'NumpadSubtract') {
+        const fov = this.cameraRig.adjustCockpitFov(4);
+        this.ctx.toast(`Kokpit Bakışı Genişletildi (${fov}°)`, 'camera1p');
+      } else if (code === 'KeyV') {
+        this.cameraRig.resetHeadLook();
+        this.ctx.toast('Kokpit bakışı ortalandı.', 'centerView');
+      }
     }
   }
 
@@ -1364,8 +1457,11 @@ export class VehicleLab {
       this.repairAnim.t += dt;
       this.repairAnim.sparkTimer -= dt;
       if (this.repairAnim.sparkTimer <= 0) {
-        this.repairAnim.sparkTimer = 0.24;
-        this.particles.spawnBurst(this.vehicle.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 0xfacc15, 5);
+        this.repairAnim.sparkTimer = 0.25;
+        this.ctx.sound.playWrenchTurn();
+        const sparkPos = this.player.position.clone().lerp(this.vehicle.position, 0.5);
+        sparkPos.y = this.vehicle.position.y + 0.65;
+        this.particles.spawnBurst(sparkPos, 0xfacc15, 6);
       }
       if (this.repairAnim.t >= this.repairAnim.duration) {
         const pk = this.repairAnim.partKey;
@@ -1432,16 +1528,24 @@ export class VehicleLab {
         }
       },
       onFlipComplete: () => {
+        this._clearFlipHelpers();
         this.particles.spawnDust(this.vehicle.position, 4, 0xd6cab2);
         this.ctx.sound.playBonk();
-        this.ctx.toast('Araç tekerleklerine oturdu!', 'flip');
+        this.ctx.toast('Araç tekerleklerine oturdu! Yolcular geri bindi.', 'flip');
       },
     });
 
-    if (!this.inVehicle && !this.doorAnim && !this.repairAnim) {
+    if (this.vehicle.flipAnim && this.flipHelpers.length > 0) {
+      const pump = Math.sin(elapsed * 12) * 0.24;
+      this.flipHelpers.forEach((h) => {
+        h.userData.armL.rotation.x = 1.35 + pump;
+        h.userData.armR.rotation.x = 1.35 + pump;
+      });
+    }
+
+    if (!this.inVehicle && !this.doorAnim && !this.repairAnim && !this.vehicle.flipAnim) {
       this.player.update(dt, input, this.cameraMode, this.colliders, this.vehicle, this.perks);
-    } else if (this.repairAnim) {
-      // Animate wrench motion without moving position
+    } else if (this.repairAnim || this.vehicle.flipAnim) {
       this.player.update(dt, { forward: false, backward: false, left: false, right: false, sprint: false }, this.cameraMode, this.colliders, this.vehicle, this.perks);
     }
 
@@ -1496,22 +1600,20 @@ export class VehicleLab {
       }
     }
 
-    if (Math.abs(this.vehicle.speed) > 3.2) {
+    // Surface spray strictly from actual rear tires on rough/mud/offroad (zero center exhaust-like trail dust!)
+    if (Math.abs(this.vehicle.speed) > 3.2 && this.vehicle.currentSurface !== 'trail' && rearWheels.length > 0) {
       this.dustTimer -= dt;
       if (this.dustTimer <= 0) {
-        this.dustTimer = this.vehicle.currentSurface === 'mud' ? 0.06 : 0.08;
-        const backX = this.vehicle.position.x + Math.sin(this.vehicle.yaw) * 1.9;
-        const backZ = this.vehicle.position.z + Math.cos(this.vehicle.yaw) * 1.9;
-        const wheelPos = new THREE.Vector3(backX, this.vehicle.position.y, backZ);
-        if (this.vehicle.currentSurface === 'mud') {
-          this.particles.spawnMudSplash(wheelPos, 2);
-        } else if (this.vehicle.currentSurface === 'rocky') {
-          this.particles.spawnDust(wheelPos, 1, 0xb5b2b8);
-        } else if (this.vehicle.currentSurface === 'offroad') {
-          this.particles.spawnDust(wheelPos, 1, 0x9bb556);
-        } else {
-          this.particles.spawnDust(wheelPos, 1, 0xe6d7ba);
-        }
+        this.dustTimer = this.vehicle.currentSurface === 'mud' ? 0.06 : 0.09;
+        rearWheels.forEach((rw) => {
+          if (this.vehicle.currentSurface === 'mud') {
+            this.particles.spawnMudSplash(rw, 1);
+          } else if (this.vehicle.currentSurface === 'rocky') {
+            this.particles.spawnDust(rw, 1, 0xb5b2b8);
+          } else if (this.vehicle.currentSurface === 'offroad') {
+            this.particles.spawnDust(rw, 1, 0x9bb556);
+          }
+        });
       }
     }
 

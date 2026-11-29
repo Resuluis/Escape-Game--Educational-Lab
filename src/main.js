@@ -139,6 +139,8 @@ class VadiKacisiGame {
       lookRight: false,
       sprint: false,
       drift: false,
+      fovIn: false,
+      fovOut: false,
     };
     this._bindDOM();
     this._mountStaticIcons();
@@ -292,7 +294,7 @@ class VadiKacisiGame {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
-      this._setKey(e.code, true);
+      this._setKey(e.code, true, e.key);
 
       if (this.state === 'title' && e.code === 'Enter') {
         this.startGame();
@@ -321,18 +323,26 @@ class VadiKacisiGame {
       else if (e.code === 'Space' && !this.inVehicle) this.triggerAbility();
       else if (e.code === 'KeyC') this.toggleCamera();
       else if (e.code === 'KeyG') this.tryOpenGarageFromRoad();
-      else if (e.code === 'KeyV' && this.inVehicle && this.cameraRig.mode === 'fp') {
-        this.cameraRig.resetHeadLook();
-        this.showToast('Kokpit bakışı ortalandı.', 'centerView');
-      }
       else if (e.code === 'KeyM') this.toggleMute();
       else if (e.code === 'Digit1') this.useItem('battery');
       else if (e.code === 'Digit2') this.useItem('scrap');
       else if (e.code === 'Digit3') this.useItem('medkit');
       else if (e.code === 'KeyF') this.tryInteractEncounter();
+      else if (this.inVehicle && this.cameraRig.mode === 'fp') {
+        if (e.code === 'KeyV') {
+          this.cameraRig.resetHeadLook();
+          this.showToast('Kokpit bakışı ortalandı.', 'centerView');
+        } else if (e.key === '+' || e.key === '=' || e.code === 'Equal' || e.code === 'NumpadAdd') {
+          const fov = this.cameraRig.adjustCockpitFov(-4);
+          this.showToast(`Kokpit Bakışı Yakınlaştırıldı (${fov}°)`, 'camera1p');
+        } else if (e.key === '-' || e.key === '_' || e.code === 'Minus' || e.code === 'NumpadSubtract') {
+          const fov = this.cameraRig.adjustCockpitFov(4);
+          this.showToast(`Kokpit Bakışı Genişletildi (${fov}°)`, 'camera1p');
+        }
+      }
     });
 
-    window.addEventListener('keyup', (e) => this._setKey(e.code, false));
+    window.addEventListener('keyup', (e) => this._setKey(e.code, false, e.key));
     window.addEventListener('blur', () => this._clearInput());
 
     const canvas = this.renderer.domElement;
@@ -447,7 +457,7 @@ class VadiKacisiGame {
     }
   }
 
-  _setKey(code, pressed) {
+  _setKey(code, pressed, key = '') {
     if (code === 'KeyW') this.input.forward = pressed;
     if (code === 'KeyS') this.input.backward = pressed;
     if (code === 'KeyA') this.input.left = pressed;
@@ -469,6 +479,8 @@ class VadiKacisiGame {
 
     if (code === 'ShiftLeft' || code === 'ShiftRight') this.input.sprint = pressed;
     if (code === 'Space') this.input.drift = pressed;
+    if (key === '+' || key === '=' || code === 'Equal' || code === 'NumpadAdd') this.input.fovIn = pressed;
+    if (key === '-' || key === '_' || code === 'Minus' || code === 'NumpadSubtract') this.input.fovOut = pressed;
   }
 
   _clearInput() {
@@ -482,6 +494,8 @@ class VadiKacisiGame {
     this.input.lookRight = false;
     this.input.sprint = false;
     this.input.drift = false;
+    this.input.fovIn = false;
+    this.input.fovOut = false;
   }
 
   startGame() {
@@ -1485,22 +1499,19 @@ class VadiKacisiGame {
           }
         }
       }
-      if (this.inVehicle && Math.abs(this.vehicle.speed) > 3.5) {
+      if (this.inVehicle && Math.abs(this.vehicle.speed) > 3.5 && this.vehicle.currentSurface !== 'trail' && rearWheels.length > 0) {
         this.dustTimer -= dt;
         if (this.dustTimer <= 0) {
-          this.dustTimer = this.vehicle.currentSurface === 'mud' ? 0.065 : 0.08;
-          const backX = this.vehicle.position.x + Math.sin(this.vehicle.yaw) * 1.9;
-          const backZ = this.vehicle.position.z + Math.cos(this.vehicle.yaw) * 1.9;
-          const wheelPos = new THREE.Vector3(backX, this.vehicle.position.y, backZ);
-          if (this.vehicle.currentSurface === 'mud') {
-            this.particles.spawnMudSplash(wheelPos, 2);
-          } else if (this.vehicle.currentSurface === 'rocky') {
-            this.particles.spawnDust(wheelPos, 1, 0xb5b2b8);
-          } else if (this.vehicle.currentSurface === 'offroad') {
-            this.particles.spawnDust(wheelPos, 1, 0x9bb556);
-          } else {
-            this.particles.spawnDust(wheelPos, 1, 0xe6d7ba);
-          }
+          this.dustTimer = this.vehicle.currentSurface === 'mud' ? 0.065 : 0.09;
+          rearWheels.forEach((rw) => {
+            if (this.vehicle.currentSurface === 'mud') {
+              this.particles.spawnMudSplash(rw, 1);
+            } else if (this.vehicle.currentSurface === 'rocky') {
+              this.particles.spawnDust(rw, 1, 0xb5b2b8);
+            } else if (this.vehicle.currentSurface === 'offroad') {
+              this.particles.spawnDust(rw, 1, 0x9bb556);
+            }
+          });
         }
       }
 

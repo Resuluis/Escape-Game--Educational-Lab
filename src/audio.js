@@ -482,4 +482,9 @@ export class SoundFX {
     this._beep({ type: 'triangle', f0: 210, f1: 140, duration: 0.09, gain: 0.11 });
     this._beep({ type: 'sine', f0: 540, f1: 760, duration: 0.14, gain: 0.1, delay: 0.06 });
   }
+
+  playWrenchTurn() {
+    this._beep({ type: 'square', f0: 780, f1: 1180, duration: 0.045, gain: 0.07 });
+    this._beep({ type: 'triangle', f0: 420, f1: 280, duration: 0.06, gain: 0.08, delay: 0.05 });
+  }
 }
