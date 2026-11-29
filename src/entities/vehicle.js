@@ -233,6 +233,9 @@ export class EscapeVehicle {
     this.maxHull = stats.maxHull;
     this.hull = stats.maxHull;
     this.broken = false;
+    this.onFire = false;
+    this.fireIntensity = 0;
+    this._fireGrace = 0;
     this.pulseTimer = 0;
     this.hitFlashTimer = 0;
     this._crashSfxCooldown = 0;
@@ -493,37 +496,82 @@ export class EscapeVehicle {
     this.passengerMeshes = [];
   }
 
-  addPassengerVisual(coatColor, hatColor) {
-    this.passengerRoster.push([coatColor, hatColor]);
-    this._mountPassengerMesh(coatColor, hatColor, this.passengerMeshes.length);
+  addPassengerVisual(coatColor, hatColor, roleKey = 'mechanic', npcId = null, phenotype = null, infectedCue = false) {
+    this.passengerRoster.push({ coatColor, hatColor, roleKey, npcId, phenotype, infectedCue });
+    this._mountPassengerMesh({ coatColor, hatColor, roleKey, npcId, phenotype, infectedCue }, this.passengerMeshes.length);
   }
 
-  _mountPassengerMesh(coatColor, hatColor, idx) {
+  removePassengerVisual(npcId) {
+    const prevLen = this.passengerRoster.length;
+    this.passengerRoster = this.passengerRoster.filter((p) => p.npcId !== npcId);
+    if (this.passengerRoster.length !== prevLen) {
+      this._syncPassengersFromRoster();
+    }
+  }
+
+  setPassengerSpeaking(npcId, duration = 2.8) {
+    for (const pm of this.passengerMeshes) {
+      if (pm.userData.npcId === npcId) {
+        pm.userData.speakTimer = duration;
+      }
+    }
+  }
+
+  /**
+   * Temiz 1. kişi telsiz/kabin sohbet kamerası: kabin duvarı veya koltuk başlıklarına çarpmadan
+   * doğrudan seçili yolcunun yüzüne odaklanır ve yolcuyu ekranın sol tarafına hizalar!
+   */
+  getCockpitPassengerLookPose(npcId = null) {
+    const L = this.layout;
+    this.group.updateMatrixWorld(true);
+    let targetMesh = this.passengerMeshes.find((pm) => pm.userData.npcId === npcId) || this.passengerMeshes[0];
+    if (!targetMesh) {
+      const localEye = new THREE.Vector3(L.driverX, L.floorY + 0.98, L.seatZ + 0.04);
+      const localLook = new THREE.Vector3(-L.driverX, L.floorY + 0.94, L.seatZ - 0.1);
+      return {
+        eye: localEye.applyMatrix4(this.bodyPivot.matrixWorld),
+        look: localLook.applyMatrix4(this.bodyPivot.matrixWorld),
+      };
+    }
+
+    const pLocal = targetMesh.position;
+    const headLocal = new THREE.Vector3(pLocal.x, pLocal.y + 0.64, pLocal.z);
+    let eyeLocal;
+    let lookLocal;
+    if (targetMesh.userData.inCabin) {
+      // Ön koltuktaki yolcu: sol-ön kokpitten engelsiz doğrudan yüze bakış
+      eyeLocal = new THREE.Vector3(L.driverX - 0.04, headLocal.y + 0.04, headLocal.z - 0.52);
+      lookLocal = new THREE.Vector3(headLocal.x + 0.12, headLocal.y - 0.04, headLocal.z + 0.18);
+    } else {
+      // Açık kasadaki yolcu: kabin arka duvarının gerisinden engelsiz doğrudan yüze bakış!
+      eyeLocal = new THREE.Vector3(pLocal.x + 0.38, headLocal.y + 0.16, pLocal.z - 1.35);
+      lookLocal = new THREE.Vector3(headLocal.x + 0.28, headLocal.y - 0.06, headLocal.z);
+    }
+    return {
+      eye: eyeLocal.applyMatrix4(this.bodyPivot.matrixWorld),
+      look: lookLocal.applyMatrix4(this.bodyPivot.matrixWorld),
+    };
+  }
+
+  _mountPassengerMesh(entry, idx) {
     if (idx >= this.passengerSlots.length) return;
     const slot = this.passengerSlots[idx];
+    const { coatColor, hatColor, roleKey = 'mechanic', npcId = null, phenotype = null, infectedCue = false } = entry;
 
-    const pGroup = createVehiclePassengerFigure(coatColor, hatColor);
+    const pGroup = createVehiclePassengerFigure(coatColor, hatColor, roleKey, phenotype, infectedCue);
     pGroup.traverse((obj) => {
       if (obj.isMesh) obj.castShadow = true;
     });
 
-    // Group head + hat together so turning head naturally rotates the hat too
-    const headPivot = new THREE.Group();
-    const headMesh = pGroup.children[1];
-    const hatMesh = pGroup.children[2];
-    if (headMesh && hatMesh) {
-      headPivot.position.y = headMesh.position.y;
-      headMesh.position.y = 0;
-      hatMesh.position.y = 0;
-      headPivot.add(headMesh, hatMesh);
-      pGroup.add(headPivot);
-    }
+    const headPivot = pGroup.userData.headGroup || pGroup.children[1];
 
     pGroup.position.copy(slot);
     pGroup.userData = {
       baseY: slot.y,
       phase: idx * 1.4,
       head: headPivot,
+      npcId,
+      speakTimer: 0,
       inCabin: !!slot.userData?.inCabin,
     };
     this.bodyPivot.add(pGroup);
@@ -534,8 +582,7 @@ export class EscapeVehicle {
     this.passengerMeshes.forEach((m) => this.bodyPivot.remove(m));
     this.passengerMeshes = [];
     for (let i = 0; i < this.passengerRoster.length; i++) {
-      const [coat, hat] = this.passengerRoster[i];
-      this._mountPassengerMesh(coat, hat, i);
+      this._mountPassengerMesh(this.passengerRoster[i], i);
     }
   }
   setDriverVisible(visible) {
@@ -2554,9 +2601,36 @@ export class EscapeVehicle {
     }
   }
 
+  igniteFire(intensity = 100) {
+    if (this._fireGrace > 0) return false;
+    const wasBurning = this.onFire;
+    this.onFire = true;
+    this.fireIntensity = Math.min(100, Math.max(this.fireIntensity, intensity));
+    return !wasBurning;
+  }
+
+  extinguishFire(amount = 100) {
+    if (!this.onFire) return false;
+    this.fireIntensity = Math.max(0, this.fireIntensity - amount);
+    if (this.fireIntensity <= 0) {
+      this.onFire = false;
+      this.fireIntensity = 0;
+      this._fireGrace = 2.2;
+      return true;
+    }
+    return false;
+  }
+
+  clearFire() {
+    this.onFire = false;
+    this.fireIntensity = 0;
+    this._fireGrace = 0;
+  }
+
   update(dt, input, isDriven, colliders, perks, passengerCount, time, callbacks = null) {
     if (this.pulseTimer > 0) this.pulseTimer = Math.max(0, this.pulseTimer - dt);
     if (this._crashSfxCooldown > 0) this._crashSfxCooldown = Math.max(0, this._crashSfxCooldown - dt);
+    if (this._fireGrace > 0) this._fireGrace = Math.max(0, this._fireGrace - dt);
 
     if (this.comboTimer > 0) {
       this.comboTimer = Math.max(0, this.comboTimer - dt);
@@ -2564,9 +2638,26 @@ export class EscapeVehicle {
     }
 
     const stats = this.getEffectiveStats();
+    const conflictMult = perks && perks.has('conflict_penalty') ? 0.55 : 1.0;
 
-    if (!this.broken && perks && perks.has('mechanic') && this.hull < this.maxHull && this.hull > 0) {
-      this.hull = Math.min(this.maxHull, this.hull + 1.8 * dt);
+    // Alev hasarı: araç yanıyorsa gövde yavaş yavaş erir (İtfaiyeci hasarı %45 azaltır)
+    if (this.onFire && !this.broken) {
+      const fireReduction = perks && perks.has('firefighter') ? 1 - 0.45 * conflictMult : 1.0;
+      const burnDps = 4.2 * fireReduction;
+      this.hull = Math.max(0, this.hull - burnDps * dt);
+      if (this.hull <= 0) {
+        this.hull = 0;
+        this.broken = true;
+        this.nitroActive = false;
+        this.speed *= 0.25;
+        if (callbacks && callbacks.onFireBreakdown) {
+          callbacks.onFireBreakdown();
+        }
+      }
+    }
+
+    if (!this.broken && !this.onFire && perks && perks.has('mechanic') && this.hull < this.maxHull && this.hull > 0) {
+      this.hull = Math.min(this.maxHull, this.hull + 1.8 * conflictMult * dt);
     }
 
     const overload = Math.max(0, passengerCount - stats.maxSeats);
@@ -3009,13 +3100,23 @@ export class EscapeVehicle {
       }
     }
 
-    // Passengers bob & lean
+    // Passengers bob, lean, brace on nitro/brake & turn/nod when speaking!
     this.passengerMeshes.forEach((pm) => {
       const bob = Math.sin(time * 7 + pm.userData.phase) * (0.015 + speedFactor * 0.035);
       pm.position.y = pm.userData.baseY + bob;
       pm.rotation.z = THREE.MathUtils.lerp(pm.rotation.z, -steerInput * speedFactor * 0.08, Math.min(1, dt * 8));
+      const bracePitch = this.nitroActive ? -0.1 : this.isHardBraking ? 0.14 : 0;
+      pm.rotation.x = THREE.MathUtils.lerp(pm.rotation.x, bracePitch, Math.min(1, dt * 7));
+
+      if (pm.userData.speakTimer > 0) {
+        pm.userData.speakTimer = Math.max(0, pm.userData.speakTimer - dt);
+      }
       if (pm.userData.head) {
-        pm.userData.head.rotation.y = Math.sin(time * 1.4 + pm.userData.phase) * 0.12;
+        const talking = pm.userData.speakTimer > 0;
+        const targetYaw = talking ? 0.42 : Math.sin(time * 1.4 + pm.userData.phase) * 0.16;
+        const targetPitch = talking ? Math.sin(time * 12 + pm.userData.phase) * 0.11 : 0;
+        pm.userData.head.rotation.y = THREE.MathUtils.lerp(pm.userData.head.rotation.y, targetYaw, Math.min(1, dt * 7));
+        pm.userData.head.rotation.x = THREE.MathUtils.lerp(pm.userData.head.rotation.x, targetPitch, Math.min(1, dt * 9));
       }
     });
 
@@ -3071,6 +3172,9 @@ export class EscapeVehicle {
       this.hitFlashTimer -= dt;
       this.paintMat.emissive.setHex(0xd9382d);
       this.paintMat.emissiveIntensity = 0.5;
+    } else if (this.onFire) {
+      this.paintMat.emissive.setHex(0xff5500);
+      this.paintMat.emissiveIntensity = 0.22 + Math.abs(Math.sin(time * 12)) * 0.24;
     } else {
       this.paintMat.emissive.setHex(0x000000);
       this.paintMat.emissiveIntensity = 0;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD, ENCOUNTERS } from '../config.js';
+import { WORLD, ENCOUNTERS, TRADER_OUTPOSTS } from '../config.js';
 
 // Rough terrain patches along the valley trail (avoiding start, outpost, and survivor clearings)
 export const RIVER_CONFIG = {
@@ -218,6 +218,16 @@ function getEncounterFlatten(x, z) {
     const d = Math.hypot(x - ex, dz);
     if (d < 13) {
       factor = Math.min(factor, THREE.MathUtils.smoothstep(d, 5, 13));
+    }
+  }
+  for (let i = 0; i < TRADER_OUTPOSTS.length; i++) {
+    const op = TRADER_OUTPOSTS[i];
+    const dz = z - op.z;
+    if (Math.abs(dz) > 15) continue;
+    const ox = getRoadCenterX(op.z) + op.sideOffset;
+    const d = Math.hypot(x - ox, dz);
+    if (d < 14) {
+      factor = Math.min(factor, THREE.MathUtils.smoothstep(d, 6, 14));
     }
   }
   return factor;

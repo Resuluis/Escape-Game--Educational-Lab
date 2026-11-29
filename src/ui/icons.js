@@ -323,6 +323,65 @@ const SVG_PATHS = {
     <line x1="2.5" y1="9.5" x2="5" y2="9.5" stroke="currentColor" stroke-width="2"/>
     <line x1="2" y1="14.5" x2="5" y2="14.5" stroke="currentColor" stroke-width="2"/>
   `,
+  trader: `
+    <path d="M3 9L5 4H19L21 9H3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/>
+    <path d="M5 9V20H19V9" fill="none" stroke="currentColor" stroke-width="2"/>
+    <rect x="9" y="13" width="6" height="7" fill="currentColor"/>
+  `,
+  parts: `
+    <circle cx="12" cy="12" r="3.4" fill="none" stroke="currentColor" stroke-width="2.1"/>
+    <polygon points="10.2,2.5 13.8,2.5 14.4,5.4 17,6.6 19.5,5 21.5,7.4 19.6,9.8 20.2,12 19.6,14.2 21.5,16.6 19.5,19 17,17.4 14.4,18.6 13.8,21.5 10.2,21.5 9.6,18.6 7,17.4 4.5,19 2.5,16.6 4.4,14.2 3.8,12 4.4,9.8 2.5,7.4 4.5,5 7,6.6 9.6,5.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="miter"/>
+  `,
+  chat: `
+    <polygon points="3,4.5 21,4.5 21,16.5 11,16.5 6,20.5 6,16.5 3,16.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/>
+    <line x1="7.5" y1="9" x2="16.5" y2="9" stroke="currentColor" stroke-width="2"/>
+    <line x1="7.5" y1="12.5" x2="13.5" y2="12.5" stroke="currentColor" stroke-width="2"/>
+  `,
+  lock: `
+    <rect x="5" y="11" width="14" height="9.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M8 11V7.5A4 4 0 0 1 16 7.5V11" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="12" cy="15.8" r="1.4" fill="currentColor"/>
+  `,
+  check: `
+    <polyline points="4.5,12.5 9.5,17.5 19.5,6.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="miter"/>
+  `,
+  chef: `
+    <path d="M6 12C4.5 11.5 4 9.5 5 8C6 6.5 8 6.5 9 7C9.8 5 11 4.2 12 4.2C13 4.2 14.2 5 15 7C16 6.5 18 6.5 19 8C20 9.5 19.5 11.5 18 12V19H6V12Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/>
+    <line x1="6" y1="15.5" x2="18" y2="15.5" stroke="currentColor" stroke-width="1.8"/>
+  `,
+  firefighter: `
+    <path d="M4 15C4 9.5 7.5 5.5 12 5.5C16.5 5.5 20 9.5 20 15H22V17.5H2V15H4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/>
+    <polygon points="12,8.2 14.5,12.5 9.5,12.5" fill="currentColor"/>
+  `,
+  dog: `
+    <polygon points="4,13 8,9 16,9 20,13 18,19 6,19" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/>
+    <polygon points="4,13 6,5 9.5,9" fill="currentColor"/>
+    <polygon points="20,13 18,5 14.5,9" fill="currentColor"/>
+    <circle cx="9.5" cy="13.5" r="1.2" fill="currentColor"/>
+    <circle cx="14.5" cy="13.5" r="1.2" fill="currentColor"/>
+    <polygon points="10.5,16 13.5,16 12,17.8" fill="currentColor"/>
+  `,
+  bat: `
+    <line x1="4.5" y1="19.5" x2="18.5" y2="5.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="square"/>
+    <line x1="13" y1="7" x2="11" y2="5" stroke="currentColor" stroke-width="2"/>
+    <line x1="17" y1="11" x2="19" y2="13" stroke="currentColor" stroke-width="2"/>
+    <line x1="15.5" y1="4.5" x2="17.5" y2="2.5" stroke="currentColor" stroke-width="2"/>
+  `,
+  extinguisher: `
+    <rect x="8" y="8" width="8" height="12.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M12 8V5H16.5M12 5L8 4" fill="none" stroke="currentColor" stroke-width="2"/>
+    <line x1="10" y1="13" x2="14" y2="13" stroke="currentColor" stroke-width="2"/>
+  `,
+  checkpoint: `
+    <line x1="4" y1="20" x2="4" y2="6" stroke="currentColor" stroke-width="2.2"/>
+    <line x1="20" y1="20" x2="20" y2="6" stroke="currentColor" stroke-width="2.2"/>
+    <rect x="4" y="9" width="16" height="4" fill="currentColor"/>
+  `,
+  warning: `
+    <polygon points="12,3 21.5,19.5 2.5,19.5" fill="none" stroke="currentColor" stroke-width="2.1"/>
+    <line x1="12" y1="9" x2="12" y2="14.2" stroke="currentColor" stroke-width="2.2"/>
+    <rect x="10.9" y="16" width="2.2" height="2.2" fill="currentColor"/>
+  `,
 };
 
 export function icon(name, size = 18, className = '') {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD, ENCOUNTERS } from '../config.js';
+import { CHECKPOINT_GATES, WORLD, ENCOUNTERS, TRADER_OUTPOSTS } from '../config.js';
 import {
   TERRAIN_ZONES,
   RIVER_CONFIG,
@@ -117,6 +117,17 @@ export function buildWorld(scene) {
       if (Math.abs(z - enc.z) < 14 && getDistanceToRoad(x, z) < getTrailHalfWidth(z) + 3.5) {
         return true;
       }
+    }
+    for (const op of TRADER_OUTPOSTS) {
+      const ox = getRoadCenterX(op.z) + op.sideOffset;
+      const distSq = (x - ox) ** 2 + (z - op.z) ** 2;
+      if (distSq < (pad + 1.5) * (pad + 1.5)) return true;
+      if (Math.abs(z - op.z) < 15 && getDistanceToRoad(x, z) < getTrailHalfWidth(z) + 4.0) {
+        return true;
+      }
+    }
+    for (const cp of CHECKPOINT_GATES) {
+      if (Math.abs(z - cp.z) < 11.5 && getDistanceToRoad(x, z) < 19.5) return true;
     }
     for (let i = 0; i < campLootZs.length; i++) {
       const cz = campLootZs[i];
@@ -471,6 +482,7 @@ export function buildWorld(scene) {
     [
       [cx, z, t1],
       [cx + side * 0.4, z + 2.4, t2],
+      [cx - side * 1.1, z - 2.1, 'parts'],
     ].forEach(([lx, lz, ltype]) => {
       const ly = getTerrainHeight(lx, lz);
       const mesh = createSupplyPickup(ltype);
@@ -486,6 +498,36 @@ export function buildWorld(scene) {
         collected: false,
         bonusFoot: true,
       });
+    });
+  });
+
+  // Off-road Salvage Parts Crates (Hurda Parça) — placed off the main patika so earning upgrades requires effort!
+  const salvagePartSpots = [
+    { z: -98, side: 1, off: 5.8 },
+    { z: -226, side: 1, off: 6.4 },
+    { z: -396, side: 1, off: 6.6 },
+    { z: -526, side: -1, off: 6.5 },
+    { z: -614, side: 1, off: 6.8 },
+    { z: -772, side: -1, off: 6.5 },
+    { z: -878, side: 1, off: 6.8 },
+    { z: -1018, side: 1, off: 6.2 },
+  ];
+  salvagePartSpots.forEach((sp, i) => {
+    const halfW = getTrailHalfWidth(sp.z);
+    const px = trailOffsetToWorldX(sp.z, sp.side * (halfW + sp.off));
+    const py = getTerrainHeight(px, sp.z);
+    const mesh = createSupplyPickup('parts');
+    mesh.position.set(px, py, sp.z);
+    scene.add(mesh);
+    pickups.push({
+      id: `parts_${i}`,
+      type: 'parts',
+      x: px,
+      z: sp.z,
+      baseY: py,
+      mesh,
+      collected: false,
+      bonusFoot: true,
     });
   });
 

@@ -604,13 +604,14 @@ export function createSupplyPickup(type) {
     battery: { box: 0x0ea5e9, glow: 0x38f2ff },
     scrap: { box: 0xf59e0b, glow: 0xfde047 },
     medkit: { box: 0x10b981, glow: 0x6ee7b7 },
+    parts: { box: 0xb45309, glow: 0xfb923c },
   };
   const cfg = colorMap[type] || colorMap.battery;
 
   const crateMat = new THREE.MeshStandardMaterial({
     color: cfg.box,
-    roughness: 0.45,
-    metalness: 0.15,
+    roughness: type === 'parts' ? 0.38 : 0.45,
+    metalness: type === 'parts' ? 0.42 : 0.15,
     flatShading: true,
   });
   const glowMat = new THREE.MeshStandardMaterial({
@@ -625,6 +626,18 @@ export function createSupplyPickup(type) {
   box.position.y = 0.68;
   box.castShadow = true;
   group.add(box);
+
+  if (type === 'parts') {
+    const gear = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.32, 0.14, 6),
+      MAT.solarMetal
+    );
+    gear.position.y = 1.12;
+    group.add(gear);
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), glowMat);
+    core.position.y = 1.24;
+    group.add(core);
+  }
 
   const band = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.18, 1.02), glowMat);
   band.position.y = 0.68;
@@ -1116,4 +1129,100 @@ export function createMudPuddle(rx = 2.4, rz = 4.6) {
   }
 
   return group;
+}
+
+// 18. Hurdacı Kaya's Fortified Roadside Barter Stall / Mobile Workshop Outpost
+export function createTraderOutpost() {
+  const group = new THREE.Group();
+
+  const tarpA = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.82, flatShading: true, side: THREE.DoubleSide });
+  const tarpB = new THREE.MeshStandardMaterial({ color: 0x1d706b, roughness: 0.82, flatShading: true, side: THREE.DoubleSide });
+  const benchMat = new THREE.MeshStandardMaterial({ color: 0x7c4d2b, roughness: 0.88, flatShading: true });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x1f2428, roughness: 0.92, flatShading: true });
+  const redFlagMat = new THREE.MeshStandardMaterial({ color: 0xd64c3b, roughness: 0.75, flatShading: true });
+
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.24, 4.2), MAT.woodLight);
+  deck.position.set(0, 0.12, -0.2);
+  deck.receiveShadow = true;
+  group.add(deck);
+
+  const postGeo = new THREE.BoxGeometry(0.24, 3.25, 0.24);
+  [
+    [-2.45, 1.65, -1.9],
+    [2.45, 1.65, -1.9],
+    [-2.45, 1.82, 1.55],
+    [2.45, 1.82, 1.55],
+  ].forEach(([px, py, pz]) => {
+    const post = new THREE.Mesh(postGeo, MAT.trunk);
+    post.position.set(px, py, pz);
+    post.castShadow = true;
+    group.add(post);
+  });
+
+  // Striped ochre & teal slanted canvas awning
+  for (let i = 0; i < 5; i++) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.12, 4.35), i % 2 === 0 ? tarpA : tarpB);
+    strip.position.set(-2.32 + i * 1.16, 3.38, -0.15);
+    strip.rotation.x = -0.13;
+    strip.castShadow = true;
+    group.add(strip);
+  }
+
+  // Front wooden barter counter (facing +Z toward the valley road!)
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(3.5, 1.02, 0.88), benchMat);
+  counter.position.set(0, 0.72, 1.25);
+  counter.castShadow = true;
+  counter.receiveShadow = true;
+  group.add(counter);
+
+  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.12, 1.04), MAT.woodLight);
+  counterTop.position.set(0, 1.26, 1.25);
+  counterTop.castShadow = true;
+  group.add(counterTop);
+
+  // Salvage parts & lanterns on counter
+  const partCrate = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.4, 0.5), MAT.solarMetal);
+  partCrate.position.set(-1.1, 1.52, 1.22);
+  partCrate.rotation.y = 0.2;
+  const batteryProp = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.32), MAT.neonCyan);
+  batteryProp.position.set(1.15, 1.53, 1.22);
+  const lanternL = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), MAT.neonAmber);
+  lanternL.position.set(-1.72, 2.72, 1.55);
+  const lanternR = lanternL.clone();
+  lanternR.position.x = 1.72;
+  group.add(partCrate, batteryProp, lanternL, lanternR);
+
+  // Back supply crates & stacked monster tires
+  const backCrateL = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.1, 1.05), benchMat);
+  backCrateL.position.set(-1.75, 0.78, -1.25);
+  backCrateL.castShadow = true;
+  const backCrateR = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.4, 1.0), MAT.solarMetal);
+  backCrateR.position.set(1.78, 0.92, -1.25);
+  backCrateR.castShadow = true;
+  group.add(backCrateL, backCrateR);
+
+  for (let t = 0; t < 3; t++) {
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.2, 6, 10), tireMat);
+    tire.rotation.x = Math.PI / 2;
+    tire.position.set(-3.1, 0.22 + t * 0.36, 0.45);
+    tire.castShadow = true;
+    group.add(tire);
+  }
+
+  // Tall glowing amber beacon mast + pennant flag
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 5.4, 6), MAT.solarMetal);
+  mast.position.set(2.55, 2.7, 1.55);
+  mast.castShadow = true;
+  const beaconOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), MAT.neonAmber);
+  beaconOrb.position.set(2.55, 5.55, 1.55);
+  const pennant = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.25, 3), redFlagMat);
+  pennant.rotation.z = -Math.PI / 2;
+  pennant.position.set(3.15, 4.9, 1.55);
+  group.add(mast, beaconOrb, pennant);
+
+  const fire = createCampfire();
+  fire.position.set(3.55, 0, 0.2);
+  group.add(fire);
+
+  return { group, beaconOrb, flame: fire.getObjectByName('campfireFlame') };
 }
