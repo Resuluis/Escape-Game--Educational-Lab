@@ -49,8 +49,15 @@ const ARENA_ZONES = {
   mud: { minX: -24, maxX: -8, minZ: 8, maxZ: 24, center: [-16, 16] },
   swamp: { minX: 8, maxX: 26, minZ: 8, maxZ: 24, center: [17, 16] },
   tallGrass: { minX: -24, maxX: -8, minZ: -38, maxZ: -22, center: [-16, -30] },
+  rocky: { minX: 8, maxX: 26, minZ: -42, maxZ: -30, center: [17, -36] },
   mapFire: { x: 18, z: -18, radius: FIRE_RING.RADIUS },
 };
+
+// Bölge kenarına yaklaştıkça 1 → 0.25 düşen yoğunluk (PLAYER.SMOOTH_TERRAIN ile kademeli yavaşlama)
+function boxEdgeFactor(x, z, box, ramp = 3) {
+  const d = Math.min(x - box.minX, box.maxX - x, z - box.minZ, box.maxZ - z);
+  return THREE.MathUtils.clamp(d / ramp, 0.25, 1);
+}
 
 const SURFACE_LABELS = {
   trail: 'PATİKA',
@@ -72,7 +79,7 @@ function createArenaEnv() {
     if (inBox(x, z, ARENA_ZONES.mud)) {
       return {
         surface: 'mud',
-        mud: 0.9,
+        mud: 0.9 * boxEdgeFactor(x, z, ARENA_ZONES.mud),
         rocky: 0,
         speedMult: TERRAIN_SPEED.mud,
         dragMult: 2.35,
@@ -89,6 +96,17 @@ function createArenaEnv() {
         dragMult: 2.8,
         gripMult: 0.6,
         bumpiness: 0.38,
+      };
+    }
+    if (inBox(x, z, ARENA_ZONES.rocky)) {
+      return {
+        surface: 'rocky',
+        mud: 0,
+        rocky: boxEdgeFactor(x, z, ARENA_ZONES.rocky),
+        speedMult: TERRAIN_SPEED.rocky,
+        dragMult: 1.2,
+        gripMult: 0.9,
+        bumpiness: 0.6,
       };
     }
     if (inBox(x, z, ARENA_ZONES.tallGrass)) {
@@ -314,6 +332,7 @@ export class FootZombieLab {
     const cMud = new THREE.Color(0x523c28);
     const cSwamp = new THREE.Color(0x3f5335);
     const cTallGrass = new THREE.Color(0x5b8f29);
+    const cRocky = new THREE.Color(0x9a958c);
     const tmp = new THREE.Color();
 
     for (let i = 0; i < pAttr.count; i += 3) {
@@ -324,6 +343,7 @@ export class FootZombieLab {
       if (surf === 'mud') tmp.copy(cMud);
       else if (surf === 'swamp') tmp.copy(cSwamp);
       else if (surf === 'tall_grass') tmp.copy(cTallGrass);
+      else if (surf === 'rocky') tmp.copy(cRocky);
       else if (surf === 'trail') tmp.copy(cDirt);
       else tmp.copy(Math.max(Math.abs(cx), Math.abs(cz)) > 42 ? cGrassDeep : cGrass);
 
@@ -394,6 +414,29 @@ export class FootZombieLab {
     }
     tallGrassInst.receiveShadow = true;
     this.scene.add(tallGrassInst);
+
+    // Kayalık bölge: dağınık çakıl taşları (çarpışmasız, yalnızca görsel)
+    {
+      const box = ARENA_ZONES.rocky;
+      const pebbleMat = new THREE.MeshStandardMaterial({ color: 0x8b877f, roughness: 0.9, flatShading: true });
+      let seed = 4242;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      for (let i = 0; i < 60; i++) {
+        const s = 0.12 + rand() * 0.24;
+        const peb = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), pebbleMat);
+        peb.position.set(
+          box.minX + 0.6 + rand() * (box.maxX - box.minX - 1.2),
+          s * 0.4,
+          box.minZ + 0.6 + rand() * (box.maxZ - box.minZ - 1.2)
+        );
+        peb.rotation.set(rand() * 3, rand() * 3, 0);
+        peb.castShadow = true;
+        this.scene.add(peb);
+      }
+    }
 
     const cabin = createWoodenCabin(false);
     cabin.position.set(-18, 0, -14);
@@ -1097,6 +1140,8 @@ export class FootZombieLab {
         ${this._sliderHTML('foot-timescale', 'Zaman Ölçeği (Slow-Mo)', this.timeScale, 0.1, 1.5, 0.05, 'x')}
         ${this._sliderHTML('foot-zspd', 'Genel Zombi Hız Çarpanı', this.zombieSpeedMult, 0.2, 2.4, 0.05, 'x')}
         ${this._sliderHTML('foot-vfov', 'Görüş Açısı (FOV)', ZOMBIE_AI.VISION_FOV_DEG, 45, 180, 5, '°')}
+        ${this._sliderHTML('foot-losetrack', 'İz Kaybetme Süresi', ZOMBIE_AI.LOSE_TRACK_TIME, 0, 6, 0.1, 's')}
+        ${this._sliderHTML('foot-searchtime', 'Son Görülen Yerde Arama', ZOMBIE_AI.SEARCH_TIME, 0, 12, 0.5, 's')}
         <div class="stat-grid cols-3">
           <div class="stat-box"><span class="stat-k">Idle/Arama</span><span id="foot-st-idle" class="stat-v">0</span></div>
           <div class="stat-box"><span class="stat-k">Chase/Uluma</span><span id="foot-st-chase" class="stat-v">0</span></div>
@@ -1138,11 +1183,11 @@ export class FootZombieLab {
         </div>
         <div class="speed-breakdown">
           <div id="foot-speed-eq" class="speed-eq">
-            <span class="speed-pill">Baz 7.4</span>
+            <span class="speed-pill">Baz ${PLAYER.WALK_SPEED.toFixed(1)}</span>
             <span class="speed-pill">× Koşu 1.00</span>
             <span class="speed-pill">× Zemin 1.00</span>
             <span class="speed-pill">× Can 1.00</span>
-            <span class="speed-pill final">= 7.4 m/s</span>
+            <span class="speed-pill final">= ${PLAYER.WALK_SPEED.toFixed(1)} m/s</span>
           </div>
           <div class="stat-grid cols-3">
             <div class="stat-box"><span class="stat-k">Stamina</span><span id="foot-st-stam" class="stat-v">100%</span></div>
@@ -1165,6 +1210,17 @@ export class FootZombieLab {
         ${this._sliderHTML('foot-m-swamp', 'Bataklık Hız Çarpanı', TERRAIN_SPEED.swamp, 0.2, 1.0, 0.02, 'x')}
         ${this._sliderHTML('foot-m-grass', 'Yüksek Ot Hız Çarpanı', TERRAIN_SPEED.tall_grass, 0.3, 1.0, 0.02, 'x')}
         ${this._sliderHTML('foot-m-off', 'Yol Dışı Hız Çarpanı', TERRAIN_SPEED.offroad, 0.3, 1.0, 0.02, 'x')}
+        ${this._sliderHTML('foot-m-rocky', 'Kayalık Hız Çarpanı', TERRAIN_SPEED.rocky, 0.3, 1.0, 0.02, 'x')}
+        ${this._sliderHTML('foot-exhaust', 'Yorgun Yürüme Çarpanı', PLAYER.EXHAUST_SPEED_MULT, 0.3, 1.0, 0.05, 'x')}
+        ${this._sliderHTML('foot-accel', 'Hızlanma İvmesi', PLAYER.ACCEL, 6, 80, 1, 'm/s²')}
+        <label class="toggle-row">
+          <span>İvme (yumuşak başla-dur)</span>
+          <input id="foot-tog-inertia" type="checkbox" ${PLAYER.USE_INERTIA ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Zemin kenarında kademeli yavaşlama</span>
+          <input id="foot-tog-smoothterrain" type="checkbox" ${PLAYER.SMOOTH_TERRAIN ? 'checked' : ''} />
+        </label>
       </div>
 
       <div class="lab-card">
@@ -1319,6 +1375,17 @@ export class FootZombieLab {
     this._bindLocalSlider('foot-m-swamp', (v) => (TERRAIN_SPEED.swamp = v), 'x');
     this._bindLocalSlider('foot-m-grass', (v) => (TERRAIN_SPEED.tall_grass = v), 'x');
     this._bindLocalSlider('foot-m-off', (v) => (TERRAIN_SPEED.offroad = v), 'x');
+    this._bindLocalSlider('foot-m-rocky', (v) => (TERRAIN_SPEED.rocky = v), 'x');
+    this._bindLocalSlider('foot-exhaust', (v) => (PLAYER.EXHAUST_SPEED_MULT = v), 'x');
+    this._bindLocalSlider('foot-accel', (v) => (PLAYER.ACCEL = v), 'm/s²');
+    this._bindLocalSlider('foot-losetrack', (v) => (ZOMBIE_AI.LOSE_TRACK_TIME = v), 's');
+    this._bindLocalSlider('foot-searchtime', (v) => (ZOMBIE_AI.SEARCH_TIME = v), 's');
+    document.getElementById('foot-tog-inertia').addEventListener('change', (e) => {
+      PLAYER.USE_INERTIA = e.target.checked;
+    });
+    document.getElementById('foot-tog-smoothterrain').addEventListener('change', (e) => {
+      PLAYER.SMOOTH_TERRAIN = e.target.checked;
+    });
 
     // Zombi genel sliderları
     this._bindLocalSlider('foot-timescale', (v) => (this.timeScale = v), 'x');
@@ -1447,7 +1514,7 @@ export class FootZombieLab {
   }
 
   _updatePointerAim() {
-    if (!this._hasPointerAim || this.inVehicle || this.cameraMode === 'fp') {
+    if (!this._hasPointerAim || this.inVehicle || this.cameraMode === 'fp' || this.playerDead) {
       this._aimZombie = null;
       this.player.setAimWorldPos(null);
       if (this.bottles) this.bottles.updateAimReticle(null, false, false);
@@ -1482,7 +1549,7 @@ export class FootZombieLab {
     } else {
       this._aimTarget.copy(clamped);
     }
-    this.bottles.updateAimReticle(this._aimTarget, !!targetZ, true);
+    this.bottles.updateAimReticle(this._aimTarget, !!targetZ, true, this.player.position);
 
     if (this.aimLine) {
       this.aimLine.visible = this.showDebugVisuals;
@@ -1624,6 +1691,7 @@ export class FootZombieLab {
       { x: ARENA_ZONES.mud.center[0], y: 1.1, z: ARENA_ZONES.mud.center[1], text: `ÇAMUR (x${TERRAIN_SPEED.mud.toFixed(2)})` },
       { x: ARENA_ZONES.swamp.center[0], y: 1.1, z: ARENA_ZONES.swamp.center[1], text: `BATAKLIK (x${TERRAIN_SPEED.swamp.toFixed(2)})` },
       { x: ARENA_ZONES.tallGrass.center[0], y: 1.6, z: ARENA_ZONES.tallGrass.center[1], text: `YÜKSEK OT (x${TERRAIN_SPEED.tall_grass.toFixed(2)})` },
+      { x: ARENA_ZONES.rocky.center[0], y: 1.1, z: ARENA_ZONES.rocky.center[1], text: `KAYALIK (x${TERRAIN_SPEED.rocky.toFixed(2)})` },
       { x: ARENA_ZONES.mapFire.x, y: 1.9, z: ARENA_ZONES.mapFire.z, text: 'GÜVENLİ ATEŞ ÇEMBERİ' },
     ];
     while (this._zoneTagPool.length < zoneMarkers.length) {

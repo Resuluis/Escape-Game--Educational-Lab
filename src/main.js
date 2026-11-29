@@ -641,7 +641,7 @@ class VadiKacisiGame {
     } else {
       this._aimTarget.copy(clamped);
     }
-    this.bottles.updateAimReticle(this._aimTarget, !!targetZ, true);
+    this.bottles.updateAimReticle(this._aimTarget, !!targetZ, true, this.player.position);
   }
 
   throwBottle(targetPos = null) {

@@ -54,6 +54,29 @@ export class BottleSystem {
     this.aimGroup.add(this._aimRing, this._aimFill);
     this.aimGroup.visible = false;
     this.scene.add(this.aimGroup);
+
+    // Atış yayı önizlemesi (kesikli çizgi) — throwBottle ile birebir aynı parabol
+    const arcGeo = new THREE.BufferGeometry();
+    arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24 * 3), 3));
+    this._aimArcMat = new THREE.LineDashedMaterial({
+      color: 0xffffff,
+      dashSize: 0.35,
+      gapSize: 0.25,
+      transparent: true,
+      opacity: 0.75,
+    });
+    this.aimArc = new THREE.Line(arcGeo, this._aimArcMat);
+    this.aimArc.frustumCulled = false;
+    this.aimArc.visible = false;
+    this.scene.add(this.aimArc);
+  }
+
+  /** Şişenin start → target arasındaki yay parametreleri (uçuş & önizleme ortak). */
+  _arcParams(originPos, target) {
+    const start = new THREE.Vector3(originPos.x, originPos.y + 1.35, originPos.z);
+    const horizDist = Math.hypot(target.x - start.x, target.z - start.z);
+    const arcHeight = BOTTLE.THROW_ARC_HEIGHT * THREE.MathUtils.clamp(horizDist / 10, 0.35, 1.25);
+    return { start, horizDist, arcHeight };
   }
 
   _getTerrainHeight(x, z) {
@@ -93,8 +116,9 @@ export class BottleSystem {
   /**
    * Nişan halkasını zeminde konumlandırır. Düşman üzerindeyse kırmızı (Stun), boş alandaysa turkuaz (Ses) yanar.
    */
-  updateAimReticle(targetPos, isDirectTarget, visible) {
+  updateAimReticle(targetPos, isDirectTarget, visible, originPos = null) {
     this.aimGroup.visible = !!visible;
+    this.aimArc.visible = !!(visible && targetPos && originPos);
     if (!visible || !targetPos) return;
     this.aimGroup.position.set(targetPos.x, targetPos.y + 0.09, targetPos.z);
     const color = isDirectTarget ? 0xef4444 : 0x38f2ff;
@@ -102,6 +126,25 @@ export class BottleSystem {
     this._aimFillMat.color.setHex(color);
     const scale = isDirectTarget ? 1.25 : 1.0;
     this.aimGroup.scale.setScalar(scale);
+
+    // Atış yayı: oyuncunun elinden hedefe şişenin izleyeceği yol
+    if (this.aimArc.visible) {
+      const { start, arcHeight } = this._arcParams(originPos, targetPos);
+      const attr = this.aimArc.geometry.attributes.position;
+      for (let i = 0; i < attr.count; i++) {
+        const t = i / (attr.count - 1);
+        const baseY = THREE.MathUtils.lerp(start.y, targetPos.y + 0.15, t);
+        attr.setXYZ(
+          i,
+          THREE.MathUtils.lerp(start.x, targetPos.x, t),
+          baseY + Math.sin(t * Math.PI) * arcHeight,
+          THREE.MathUtils.lerp(start.z, targetPos.z, t)
+        );
+      }
+      attr.needsUpdate = true;
+      this.aimArc.computeLineDistances();
+      this._aimArcMat.color.setHex(isDirectTarget ? 0xfca5a5 : 0xffffff);
+    }
   }
 
   /**
@@ -109,8 +152,7 @@ export class BottleSystem {
    */
   throwBottle(originPos, targetPos) {
     const clampedTarget = this.computeClampedTarget(originPos, targetPos);
-    const start = new THREE.Vector3(originPos.x, originPos.y + 1.35, originPos.z);
-    const horizDist = Math.hypot(clampedTarget.x - start.x, clampedTarget.z - start.z);
+    const { start, horizDist, arcHeight } = this._arcParams(originPos, clampedTarget);
     const duration = THREE.MathUtils.clamp(horizDist / Math.max(4, BOTTLE.THROW_SPEED), 0.22, 0.95);
 
     const mesh = this._createBottleMesh();
@@ -128,7 +170,7 @@ export class BottleSystem {
       dirZ,
       elapsed: 0,
       duration,
-      arcHeight: BOTTLE.THROW_ARC_HEIGHT * THREE.MathUtils.clamp(horizDist / 10, 0.35, 1.25),
+      arcHeight,
     });
   }
 
