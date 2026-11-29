@@ -233,16 +233,17 @@ export function getRampRoutePoint(rr, z) {
   let halfW = rr.halfW;
   if (u < 0.16) {
     elevOffset = _smoothstep(0, 0.16, u) * 0.8;
-  } else if (u <= 0.27) {
-    const rT = (u - 0.16) / 0.11;
-    elevOffset = 0.8 + Math.pow(rT, 1.15) * 3.8; // Climbs cleanly to +4.6m launch lip
   } else if (u < 0.345) {
-    elevOffset = -2.4; // Open canyon dip underneath the ramp-jump gap
-    inGap = true;
+    // Terrain dips smoothly BELOW the elevated timber launch ramp & canyon jump gap (altı boş!)
+    const dipT = _smoothstep(0.16, 0.24, u);
+    const riseT = u > 0.305 ? _smoothstep(0.305, 0.345, u) : 0;
+    elevOffset = THREE.MathUtils.lerp(0.8, -2.4, dipT);
+    if (riseT > 0) elevOffset = THREE.MathUtils.lerp(elevOffset, 4.9, riseT);
+    inGap = u > 0.27;
   } else if (u < 0.44) {
     const lT = (u - 0.345) / 0.095;
-    elevOffset = THREE.MathUtils.lerp(5.8, rr.elevGain, _smoothstep(0, 1, lT));
-    halfW = rr.halfW + 1.15;
+    elevOffset = THREE.MathUtils.lerp(4.9, rr.elevGain, _smoothstep(0, 1, lT));
+    halfW = rr.halfW + 1.25;
   } else if (u <= 0.84) {
     elevOffset = rr.elevGain;
   } else {
@@ -690,6 +691,12 @@ export function getBridgeDeckHeightAt(x, z) {
       }
     }
   }
+
+  // 3. Elevated Route Launch Ramp Deck (matches createLaunchRampVisual 1:1!)
+  const rState = getRampSurfaceState(x, z);
+  if (rState && rState.onRamp) {
+    return rState.deckY;
+  }
   return null;
 }
 
@@ -898,22 +905,54 @@ export function getRampRoutes() {
   return _levelState.rampRoutes;
 }
 
-export function getTerrainRampImpulse(x, z, speed, airY, yaw) {
-  if (airY > 0.35 || Math.abs(speed) < 9.5) return null;
+export function getRampSurfaceState(x, z) {
   const list = _levelState.rampRoutes;
   for (let i = 0; i < list.length; i++) {
     const rr = list[i];
-    if (z <= rr.zRampLip + 2.0 && z >= rr.zRampLip - 1.5) {
-      if (Math.abs(x - rr.rampLipX) <= rr.halfW + 1.15) {
-        const fwdZ = -Math.cos(yaw) * (speed >= 0 ? 1 : -1);
-        if (fwdZ < -0.25) {
-          return {
-            vy: THREE.MathUtils.clamp(8.4 + Math.abs(speed) * 0.25, 9.4, 14.2),
-            launchPitch: 0.28,
-            mode: 'crest',
-          };
-        }
-      }
+    if (z > rr.zRampStart + 4 || z < rr.zRampLip - 6) continue;
+    const ddx = x - rr.rampStartX;
+    const ddz = z - rr.zRampStart;
+    const cos = Math.cos(rr.rampYaw);
+    const sin = Math.sin(rr.rampYaw);
+    const lx = ddx * cos - ddz * sin;
+    const lzFwd = -ddx * sin - ddz * cos;
+    if (Math.abs(lx) <= rr.halfW + 0.5 && lzFwd >= -0.5 && lzFwd <= rr.rampLen + 2.4) {
+      const t = lzFwd / Math.max(1, rr.rampLen);
+      const planeY = rr.rampStartY + t * (rr.rampLipY - rr.rampStartY);
+      const onRamp = lzFwd >= 0 && lzFwd <= rr.rampLen && Math.abs(lx) <= rr.halfW + 0.25;
+      return {
+        route: rr,
+        onRamp,
+        lx,
+        lzFwd,
+        length: rr.rampLen,
+        slopeAngle: rr.rampSlope,
+        deckY: planeY,
+        planeY,
+      };
+    }
+  }
+  return null;
+}
+
+export function getTerrainRampImpulse(x, z, speed, airY, yaw) {
+  if (airY > 0.35 || Math.abs(speed) < 8.5) return null;
+  const st = getRampSurfaceState(x, z);
+  if (!st) return null;
+  const rr = st.route;
+  if (Math.abs(st.lx) <= rr.halfW + 0.45 && st.lzFwd >= rr.rampLen - 0.9 && st.lzFwd <= rr.rampLen + 1.6) {
+    const rampFwdX = -Math.sin(rr.rampYaw);
+    const rampFwdZ = -Math.cos(rr.rampYaw);
+    const carDirSign = speed >= 0 ? 1 : -1;
+    const carFwdX = -Math.sin(yaw) * carDirSign;
+    const carFwdZ = -Math.cos(yaw) * carDirSign;
+    if (carFwdX * rampFwdX + carFwdZ * rampFwdZ > 0.35) {
+      const absSpd = Math.abs(speed);
+      return {
+        vy: THREE.MathUtils.clamp(absSpd * Math.sin(rr.rampSlope) + 6.4 + absSpd * 0.14, 9.6, 14.4),
+        launchPitch: rr.rampSlope,
+        mode: 'crest',
+      };
     }
   }
   return null;
@@ -1089,10 +1128,20 @@ export function configureLevelTerrain({ level = 1, seed = 203509 } = {}) {
       rampStartX: 0,
       rampLipX: 0,
       landLipX: 0,
+      rampStartY: 0,
+      rampLipY: 0,
+      rampLen: 16,
+      rampYaw: 0,
+      rampSlope: 0.24,
     };
     rr.rampStartX = getRampRoutePoint(rr, rr.zRampStart).worldX;
     rr.rampLipX = getRampRoutePoint(rr, rr.zRampLip).worldX;
     rr.landLipX = getRampRoutePoint(rr, rr.zLandLip).worldX;
+    rr.rampStartY = getBaseValleyHeight(rr.zRampStart) + 0.8;
+    rr.rampLipY = rr.rampStartY + 4.1;
+    rr.rampLen = Math.hypot(rr.rampLipX - rr.rampStartX, rr.zRampStart - rr.zRampLip);
+    rr.rampYaw = Math.atan2(-(rr.rampLipX - rr.rampStartX), rr.zRampStart - rr.zRampLip);
+    rr.rampSlope = Math.atan2(rr.rampLipY - rr.rampStartY, rr.rampLen);
     _levelState.rampRoutes.push(rr);
   }
 

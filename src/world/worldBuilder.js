@@ -320,21 +320,15 @@ export function buildWorld(scene, options = {}) {
 
   // Ramp-Jump Elevated Sky/Cliff Route Visuals (launch ramp structure + landing apron beacons)
   rampRoutes.forEach((rr) => {
-    const pStart = getRampRoutePoint(rr, rr.zRampStart);
-    const pLip = getRampRoutePoint(rr, rr.zRampLip);
-    const pLand = getRampRoutePoint(rr, rr.zLandLip);
-    const baseRoadStartY = getTerrainHeight(pStart.worldX, rr.zRampStart);
-    const lipY = getTerrainHeight(pLip.worldX, rr.zRampLip);
-    const heightGain = Math.max(2.6, lipY - baseRoadStartY);
-    const len = Math.hypot(pLip.worldX - pStart.worldX, rr.zRampStart - rr.zRampLip);
-    const yaw = Math.atan2(-(pLip.worldX - pStart.worldX), rr.zRampStart - rr.zRampLip);
-    const rampMesh = createLaunchRampVisual(rr.halfW * 1.9, len, heightGain);
-    rampMesh.position.set(pStart.worldX, baseRoadStartY, rr.zRampStart);
-    rampMesh.rotation.y = yaw;
+    const heightGain = rr.rampLipY - rr.rampStartY;
+    const rampMesh = createLaunchRampVisual(rr.halfW * 1.9, rr.rampLen, heightGain);
+    rampMesh.position.set(rr.rampStartX, rr.rampStartY, rr.zRampStart);
+    rampMesh.rotation.y = rr.rampYaw;
     addToChunk(rampMesh, rr.zRampStart);
 
+    const pLand = getRampRoutePoint(rr, rr.zLandLip);
     const landY = getTerrainHeight(pLand.worldX, rr.zLandLip);
-    const landMarker = createLandingApronMarker(rr.halfW * 2.1);
+    const landMarker = createLandingApronMarker(rr.halfW * 2.2);
     landMarker.position.set(pLand.worldX, landY, rr.zLandLip);
     landMarker.rotation.y = getRoadYaw(rr.zLandLip);
     addToChunk(landMarker, rr.zLandLip);

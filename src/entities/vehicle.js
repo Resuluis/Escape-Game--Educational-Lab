@@ -5,6 +5,8 @@ import {
   getRoadYaw,
   getTerrainHeight,
   getTerrainNormal,
+  getRampSurfaceState,
+  getTerrainRampImpulse,
   getSurfaceInfo,
 } from '../world/terrain.js';
 import { createVehicleDriverHead, createVehiclePassengerFigure } from './characterMeshes.js';
@@ -296,6 +298,7 @@ export class EscapeVehicle {
     this.airPitch = 0;
     this.airRoll = 0;
     this.airborneMode = 'none';
+    this._rampCooldown = 0;
     this.doorOpenProgress = 0;
 
     // 4-Wheel Independent Terrain Adaptation
@@ -647,6 +650,7 @@ export class EscapeVehicle {
     this.driftAngle = 0;
     this.isLaunching = false;
     this.isHardBraking = false;
+    this._rampCooldown = 0;
     this.wheelSuspensionY = [0, 0, 0, 0];
     this._snapToInitialSlope();
   }
@@ -2640,6 +2644,7 @@ export class EscapeVehicle {
   update(dt, input, isDriven, colliders, perks, passengerCount, time, callbacks = null, levelFrictionMult = 1.0) {
     if (this.pulseTimer > 0) this.pulseTimer = Math.max(0, this.pulseTimer - dt);
     if (this._crashSfxCooldown > 0) this._crashSfxCooldown = Math.max(0, this._crashSfxCooldown - dt);
+    if (this._rampCooldown > 0) this._rampCooldown = Math.max(0, this._rampCooldown - dt);
     if (this.comboTimer > 0) {
       this.comboTimer = Math.max(0, this.comboTimer - dt);
       if (this.comboTimer === 0) this.comboCount = 0;
@@ -2962,11 +2967,29 @@ export class EscapeVehicle {
     const sinY = Math.sin(this.yaw);
     const wheelHeights = this.wheelContactHeights;
 
+    const rampState =
+      this.env && this.env.getRampSurfaceState
+        ? this.env.getRampSurfaceState(this.position.x, this.position.z)
+        : !this.env
+          ? getRampSurfaceState(this.position.x, this.position.z)
+          : null;
+    const clampWheelsToRamp = !!(rampState && rampState.onRamp && this.airY <= 0.2 && this._rampCooldown <= 0);
+
     for (let i = 0; i < 4; i++) {
       const wc = this.wheelMountCoords[i];
       const wx = this.position.x + wc.x * cosY + wc.z * sinY;
       const wz = this.position.z - wc.x * sinY + wc.z * cosY;
-      wheelHeights[i] = this._getWheelSupportHeight(wx, wz, colliders);
+      let wh = this._getWheelSupportHeight(wx, wz, colliders);
+      if (clampWheelsToRamp) {
+        const wr =
+          this.env && this.env.getRampSurfaceState
+            ? this.env.getRampSurfaceState(wx, wz)
+            : !this.env
+              ? getRampSurfaceState(wx, wz)
+              : null;
+        if (wr) wh = Math.max(wh, wr.planeY);
+      }
+      wheelHeights[i] = wh;
     }
 
     const hFL = wheelHeights[0];
@@ -2974,9 +2997,9 @@ export class EscapeVehicle {
     const hRL = wheelHeights[2];
     const hRR = wheelHeights[3];
     const avgWheelH = (hFL + hFR + hRL + hRR) * 0.25;
-    const hCenter = this._getWheelSupportHeight(this.position.x, this.position.z, colliders);
+    let hCenter = this._getWheelSupportHeight(this.position.x, this.position.z, colliders);
+    if (clampWheelsToRamp) hCenter = Math.max(hCenter, rampState.planeY);
     const groundY = this.isFlipped || this.flipAnim ? Math.max(avgWheelH, hCenter) : Math.max(avgWheelH, hCenter - 0.08);
-
     const avgFront = (hFL + hFR) * 0.5;
     const avgRear = (hRL + hRR) * 0.5;
     const avgLeft = (hFL + hRL) * 0.5;
@@ -2988,19 +3011,26 @@ export class EscapeVehicle {
 
     const curSlopeVelY = dt > 0.0005 ? THREE.MathUtils.clamp((groundY - this.prevGroundY) / dt, -16, 16) : 0;
 
-    // Optional Stunt / Rollover Ramp Triggers in Proving Ground!
-    if (this.env && this.env.getRampImpulse) {
-      const imp = this.env.getRampImpulse(this.position.x, this.position.z, this.speed, this.airY);
-      if (imp) {
-        if (imp.vy && this.velY < imp.vy) this.velY = imp.vy;
-        if (imp.rollVel) this.rollVel += imp.rollVel;
-        if (imp.pitchVel) this.pitchVel += imp.pitchVel;
-        this.airborneMode = 'stunt';
-        this.airPitch = this.lastGroundPitch;
-        this.airRoll = this.lastGroundRoll;
-        this.worldPosY = Math.max(this.worldPosY, groundY) + 0.05;
-        this.airY = this.worldPosY - groundY;
-      }
+    // Stunt / Ramp-Jump Launch Triggers (Proving Ground env ramps OR Valley Elevated Route ramps!)
+    const rampImp =
+      this.env && this.env.getRampImpulse
+        ? this._rampCooldown <= 0
+          ? this.env.getRampImpulse(this.position.x, this.position.z, this.speed, this.airY)
+          : null
+        : this._rampCooldown <= 0
+          ? getTerrainRampImpulse(this.position.x, this.position.z, this.speed, this.airY, this.yaw)
+          : null;
+    if (rampImp) {
+      const isStunt = rampImp.mode !== 'crest';
+      if (rampImp.vy && this.velY < rampImp.vy) this.velY = rampImp.vy;
+      if (rampImp.rollVel) this.rollVel += rampImp.rollVel;
+      if (rampImp.pitchVel) this.pitchVel += rampImp.pitchVel;
+      this.airborneMode = isStunt ? 'stunt' : 'crest';
+      this.airPitch = rampImp.launchPitch !== undefined ? Math.max(this.lastGroundPitch, rampImp.launchPitch) : this.lastGroundPitch;
+      this.airRoll = this.lastGroundRoll;
+      this.worldPosY = Math.max(this.worldPosY, groundY) + 0.08;
+      this.airY = this.worldPosY - groundY;
+      this._rampCooldown = 0.85;
     }
 
     if (this.flipAnim) {
@@ -3026,7 +3056,7 @@ export class EscapeVehicle {
         if (callbacks && callbacks.onFlipComplete) callbacks.onFlipComplete();
       }
     } else if (this.airY > 0 || this.airborneMode !== 'none') {
-      this.velY -= 25.0 * dt;
+      this.velY -= 21.5 * dt;
       this.worldPosY += this.velY * dt;
       this.airY = this.worldPosY - groundY;
 
@@ -3037,9 +3067,8 @@ export class EscapeVehicle {
         this.pitchVel *= Math.exp(-0.85 * dt);
         this.airRollPeak = Math.max(this.airRollPeak, Math.abs(this.rollAngle));
       } else {
-        // Crest flight keeps launch pitch & softly follows ballistic trajectory instead of snapping flat horizontal!
-        const flightPitch = Math.atan2(this.velY, Math.max(6, Math.abs(this.speed))) * (this.speed >= 0 ? 1 : -1);
-        this.airPitch = THREE.MathUtils.lerp(this.airPitch, flightPitch, Math.min(1, dt * 4.2));
+        const flightPitch = Math.atan2(this.velY, Math.max(7, Math.abs(this.speed))) * (this.speed >= 0 ? 1 : -1);
+        this.airPitch = THREE.MathUtils.lerp(this.airPitch, flightPitch, Math.min(1, dt * 3.4));
         this.airRoll *= Math.exp(-1.8 * dt);
       }
 
@@ -3092,12 +3121,12 @@ export class EscapeVehicle {
     } else {
       this.airRollPeak = 0;
       // Check genuine high-speed ballistic separation over sharp convex crests (NEVER triggers on normal downhill slopes!)
-      const ballisticY = this.prevGroundY + (this.prevSlopeVelY - 25.0 * dt) * dt;
+      const ballisticY = this.prevGroundY + (this.prevSlopeVelY - 21.5 * dt) * dt;
       const crestGap = ballisticY - groundY;
       if (!this.isFlipped && Math.abs(this.speed) > 17.0 && crestGap > 0.16 && this.prevSlopeVelY > curSlopeVelY + 3.5) {
         this.worldPosY = ballisticY;
         this.airY = crestGap;
-        this.velY = this.prevSlopeVelY - 25.0 * dt;
+        this.velY = this.prevSlopeVelY - 21.5 * dt;
         this.airborneMode = 'crest';
         this.airPitch = this.lastGroundPitch;
         this.airRoll = this.lastGroundRoll;
@@ -3138,7 +3167,7 @@ export class EscapeVehicle {
     const visualDriftRoll = this.driftAngle * -0.14;
 
     const rollClearance = this.getRollGroundClearance(groundRoll, groundPitch);
-    this.position.y = this.worldPosY + rollClearance;
+    this.position.y = Math.max(this.worldPosY, groundY + rollClearance);
 
     this._tmpEuler.set(groundPitch, this.yaw, groundRoll + visualDriftRoll, 'YXZ');
     this._targetQuat.setFromEuler(this._tmpEuler);
