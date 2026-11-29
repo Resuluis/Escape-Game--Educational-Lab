@@ -330,6 +330,124 @@ export function createSurvivorMeshParts(coatColor, hatColor, scale = 1, pose = '
 }
 
 /**
+ * Kulübe Bilim İnsanı (Dr. Selin Demir) NPC modeli (yerel +Z ileri bakar)
+ */
+export function createScientistMeshParts() {
+  const group = new THREE.Group();
+  const coatMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72, flatShading: true });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.78, flatShading: true });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, flatShading: true });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf7c59f, roughness: 0.78, flatShading: true });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.88, flatShading: true });
+  const glassesFrameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.4, flatShading: true });
+  const glassesLensMat = new THREE.MeshStandardMaterial({
+    color: 0x7dd3fc,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.45,
+    roughness: 0.2,
+    flatShading: true,
+  });
+
+  const makeLeg = (x) => {
+    const leg = new THREE.Group();
+    leg.position.set(x, 0.6, 0);
+    const thigh = new THREE.Mesh(SHARED_GEO.legThigh, pantsMat);
+    thigh.castShadow = true;
+    const boot = new THREE.Mesh(SHARED_GEO.bootShaft, MAT_BOOT);
+    boot.castShadow = true;
+    leg.add(thigh, boot);
+    return leg;
+  };
+  const legL = makeLeg(-0.13);
+  const legR = makeLeg(0.13);
+  group.add(legL, legR);
+
+  const torso = new THREE.Group();
+  torso.position.y = 0.94;
+  // White lab coat torso + inner teal sweater + lower lab coat skirt
+  const chest = new THREE.Mesh(SHARED_GEO.torsoJacket, coatMat);
+  chest.scale.set(1.06, 1.0, 0.74);
+  chest.castShadow = true;
+  const sweater = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.08), shirtMat);
+  sweater.position.set(0, 0.04, 0.16);
+  const coatSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.29, 0.34, 8), coatMat);
+  coatSkirt.scale.set(1.06, 1.0, 0.74);
+  coatSkirt.position.y = -0.34;
+  coatSkirt.castShadow = true;
+  const belt = new THREE.Mesh(SHARED_GEO.torsoBelt, MAT_BELT);
+  belt.scale.set(1.08, 0.9, 0.76);
+  belt.position.y = -0.2;
+  const collar = new THREE.Mesh(SHARED_GEO.collar, coatMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = 0.27;
+  // ID card badge on lapel
+  const idCard = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.11, 0.03), glassesLensMat);
+  idCard.position.set(0.14, 0.1, 0.2);
+
+  torso.add(chest, sweater, coatSkirt, belt, collar, idCard);
+  group.add(torso);
+
+  const makeArm = (x) => {
+    const arm = new THREE.Group();
+    arm.position.set(x, 1.18, 0);
+    const shoulder = new THREE.Mesh(SHARED_GEO.shoulderJoint, coatMat);
+    const sleeve = new THREE.Mesh(SHARED_GEO.upperArm, coatMat);
+    sleeve.castShadow = true;
+    const hand = new THREE.Mesh(SHARED_GEO.hand, skinMat);
+    hand.position.y = -0.49;
+    arm.add(shoulder, sleeve, hand);
+    return arm;
+  };
+  const armL = makeArm(-0.34);
+  const armR = makeArm(0.34);
+  armL.rotation.x = -0.65;
+  armL.rotation.z = -0.14;
+  armR.rotation.x = -0.35;
+  armR.rotation.z = 0.18;
+
+  // Clipboard / research tablet in left hand
+  const tablet = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.34), glassesFrameMat);
+  tablet.position.set(0.05, -0.51, 0.12);
+  const tabletScreen = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.045, 0.26), glassesLensMat);
+  tabletScreen.position.set(0.05, -0.505, 0.12);
+  armL.add(tablet, tabletScreen);
+  group.add(armL, armR);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.y = 1.48;
+  const skull = new THREE.Mesh(SHARED_GEO.humanHead, skinMat);
+  skull.scale.setScalar(0.95);
+  skull.castShadow = true;
+  const nose = new THREE.Mesh(SHARED_GEO.nose, skinMat);
+  nose.rotation.x = Math.PI / 2;
+  nose.position.set(0, 0, 0.24);
+  const eyeL = new THREE.Mesh(SHARED_GEO.eyeBall, MAT_EYE_DARK);
+  eyeL.scale.setScalar(0.8);
+  eyeL.position.set(-0.085, 0.04, 0.205);
+  const eyeR = eyeL.clone();
+  eyeR.position.x = 0.085;
+
+  // Stylized scientific eyeglasses + swept hair bun
+  const lensGeo = new THREE.BoxGeometry(0.11, 0.075, 0.03);
+  const glassL = new THREE.Mesh(lensGeo, glassesLensMat);
+  glassL.position.set(-0.088, 0.045, 0.242);
+  const glassR = new THREE.Mesh(lensGeo, glassesLensMat);
+  glassR.position.set(0.088, 0.045, 0.242);
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.025), glassesFrameMat);
+  bridge.position.set(0, 0.05, 0.245);
+
+  const hairCrown = new THREE.Mesh(new THREE.SphereGeometry(0.245, 9, 5, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+  hairCrown.position.set(0, 0.04, -0.02);
+  const hairBun = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11, 0), hairMat);
+  hairBun.position.set(0, 0.11, -0.25);
+
+  headGroup.add(skull, nose, eyeL, eyeR, glassL, glassR, bridge, hairCrown, hairBun);
+  group.add(headGroup);
+
+  return { group, torso, armL, armR, headGroup };
+}
+
+/**
  * Stilize düşük poligonlu köpek (Pamuk) — yuvarlatılmış gövde, konik burun ve sarkık kulaklar
  */
 export function createStylizedDogMesh() {

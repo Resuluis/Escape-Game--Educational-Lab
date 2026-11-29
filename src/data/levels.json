@@ -1,0 +1,92 @@
+[
+  {
+    "id": "level_1",
+    "order": 1,
+    "name": "Bölüm 1: Çamlı Vadi Tahliyesi",
+    "subtitle": "Ana vadi koridoru · Köprü ve Tahliye Tepesi (1160m)",
+    "description": "Standart enfekte yoğunluğu. Köprü karşı kıyısındaki güvenli tahliye noktasından erken dönebilir veya Tahliye Tepesi'ne ulaşarak bölümü tamamlayabilirsin.",
+    "unlockedByDefault": true,
+    "minBaseLevel": 1,
+    "requiredCompletedLevels": [],
+    "seed": 203509,
+    "startZ": -10,
+    "goalZ": -1160,
+    "hordeSpeedMult": 1.0,
+    "zombieSpeedMult": 1.0,
+    "zombieDensityMult": 1.0,
+    "lootRichness": 1.0,
+    "skyTint": null,
+    "fogTint": null,
+    "extractionPoints": [
+      {
+        "id": "ext_valley_bridge",
+        "name": "Köprü Karşı Tahliye Pisti",
+        "z": -605,
+        "side": 1,
+        "offset": 11.5,
+        "radius": 7.8
+      }
+    ],
+    "completionReward": { "scrap": 6, "metal": 4, "parts": 3, "fuel": 4 }
+  },
+  {
+    "id": "level_2",
+    "order": 2,
+    "name": "Bölüm 2: Kayalık Konvoy Hattı",
+    "subtitle": "Alacakaranlık geçişi · Hızlı sürü ve ağır enfekteler",
+    "description": "Bölüm 1 tamamlandıktan sonra açılır. Daha hızlı yaklaşan sürü, ek Howler ve Behemoth tehditleri; karşılığında bol Metal ve Parça ganimeti.",
+    "unlockedByDefault": false,
+    "minBaseLevel": 2,
+    "requiredCompletedLevels": ["level_1"],
+    "seed": 203522,
+    "startZ": -10,
+    "goalZ": -1160,
+    "hordeSpeedMult": 1.18,
+    "zombieSpeedMult": 1.14,
+    "zombieDensityMult": 1.32,
+    "lootRichness": 1.45,
+    "skyTint": 8558250,
+    "fogTint": 10727604,
+    "extractionPoints": [
+      {
+        "id": "ext_canyon_outpost",
+        "name": "Kanyon Radyo Tahliye Pisti",
+        "z": -605,
+        "side": 1,
+        "offset": 11.5,
+        "radius": 7.8
+      }
+    ],
+    "completionReward": { "scrap": 10, "metal": 8, "parts": 6, "fuel": 7 }
+  },
+  {
+    "id": "level_3",
+    "order": 3,
+    "name": "Bölüm 3: Kızıl Sürü Kuşatması",
+    "subtitle": "Kızıl fırtına hattı · Maksimum tehlike ve en zengin hurda",
+    "description": "Kanyonu aşanlar için son sınav. Yoğun sürü baskısı ve zırhlı mutantlar arasında yüksek değerli Parça ve Yakıt sevkiyatı.",
+    "unlockedByDefault": false,
+    "minBaseLevel": 3,
+    "requiredCompletedLevels": ["level_2"],
+    "seed": 203599,
+    "startZ": -10,
+    "goalZ": -1160,
+    "hordeSpeedMult": 1.34,
+    "zombieSpeedMult": 1.25,
+    "zombieDensityMult": 1.62,
+    "lootRichness": 1.9,
+    "skyTint": 9727328,
+    "fogTint": 11634068,
+    "extractionPoints": [
+      {
+        "id": "ext_crimson_pad",
+        "name": "Kızıl Hat Acil Tahliye Pisti",
+        "z": -605,
+        "side": 1,
+        "offset": 11.5,
+        "radius": 7.8
+      }
+    ],
+    "completionReward": { "scrap": 15, "metal": 12, "parts": 10, "fuel": 10 }
+  }
+]

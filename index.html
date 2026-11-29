@@ -70,12 +70,12 @@
             </div>
 
             <div class="meters">
-              <div class="meter-row">
+              <div id="battery-row" class="meter-row">
                 <span id="ico-battery" class="ico-slot m-ico c-teal"></span>
                 <div class="meter-track"><div id="bar-battery" class="meter-fill f-teal" style="width: 100%"></div></div>
                 <span id="val-battery" class="meter-num">100</span>
               </div>
-              <div class="meter-row">
+              <div id="hull-row" class="meter-row">
                 <span id="ico-hull" class="ico-slot m-ico c-ochre"></span>
                 <div class="meter-track"><div id="bar-hull" class="meter-fill f-ochre" style="width: 100%"></div></div>
                 <span id="val-hull" class="meter-num">100</span>
@@ -104,11 +104,18 @@
           </div>
         </div>
 
-        <!-- Top-Right: STRICTLY Reputation + Camera -->
+        <!-- Top-Right: Level Tag + Reputation + Camera -->
         <div class="hud-top-right">
           <div id="combo-pill" class="field-plate combo-pill hidden">
             <span id="combo-count" class="combo-num">x2 COMBO</span>
             <div class="combo-track"><div id="combo-bar-fill" class="combo-fill" style="width: 100%"></div></div>
+          </div>
+
+          <div id="run-loot-plate" class="field-plate run-loot-plate" title="Sefer Boyunca Toplanan Üs Malzemeleri (Tahliye/Bitişte Üsse Aktarılır)">
+            <span class="loot-chip" title="Hurda"><span id="ico-loot-scrap" class="ico-slot c-ochre"></span><span id="val-loot-scrap">0</span></span>
+            <span class="loot-chip" title="Metal"><span id="ico-loot-metal" class="ico-slot"></span><span id="val-loot-metal">0</span></span>
+            <span class="loot-chip" title="Parça"><span id="ico-loot-parts" class="ico-slot c-sky"></span><span id="val-loot-parts">0</span></span>
+            <span class="loot-chip" title="Yakıt"><span id="ico-loot-fuel" class="ico-slot c-teal"></span><span id="val-loot-fuel">0</span></span>
           </div>
 
           <div class="field-plate rep-plate" title="İtibar Puanı">
@@ -116,12 +123,6 @@
             <span class="rep-lbl">İTİBAR</span>
             <span id="val-rep" class="rep-val">50</span>
           </div>
-
-          <button id="btn-garage" class="field-btn garage-btn" title="Aracı durdurduğunda Garajı aç (G)">
-            <span id="ico-garage" class="ico-slot"></span>
-            <span class="btn-lbl">GARAJ</span>
-            <span class="key-tag">G</span>
-          </button>
 
           <button id="btn-cam" class="field-btn cam-btn" title="Kamera Bakışı Değiştir (C)">
             <span id="ico-cam" class="ico-slot"></span>
@@ -258,17 +259,17 @@
             <span id="ico-resume" class="ico-slot"></span>
             <span>DEVAM ET</span>
           </button>
-          <button id="btn-pause-garage" class="cta-btn cta-ochre-soft">
-            <span id="ico-pause-garage" class="ico-slot"></span>
-            <span>GARAJ &amp; MODİFİYE</span>
-          </button>
           <button id="btn-mute" class="cta-btn cta-secondary">
             <span id="ico-mute" class="ico-slot"></span>
             <span id="mute-label">SES: AÇIK</span>
           </button>
           <button id="btn-pause-restart" class="cta-btn cta-ghost">
             <span id="ico-pause-restart" class="ico-slot"></span>
-            <span>YENİDEN BAŞLAT</span>
+            <span>BÖLÜMÜ YENİDEN BAŞLAT</span>
+          </button>
+          <button id="btn-pause-abort" class="cta-btn cta-ghost" title="Tahliye olmadan ayrılırsan bu seferde topladığın malzemeler kaybedilir!">
+            <span id="ico-pause-abort" class="ico-slot"></span>
+            <span>GÖREVİ İPTAL ET (GANİMETSİZ ÜSSE DÖN)</span>
           </button>
           <button id="btn-pause-replay-intro" class="cta-btn cta-ghost">
             <span id="ico-pause-intro" class="ico-slot"></span>
@@ -293,6 +294,8 @@
 
         <p id="choice-story" class="choice-story"></p>
 
+        <div id="choice-no-vehicle-warn" class="warn-strip warn-danger hidden"></div>
+
         <div id="choice-overload-warn" class="warn-strip hidden">
           Araç koltukları dolu. Yine de kurtarırsan yolcular kasaya sıkışır ve araç hızı düşer.
         </div>
@@ -308,9 +311,8 @@
           <span class="sheet-kicker">2035 KIRSAL TAHLİYE</span>
           <h1>VADİ KAÇIŞI</h1>
           <p class="lead-copy">
-            2035 model elektrikli pickup’ın <strong>KAÇIŞ-35</strong> ile enfekte sürüden sıyrılıp
-            <strong>Tahliye Tepesi’ne (1160m)</strong> ulaş. Ağaçlarda, kulübelerde ve mağaralarda
-            saklanan insanları bulup kimi kurtaracağına karar ver.
+            Ana Üs Garajından aracını hazırla, bölümlerde topladığın hurda, metal, parça ve yakıtlarla
+            üssünü geliştir, kilitli araçları açarak <strong>Tahliye Tepesi’ne</strong> ulaş.
           </p>
         </div>
 
@@ -318,25 +320,25 @@
           <div class="key-item"><kbd>W A S D</kbd><span>Sürüş / Yürüyüş</span></div>
           <div class="key-item"><kbd>SHIFT</kbd><span>Nitro (Araç) / Koşma (Yaya)</span></div>
           <div class="key-item"><kbd>SPACE / H</kbd><span>Drift · Korna (Araç) / Kaçınma (Yaya)</span></div>
-          <div class="key-item"><kbd>E / G</kbd><span>İn-Bin / Garaj (Araç) · Ateş (Yaya)</span></div>
-          <div class="key-item"><kbd>F / T / Q</kbd><span>Etkileşim-Yetenek / Taunt / Şişe</span></div>
+          <div class="key-item"><kbd>E / G</kbd><span>İn-Bin (Araç) · Ateş Çemberi (Yaya)</span></div>
+          <div class="key-item"><kbd>F / T / Q</kbd><span>Tahliye-Etkileşim / Taunt / Şişe</span></div>
           <div class="key-item"><kbd>C / 1 2 3</kbd><span>1./3. Kişi Kamera / Eşyalar</span></div>
         </div>
 
         <div class="field-note">
-          <strong>Saha Notu:</strong> Sert çarpışmalarda araç parçaları hasar alıp kopabilir;
-          araçtan inip <strong>[F]</strong> ile düşen parçaları toplayıp bijon anahtarıyla takabilir,
-          ters dönen aracı ekibinle çevirebilirsin. Araç hasarı ile kendi canın ayrıdır.
+          <strong>Ana Üs, Kulübe &amp; Garaj:</strong> Üs avlusunda <strong>Bilim Kulübesi</strong> iç mekanında
+          <strong>Dr. Selin</strong> ile üssü ve sefer planını geliştir; ayrı olan <strong>Araç Garajı</strong>'ndan
+          aracını seç/modifiye et ve Kuzey Kapısından bölüme çık. Bölüm içinden yalnızca bitişte veya <strong>Tahliye Noktasından [F]</strong> dönebilirsin.
         </div>
 
         <div class="start-actions-row">
           <button id="btn-start" class="cta-btn cta-primary start-cta">
             <span id="ico-start" class="ico-slot"></span>
-            <span>KAÇIŞA BAŞLA</span>
+            <span>ANA ÜSSE GİR (GARAJ)</span>
           </button>
-          <button id="btn-start-garage" class="cta-btn cta-secondary">
+          <button id="btn-start-garage" class="cta-btn cta-secondary" title="Açılış sinematiğini izle">
             <span id="ico-start-garage" class="ico-slot"></span>
-            <span>GARAJ</span>
+            <span>SİNEMATİK</span>
           </button>
           <a href="./lab.html" class="cta-btn cta-secondary lab-entry-cta" title="Geliştirme Atölyesi &amp; Test Labları">
             <span id="ico-lab-entry" class="ico-slot"></span>
@@ -372,36 +374,53 @@
           </div>
         </div>
 
+        <div id="end-loot-summary" class="end-loot-summary"></div>
+
         <div class="log-panel">
           <div class="mini-head">KARAR KAYDI</div>
           <ul id="end-log-list"></ul>
         </div>
 
         <div class="end-actions-row">
-          <button id="btn-restart" class="cta-btn cta-primary">
-            <span id="ico-restart" class="ico-slot"></span>
-            <span>YENİDEN OYNA</span>
-          </button>
-          <button id="btn-end-garage" class="cta-btn cta-secondary">
+          <button id="btn-end-garage" class="cta-btn cta-primary">
             <span id="ico-end-garage" class="ico-slot"></span>
-            <span>GARAJ / ARAÇ SEÇ</span>
+            <span>ANA ÜSSE (GARAJA) DÖN</span>
+          </button>
+          <button id="btn-restart" class="cta-btn cta-secondary">
+            <span id="ico-restart" class="ico-slot"></span>
+            <span>BÖLÜMÜ TEKRARLA</span>
           </button>
         </div>
       </div>
     </div>
 
-    <!-- Interactive 3D Garage & Upgrade Overlay -->
+    <!-- Interactive 3D Vehicle Garage Overlay (Vehicles & Mods ONLY) -->
     <div id="garage-overlay" class="garage-overlay hidden">
       <div class="garage-stage-bar">
-        <div class="garage-stage-badge">
-          <span id="ico-garage-title" class="ico-slot"></span>
-          <div>
-            <div id="garage-vehicle-name" class="gs-title">KAÇIŞ-35 Pickup</div>
-            <div id="garage-vehicle-kicker" class="gs-sub">Sürükle: 360° Önizle · Tekerlek: Yakınlaştır</div>
+        <div class="garage-top-badges">
+          <div class="garage-base-card">
+            <div class="gb-head">
+              <span id="garage-base-level-tag" class="gb-lv-badge">HANGAR LV.1</span>
+              <span id="garage-base-name" class="gb-title">Araç Garajı</span>
+            </div>
+            <div id="garage-stash-bar" class="garage-stash-bar"></div>
+          </div>
+
+          <div class="garage-stage-badge">
+            <span id="ico-garage-title" class="ico-slot"></span>
+            <div>
+              <div class="gs-title-row">
+                <span id="garage-vehicle-name" class="gs-title">KAÇIŞ-35 Pickup</span>
+                <span id="garage-vehicle-lock-pill" class="gs-lock-pill hidden">KİLİTLİ</span>
+              </div>
+              <div id="garage-vehicle-kicker" class="gs-sub">Sürükle: 360° Önizle · Tekerlek: Yakınlaştır</div>
+            </div>
           </div>
         </div>
+
         <div class="garage-preview-tools">
           <button id="btn-garage-turntable" class="field-btn active" title="Otomatik Döndür">DÖNDÜR</button>
+          <button id="btn-garage-wide" class="field-btn" title="Hangar ve Avluyu Geniş Açıdan Gör">GARAJ BAKIŞI</button>
           <button id="btn-garage-cockpit" class="field-btn" title="İç Kabin &amp; Aynaları Önizle">İÇ KABİN</button>
           <button id="btn-garage-copilot" class="field-btn" title="Yan Koltuğa Test Yolcusu Ekle">+ YOLCU ÖNİZLE</button>
         </div>
@@ -410,16 +429,16 @@
       <aside class="garage-panel">
         <div class="garage-head">
           <div>
-            <div class="sheet-kicker">2035 TAHLİYE ATÖLYESİ</div>
+            <div class="sheet-kicker">2035 TAŞIT HANGARI &amp; MODİFİYE</div>
             <h2>ARAÇ GARAJI</h2>
           </div>
-          <button id="btn-garage-close" class="field-btn garage-done-btn">ONAYLA &amp; DÖN</button>
+          <button id="btn-garage-close" class="field-btn garage-done-btn" title="Üs Avlusuna Çık">GARAJDAN ÇIK</button>
         </div>
 
         <div id="garage-stats-box" class="garage-stats-box"></div>
 
         <div class="garage-scroll">
-          <div class="garage-sec-title">ARAÇ SEÇİMİ (HIZ · DAYANIKLILIK · KAPASİTE)</div>
+          <div class="garage-sec-title">ARAÇLAR &amp; KİLİT DURUMU</div>
           <div id="garage-models" class="garage-models"></div>
 
           <div class="garage-sec-title">MODİFİYE &amp; YÜKSELTME PARÇALARI</div>
@@ -430,8 +449,59 @@
         </div>
 
         <div class="garage-foot">
+          <div id="garage-deploy-summary" class="garage-deploy-summary">Sefer: Bölüm 1 · Araç: KAÇIŞ-35 Pickup</div>
           <button id="btn-garage-apply" class="cta-btn cta-primary" style="width:100%">
-            <span>SEÇİLİ ARAÇLA DEVAM ET</span>
+            <span>BU ARAÇLA BÖLÜME ÇIK</span>
+          </button>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Cabin Interior Science Workshop Overlay (Base Upgrades & Level Plans ONLY) -->
+    <div id="cabin-overlay" class="garage-overlay cabin-overlay hidden">
+      <div class="garage-stage-bar">
+        <div class="garage-top-badges">
+          <div class="garage-base-card">
+            <div class="gb-head">
+              <span id="cabin-base-level-tag" class="gb-lv-badge">ÜS LV.1/4</span>
+              <span id="cabin-base-name" class="gb-title">Derme Çatma Baraka</span>
+            </div>
+            <div id="cabin-stash-bar" class="garage-stash-bar"></div>
+          </div>
+
+          <div id="cabin-scientist-card" class="scientist-card">
+            <div id="ico-cabin-scientist" class="ico-slot sci-ico"></div>
+            <div>
+              <div class="sci-name">Dr. Selin Demir <span class="sci-role">· Baş Araştırmacı</span></div>
+              <div id="cabin-scientist-quote" class="sci-quote">“Barakayı malzemelerle güçlendirirsek yeni bölümlere ve araçlara yol açılır.”</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="garage-panel cabin-panel">
+        <div class="garage-head">
+          <div>
+            <div class="sheet-kicker">2035 BİLİM ATÖLYESİ &amp; KARARGAH</div>
+            <h2>KULÜBE &amp; ÜS</h2>
+          </div>
+          <button id="btn-cabin-close" class="field-btn garage-done-btn" title="Kulübe İç Mekanında Yürümeye Dön">TEZGAHTAN AYRIL</button>
+        </div>
+
+        <div id="cabin-tabs" class="garage-tabs cabin-tabs">
+          <button class="g-tab active" data-tab="base">ÜS GELİŞTİRME</button>
+          <button class="g-tab" data-tab="levels">SEFER BÖLÜMLERİ</button>
+        </div>
+
+        <div class="garage-scroll">
+          <div id="cabin-tab-base" class="garage-tab-pane"></div>
+          <div id="cabin-tab-levels" class="garage-tab-pane hidden"></div>
+        </div>
+
+        <div class="garage-foot">
+          <div id="cabin-deploy-summary" class="garage-deploy-summary">Aktif Plan: Bölüm 1 · Araç: KAÇIŞ-35 Pickup</div>
+          <button id="btn-cabin-exit-yard" class="cta-btn cta-secondary" style="width:100%">
+            <span>AVLÜYA &amp; GARAJA ÇIK</span>
           </button>
         </div>
       </aside>

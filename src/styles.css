@@ -1877,3 +1877,560 @@ kbd {
     font-size: 12.5px;
   }
 }
+
+
+/* ==========================================================================
+   Base Hub, Run Loot HUD, Vehicle Lock Progression & Level Selector
+   ========================================================================== */
+
+.run-loot-plate {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 11px;
+}
+
+.loot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.garage-top-badges {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.garage-base-card {
+  background: rgba(37, 45, 38, 0.94);
+  color: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 0 var(--ink);
+  padding: 9px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  pointer-events: auto;
+}
+
+.gb-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gb-lv-badge {
+  background: var(--ochre);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.7px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  border: 1.5px solid var(--ink);
+}
+
+.gb-title {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+}
+
+.garage-stash-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stash-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.gs-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gs-lock-pill {
+  background: var(--alert);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 3px;
+  border: 1.5px solid var(--ink);
+}
+
+.garage-panel {
+  width: 446px;
+}
+
+.garage-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--paper-deep);
+  border-bottom: 2px solid var(--ink);
+}
+
+.g-tab {
+  border: none;
+  border-right: 1.5px solid var(--ink);
+  background: var(--paper-alt);
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  padding: 9px 6px;
+  cursor: pointer;
+}
+
+.g-tab:last-child {
+  border-right: none;
+}
+
+.g-tab.active {
+  background: var(--ochre);
+  color: #fff;
+}
+
+.garage-tab-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.base-stage-card {
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 3px 0 var(--ink);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.base-stage-card.is-next {
+  background: #fbf7ef;
+  border-color: var(--ochre-deep);
+}
+
+.base-stage-card.is-max {
+  background: #e2f3d6;
+  border-color: var(--pine-deep);
+}
+
+.bsc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.bsc-title {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.bsc-badge {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 3px;
+  border: 1.5px solid var(--ink);
+  background: var(--slate-dark);
+  color: var(--paper);
+}
+
+.bsc-desc {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.bsc-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.cost-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.cost-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  border: 1.5px solid var(--ink);
+  font-size: 10.5px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-chip.ok {
+  background: #dcfce7;
+  color: #14532d;
+}
+
+.cost-chip.missing {
+  background: #fee2e2;
+  color: #7f1d1d;
+}
+
+.req-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.req-pill {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--ink);
+}
+
+.req-pill.ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.req-pill.missing {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.g-card-btn.locked {
+  background: #ece7dc;
+  opacity: 0.92;
+}
+
+.g-card-btn.locked.previewing {
+  border-color: var(--alert);
+  box-shadow: 0 2px 0 var(--alert);
+}
+
+.g-card-badge.is-locked {
+  background: var(--slate-mid);
+}
+
+.g-unlock-btn {
+  margin-top: 6px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  background: var(--pine);
+  color: #fff;
+}
+
+.g-unlock-btn:disabled {
+  background: var(--paper-deep);
+  color: var(--ink-soft);
+  cursor: not-allowed;
+}
+
+.g-up-btn.locked {
+  background: #ece7dc;
+}
+
+.g-up-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.roadmap-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.roadmap-row.done {
+  background: #e2f3d6;
+}
+
+.roadmap-row.current {
+  border-color: var(--ochre);
+  background: #fdf3e4;
+}
+
+.level-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  background: #fff;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 0 var(--ink);
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.level-card.active {
+  background: var(--slate-dark);
+  color: var(--paper);
+  border-color: var(--ochre);
+}
+
+.level-card.locked {
+  background: #ece7dc;
+  opacity: 0.78;
+  cursor: not-allowed;
+}
+
+.garage-deploy-summary {
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--ink-soft);
+  margin-bottom: 7px;
+  text-align: center;
+}
+
+.end-loot-summary {
+  background: var(--paper-alt);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
+  margin-bottom: 12px;
+  font-size: 12px;
+}
+
+.end-loot-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.reset-save-btn {
+  margin-top: 6px;
+  padding: 7px 10px;
+  background: transparent;
+  border: 1.5px dashed var(--alert);
+  color: var(--alert-deep);
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cta-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.warn-strip.warn-danger {
+  background: #fee2e2;
+  border-color: var(--alert);
+  color: #7f1d1d;
+}
+
+.hud.is-base-mode #btn-pause,
+.hud.is-base-mode .radar-cluster,
+.hud.is-base-mode #btn-item-battery,
+.hud.is-base-mode #btn-item-scrap,
+.hud.is-base-mode #btn-item-medkit,
+.hud.is-base-mode .dock-sep,
+.hud.is-base-mode #foot-dock-actions,
+.hud.is-base-mode #nitro-row,
+.hud.is-base-mode #combo-pill,
+.hud.is-cabin-mode #btn-pause,
+.hud.is-cabin-mode .seat-cluster,
+.hud.is-cabin-mode .radar-cluster,
+.hud.is-cabin-mode .dock-compact,
+.hud.is-cabin-mode #battery-row,
+.hud.is-cabin-mode #hull-row,
+.hud.is-cabin-mode #nitro-row,
+.hud.is-cabin-mode #combo-pill {
+  display: none !important;
+}
+
+.cabin-tabs {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.scientist-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 440px;
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+  border: 2px solid #38bdf8;
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.scientist-card .sci-ico {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sci-name {
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+}
+
+.sci-role {
+  font-weight: 700;
+  color: #7dd3fc;
+}
+
+.sci-quote {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #cbd5e1;
+  margin-top: 2px;
+}
+
+.base-stage-card.is-report {
+  background: #f5f9f3;
+  border-color: var(--pine-deep);
+}
+
+.report-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.rm-tile {
+  background: #fff;
+  border: 1.5px solid var(--paper-deep);
+  border-radius: 4px;
+  padding: 6px 5px;
+  text-align: center;
+}
+
+.rm-val {
+  display: block;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.rm-lbl {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+}
+
+.last-run-box {
+  background: #fff;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.last-run-box.is-win {
+  border-left: 4px solid var(--pine);
+}
+
+.last-run-box.is-fail {
+  border-left: 4px solid var(--alert);
+}
+
+.lr-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.lr-tag {
+  background: var(--slate-dark);
+  color: #fff;
+  font-size: 9.5px;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+
+.lr-meta {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.lr-empty {
+  font-size: 11px;
+  color: var(--ink-soft);
+  background: var(--paper-alt);
+  border-radius: 4px;
+  padding: 7px 9px;
+}
+
+.crew-roster-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.crew-roster-lbl {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: var(--ink-soft);
+}

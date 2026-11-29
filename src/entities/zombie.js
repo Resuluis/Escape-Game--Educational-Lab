@@ -105,14 +105,18 @@ export class ZombieManager {
     return count;
   }
 
-  spawnValleyZombies(worldColliders = []) {
+  spawnValleyZombies(worldColliders = [], levelConfig = null) {
     this.clearAll();
 
-    let seed = 918273;
+    const baseSeed = levelConfig?.seed ? (levelConfig.seed ^ 0x9e3779b9) >>> 0 : 918273;
+    let seed = baseSeed;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     };
+
+    const goalZ = levelConfig?.goalZ ?? WORLD.GOAL_Z;
+    const densityMult = levelConfig?.zombieDensityMult ?? 1.0;
 
     const nearEncounter = (x, z) => {
       for (const enc of ENCOUNTERS) {
@@ -122,8 +126,9 @@ export class ZombieManager {
       return false;
     };
 
-    for (let z = -56; z > WORLD.GOAL_Z + 44; z -= 18) {
-      const progress = Math.min(1, Math.abs(z) / Math.abs(WORLD.GOAL_Z));
+    const stepZ = Math.max(11, Math.round(18 / densityMult));
+    for (let z = -56; z > goalZ + 44; z -= stepZ) {
+      const progress = Math.min(1, Math.abs(z) / Math.abs(goalZ));
       const count = progress < 0.33 ? 1 : progress < 0.7 ? (rand() < 0.65 ? 2 : 1) : 2 + (rand() < 0.5 ? 1 : 0);
 
       for (let i = 0; i < count; i++) {
@@ -142,11 +147,12 @@ export class ZombieManager {
         if (nearEncounter(x, zz)) continue;
         if (Math.abs(zz - RIVER_CONFIG.Z) < RIVER_CONFIG.HALF_WIDTH + 3.0) continue;
 
+        const eliteBoost = Math.max(0, densityMult - 1.0) * 0.16;
         let typeId = ['crawler', 'casual', 'worker', 'office'][Math.floor(rand() * 4)];
-        if (progress > 0.2 && rand() < 0.22) typeId = 'howler';
-        else if (progress > 0.28 && rand() < 0.26) typeId = 'runner';
-        if (progress > 0.52 && rand() < 0.2) typeId = 'behemoth';
-        else if (progress > 0.6 && rand() < 0.18) typeId = 'bruiser';
+        if (progress > 0.2 && rand() < 0.22 + eliteBoost) typeId = 'howler';
+        else if (progress > 0.28 && rand() < 0.26 + eliteBoost) typeId = 'runner';
+        if (progress > 0.52 && rand() < 0.2 + eliteBoost) typeId = 'behemoth';
+        else if (progress > 0.6 && rand() < 0.18 + eliteBoost) typeId = 'bruiser';
 
         this._addZombie(x, zz, typeId, false, rand() * Math.PI * 2, worldColliders);
       }

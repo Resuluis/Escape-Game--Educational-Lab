@@ -31,6 +31,7 @@ import {
   createSolarTower,
   createCargoDrone,
   createSupplyPickup,
+  createExtractionPad,
   createSafeOutpost,
   createFallenLog,
   createFlatTrailStone,
@@ -73,13 +74,15 @@ function alignToTerrain(obj, x, z, yaw = 0, yOffset = 0) {
   obj.quaternion.multiplyQuaternions(tilt, rotY);
 }
 
-export function buildWorld(scene) {
-  const rand = mulberry32(203509);
+export function buildWorld(scene, levelConfig = null) {
+  const rand = mulberry32(levelConfig?.seed || 203509);
+  const goalZ = levelConfig?.goalZ ?? WORLD.GOAL_Z;
   const colliders = []; // { x, z, radius }
   const pickups = [];   // { id, type, x, z, mesh, collected, baseY, bonusFoot }
   const animatedFlames = [];
   const destructibleTrees = [];
   const evStations = [];
+  const extractionZones = [];
 
   // 1. Valley terrain + snow-capped mountains
   const terrain = createValleyTerrain();
@@ -104,11 +107,32 @@ export function buildWorld(scene) {
     x: trailOffsetToWorldX(lm.z, lm.side * (getTrailHalfWidth(lm.z) + lm.offset)),
   }));
 
-  // Helper to check if a point is inside start, outpost, river, camp, landmark, or encounter clearings
+  const extractionSpecs = Array.isArray(levelConfig?.extractionPoints)
+    ? levelConfig.extractionPoints
+    : [
+        {
+          id: 'ext_valley_bridge',
+          name: 'Köprü Karşı Tahliye Pisti',
+          z: -605,
+          side: 1,
+          offset: 11.5,
+          radius: 7.8,
+        },
+      ];
+  const extractionCenters = extractionSpecs.map((ex) => ({
+    ...ex,
+    x: trailOffsetToWorldX(ex.z, (ex.side || 1) * (getTrailHalfWidth(ex.z) + (ex.offset ?? 11.5))),
+  }));
+
+  // Helper to check if a point is inside start, outpost, river, camp, landmark, extraction, or encounter clearings
   const isClearZone = (x, z, pad = 11) => {
-    if (z < WORLD.GOAL_Z + 32) return true;
+    if (z < goalZ + 32) return true;
     if (z > -28 && getDistanceToRoad(x, z) < 16) return true;
     if (Math.abs(z - RIVER_CONFIG.Z) < RIVER_CONFIG.HALF_WIDTH + 3.0) return true;
+    for (let i = 0; i < extractionCenters.length; i++) {
+      const ex = extractionCenters[i];
+      if ((x - ex.x) ** 2 + (z - ex.z) ** 2 < 10.5 * 10.5) return true;
+    }
     for (const enc of ENCOUNTERS) {
       const ex = getRoadCenterX(enc.z) + enc.sideOffset;
       const distSq = (x - ex) ** 2 + (z - enc.z) ** 2;
@@ -573,21 +597,79 @@ export function buildWorld(scene) {
     }
   });
 
-  // 10. Tahliye Tepesi Safe Outpost at WORLD.GOAL_Z
-  const goalX = getRoadCenterX(WORLD.GOAL_Z);
-  const goalY = getTerrainHeight(goalX, WORLD.GOAL_Z);
+  // 9c. Dedicated Base Salvage Material Crates (Metal, Parts, Fuel, Base Scrap)
+  const salvageSpecs = [
+    { z: -96, side: 1, offset: 3.6, type: 'base_scrap' },
+    { z: -215, side: -1, offset: 5.5, type: 'metal' },
+    { z: -328, side: -1, offset: 4.8, type: 'fuel' },
+    { z: -440, side: -1, offset: 5.2, type: 'parts' },
+    { z: -568, side: -1, offset: 4.4, type: 'metal' },
+    { z: -664, side: 1, offset: 5.0, type: 'parts' },
+    { z: -772, side: -1, offset: 4.5, type: 'fuel' },
+    { z: -888, side: 1, offset: 5.2, type: 'metal' },
+    { z: -975, side: -1, offset: 4.6, type: 'parts' },
+    { z: -1075, side: 1, offset: 4.2, type: 'fuel' },
+  ];
+  salvageSpecs.forEach((sv, idx) => {
+    if (sv.z <= goalZ + 28) return;
+    const halfW = getTrailHalfWidth(sv.z);
+    const sx = trailOffsetToWorldX(sv.z, sv.side * (halfW + sv.offset));
+    const sy = getTerrainHeight(sx, sv.z);
+    const mesh = createSupplyPickup(sv.type);
+    mesh.position.set(sx, sy, sv.z);
+    scene.add(mesh);
+    pickups.push({
+      id: `salvage_${idx}`,
+      type: sv.type,
+      x: sx,
+      z: sv.z,
+      baseY: sy,
+      mesh,
+      collected: false,
+      bonusFoot: false,
+    });
+  });
+
+  // 9d. Mid-Level Safe Extraction Pads (return to Base Garage with gathered materials)
+  extractionCenters.forEach((ex) => {
+    const ey = getTerrainHeight(ex.x, ex.z);
+    const pad = createExtractionPad();
+    pad.position.set(ex.x, ey - 0.05, ex.z);
+    pad.rotation.y = getRoadYaw(ex.z);
+    scene.add(pad);
+    // Register only the radio mast behind the pad so driving onto the pad is open
+    const yaw = pad.rotation.y;
+    const mastX = ex.x + (-4.9) * Math.sin(yaw);
+    const mastZ = ex.z + (-4.9) * Math.cos(yaw);
+    colliders.push({ x: mastX, z: mastZ, radius: 0.7 });
+    extractionZones.push({
+      id: ex.id,
+      name: ex.name,
+      x: ex.x,
+      z: ex.z,
+      y: ey,
+      radius: ex.radius || 7.8,
+      beaconOrb: pad.userData.beaconOrb,
+    });
+  });
+
+  // 10. Tahliye Tepesi Safe Outpost at goalZ
+  const goalX = getRoadCenterX(goalZ);
+  const goalY = getTerrainHeight(goalX, goalZ);
   const outpost = createSafeOutpost();
-  outpost.position.set(goalX, goalY, WORLD.GOAL_Z);
-  outpost.rotation.y = getRoadYaw(WORLD.GOAL_Z);
+  outpost.position.set(goalX, goalY, goalZ);
+  outpost.rotation.y = getRoadYaw(goalZ);
   scene.add(outpost);
 
   return {
+    terrain,
     colliders,
     pickups,
     animatedFlames,
     destructibleTrees,
     evStations,
-    goalPos: new THREE.Vector3(goalX, goalY, WORLD.GOAL_Z),
+    extractionZones,
+    goalPos: new THREE.Vector3(goalX, goalY, goalZ),
   };
 }
 

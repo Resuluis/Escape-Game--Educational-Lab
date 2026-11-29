@@ -14,7 +14,7 @@
 export class FpMouseLook {
   /**
    * @param {HTMLCanvasElement} canvas
-   * @param {() => boolean} isActive  Fare ile bakış şu an geçerli mi? (1. şahıs + yaya + oyun akıyor)
+   * @param {() => boolean} isActive  Oyun akışı aktif mi? (imleç kilidi / gizleme geçerli mi)
    * @param {(dx:number, dy:number) => void} onLook  Göreli fare hareketi (piksel)
    */
   constructor(canvas, isActive, onLook) {
@@ -46,6 +46,7 @@ export class FpMouseLook {
 
   /** İmleci gizle & kilitle (kullanıcı tıklamasıyla çağrılmalı). */
   requestLock() {
+    if (!this.isActive()) return;
     if (!this.supported || this.locked) return;
     this._requested = true;
     try {
@@ -64,6 +65,7 @@ export class FpMouseLook {
 
   /** pointermove olayını işler. */
   handleMove(e) {
+    if (!this.isActive()) return;
     if (this.locked) {
       this.onLook(e.movementX || 0, e.movementY || 0);
       return;
@@ -76,10 +78,11 @@ export class FpMouseLook {
   }
 
   /**
-   * pointerdown için: 1. şahısta ilk tıklama kilidi alır (true döner = tıklama tüketildi).
+   * pointerdown için: aktif oyunda kilit yoksa kilidi alır (true döner = ilk tıklama kilide ayrıldı).
    * Kilit zaten varsa false döner → tıklama normal eylem (ör. şişe atma) olarak kullanılır.
    */
   handleDown() {
+    if (!this.isActive()) return false;
     if (this.supported && !this.locked) {
       this.requestLock();
       return true;
@@ -87,14 +90,14 @@ export class FpMouseLook {
     return false;
   }
 
-  /** Her karede çağrılır: bakış geçerli değilse kilidi bırakır; 1. şahısta imleci gizler. */
+  /** Her karede çağrılır: oyun akmıyorsa kilidi bırakır; aktif oyunda imleci gizler. */
   sync() {
     const active = this.isActive();
     if (!active) {
       if (this.locked) this.release();
       this._last = null;
     }
-    // Kilit alınamasa bile (yedek yöntem) 1. şahısta imleç ekranda görünmesin
+    // Kilit alınamasa bile aktif oyunda imleç canvas üstünde görünmesin
     if (active !== this._cursorHidden) {
       this._cursorHidden = active;
       this.canvas.style.cursor = active ? 'none' : '';

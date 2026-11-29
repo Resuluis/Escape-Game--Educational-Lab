@@ -8,7 +8,7 @@ export class MinimapRadar {
     this.ctx = canvas.getContext('2d');
   }
 
-  render({ focusPos, vehiclePos, inVehicle, zombies, encounters, pickups, hordeZ, scoutBonus, bridge, evStations }) {
+  render({ focusPos, vehiclePos, inVehicle, zombies, encounters, pickups, hordeZ, scoutBonus, bridge, evStations, extractionZones, goalZ = WORLD.GOAL_Z }) {
     const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
@@ -124,8 +124,21 @@ export class MinimapRadar {
       ctx.fillRect(0, hordePt.y - 12, w, 40);
     }
 
+    // Extraction Zones (bright emerald square beacon with inner ring)
+    if (extractionZones && extractionZones.length > 0) {
+      for (const ex of extractionZones) {
+        const pt = toScreen(ex.x, ex.z);
+        if (pt.x < -10 || pt.x > w + 10 || pt.y < -10 || pt.y > h + 10) continue;
+        ctx.fillStyle = '#22c55e';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(pt.x - 4.5, pt.y - 4.5, 9, 9);
+        ctx.strokeRect(pt.x - 4.5, pt.y - 4.5, 9, 9);
+      }
+    }
+
     // Safe Outpost diamond beacon at top edge
-    const goalPt = toScreen(getRoadCenterX(WORLD.GOAL_Z), WORLD.GOAL_Z);
+    const goalPt = toScreen(getRoadCenterX(goalZ), goalZ);
     const gy = Math.max(10, goalPt.y);
     ctx.fillStyle = '#89b83c';
     ctx.beginPath();
@@ -137,11 +150,20 @@ export class MinimapRadar {
     ctx.fill();
 
     // Supply crates (crisp squares)
+    const crateColors = {
+      battery: '#39b6b0',
+      scrap: '#e8a229',
+      medkit: '#6cb34e',
+      metal: '#cbd5e1',
+      parts: '#60a5fa',
+      fuel: '#fb923c',
+      base_scrap: '#facc15',
+    };
     for (const p of pickups) {
       if (p.collected) continue;
       const pt = toScreen(p.x, p.z);
       if (pt.x < 0 || pt.x > w || pt.y < 0 || pt.y > h) continue;
-      ctx.fillStyle = p.type === 'battery' ? '#39b6b0' : p.type === 'scrap' ? '#e8a229' : '#6cb34e';
+      ctx.fillStyle = crateColors[p.type] || '#e8a229';
       ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
     }
 

@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { WORLD, VEHICLE, VEHICLE_MODELS, VEHICLE_UPGRADES, VEHICLE_PART_META, PLAYER, HORDE, ZONES, BOTTLE, FIRE_RING, ZOMBIE_AI } from './config.js';
 import { SoundFX } from './audio.js';
 import { icon } from './ui/icons.js';
-import { buildWorld, updateTrees, resetTrees } from './world/worldBuilder.js';
+import { buildWorld, updateTrees } from './world/worldBuilder.js';
 import { RiverAndBridge } from './world/bridge.js';
-import { RIVER_CONFIG, getDistanceToRoad, getTrailHalfWidth, getTerrainHeight } from './world/terrain.js';
+import { RIVER_CONFIG, getDistanceToRoad, getTrailHalfWidth, getTerrainHeight, setBridgeLowered } from './world/terrain.js';
 import { EscapeVehicle, createDetachedPartMesh } from './entities/vehicle.js';
 import { createSurvivorMeshParts } from './entities/characterMeshes.js';
 import { PlayerCharacter } from './entities/player.js';
@@ -18,6 +18,33 @@ import { CameraRig } from './systems/cameraRig.js';
 import { FpMouseLook } from './systems/fpMouseLook.js';
 import { MinimapRadar } from './systems/minimap.js';
 import { IntroCinematic } from './systems/introCinematic.js';
+import { SaveManager } from './systems/saveManager.js';
+import {
+  GarageBaseScene,
+  BASE_CABIN_DOOR_POS,
+  BASE_GARAGE_BENCH_POS,
+  BASE_EXIT_GATE_POS,
+} from './base/garageScene.js';
+import {
+  CabinInteriorScene,
+  CABIN_EXIT_POS,
+  CABIN_SCIENTIST_POS,
+} from './base/cabinScene.js';
+import {
+  MATERIAL_DEFS,
+  MATERIAL_IDS,
+  BASE_STAGES,
+  LEVELS,
+  addMaterials,
+  canAfford,
+  createEmptyMaterials,
+  getBaseStage,
+  getNextBaseStage,
+  getLevelConfig,
+  getLevelStatus,
+  getUpgradeStatus,
+  getVehicleUnlockStatus,
+} from './data/progressionCatalog.js';
 
 const GARAGE_SWATCHES = [
   { name: 'Çöl Okra', hex: 0xd97925, css: '#d97925' },
@@ -72,41 +99,27 @@ class VadiKacisiGame {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Build Valley World + River & Drawbridge
-    this.world = buildWorld(this.scene);
-    this.bridge = new RiverAndBridge(this.scene, this.world.colliders);
-    this.particles = new ParticleSystem(this.scene);
-    this.tireTracks = new TireTrackManager(this.scene);
-    this.radar = new MinimapRadar(document.getElementById('minimap'));
+    // Persistent Save / Base Progression
+    this.saveManager = new SaveManager();
+    this.selectedModelId = this.saveManager.state.selectedModelId;
+    this.selectedUpgrades = { ...this.saveManager.state.selectedUpgrades };
+    this.selectedPaintHex = this.saveManager.state.selectedPaintHex;
+    this.selectedLevelId = this.saveManager.state.selectedLevelId;
+    this.activeLevelConfig = getLevelConfig(this.selectedLevelId);
+    this.runLoot = createEmptyMaterials();
 
-    // Selected Garage configuration (persisted across runs)
-    this.selectedModelId = 'pickup';
-    this.selectedUpgrades = {
-      snowPlow: false,
-      monsterWheels: false,
-      armoredDoors: false,
-      roofFuelRack: false,
-      dualExhaust: false,
-      roofLightBar: false,
-      policeBeacon: false,
-      rearRollCage: false,
-      frontWinch: false,
-    };
-    this.selectedPaintHex = 0xd97925;
-
-    // Entities (build SurvivorManager & Bridge BEFORE ZombieManager so zombies respect colliders!)
-    this.vehicle = new EscapeVehicle(this.scene, null, {
+    // Dedicated 3D Base / Garage Hub Scene & Walkable 3D Cabin Workshop Interior (separate from playable Levels!)
+    this.garageBase = new GarageBaseScene({
+      baseLevel: this.saveManager.state.baseLevel,
       modelId: this.selectedModelId,
       upgrades: this.selectedUpgrades,
       paintHex: this.selectedPaintHex,
     });
-    this._attachVehicleCallbacks();
-    this.player = new PlayerCharacter(this.scene);
-    this.survivors = new SurvivorManager(this.scene, this.world.colliders);
-    this.zombies = new ZombieManager(this.scene, this.world.colliders);
-    this.bottles = new BottleSystem(this.scene);
-    this.fireRings = new FireRingSystem(this.scene);
-    this._spawnOutpostFireRing();
+    this.cabinInterior = new CabinInteriorScene({
+      baseLevel: this.saveManager.state.baseLevel,
+    });
+
+    this.radar = new MinimapRadar(document.getElementById('minimap'));
 
     // Pointer aim tracking for bottle throws on foot
     this._raycaster = new THREE.Raycaster();
@@ -122,18 +135,30 @@ class VadiKacisiGame {
       onComplete: () => this._enterGameplayFromIntro(),
     });
     this._introReturnToRun = false;
+    this._introTargetAfter = 'playing';
+    this._hasPlayedIntroThisSession = false;
 
-    // Game State: title | intro | playing | paused | choice | garage | ended
+    // Game State: title | base | cabin | cabin_ui | garage | intro | playing | paused | choice | ended
     this.state = 'title';
-    this.garageReturnState = 'title';
+    this.garageReturnState = 'base';
+    this.cabinTab = 'base';
+    this.garagePreviewModelId = this.selectedModelId;
     this.garageTurntable = true;
+    this.garageWideView = false;
     this.garageCockpitPreview = false;
     this.garageOrbitYaw = 0.65;
     this.garageOrbitPitch = 0.28;
-    this.garageOrbitDist = 9.4;
+    this.garageOrbitDist = 7.8;
     this.garageDragging = false;
     this.garageLastPtr = { x: 0, y: 0 };
+    this._confirmResetSave = false;
     this._fpLastMouse = null;
+    this.baseInVehicle = false;
+    this._cabinCooldown = 0;
+    this._cabinDoorCooldown = 0;
+    this._gateCooldown = 0;
+    this._baseCalloutEls = null;
+    this._cabinCalloutEls = null;
 
     this.inVehicle = true;
     this.doorAnim = null;
@@ -182,6 +207,7 @@ class VadiKacisiGame {
       fovOut: false,
     };
     this._bindDOM();
+    this._buildLevelScene(this.activeLevelConfig);
     this._mountStaticIcons();
     this._mountShoutCallouts();
     this._renderSeatPips();
@@ -237,19 +263,40 @@ class VadiKacisiGame {
       comboPill: document.getElementById('combo-pill'),
       comboCount: document.getElementById('combo-count'),
       comboBarFill: document.getElementById('combo-bar-fill'),
-      btnGarage: document.getElementById('btn-garage'),
-      icoGarage: document.getElementById('ico-garage'),
+      valLootScrap: document.getElementById('val-loot-scrap'),
+      valLootMetal: document.getElementById('val-loot-metal'),
+      valLootParts: document.getElementById('val-loot-parts'),
+      valLootFuel: document.getElementById('val-loot-fuel'),
       garageOverlay: document.getElementById('garage-overlay'),
+      garageBaseLevelTag: document.getElementById('garage-base-level-tag'),
+      garageBaseName: document.getElementById('garage-base-name'),
+      garageStashBar: document.getElementById('garage-stash-bar'),
       garageVehicleName: document.getElementById('garage-vehicle-name'),
+      garageVehicleLockPill: document.getElementById('garage-vehicle-lock-pill'),
       garageVehicleKicker: document.getElementById('garage-vehicle-kicker'),
       garageStatsBox: document.getElementById('garage-stats-box'),
       garageModels: document.getElementById('garage-models'),
       garageUpgrades: document.getElementById('garage-upgrades'),
       garageSwatches: document.getElementById('garage-swatches'),
+      garageDeploySummary: document.getElementById('garage-deploy-summary'),
       btnGarageTurntable: document.getElementById('btn-garage-turntable'),
+      btnGarageWide: document.getElementById('btn-garage-wide'),
       btnGarageCockpit: document.getElementById('btn-garage-cockpit'),
       btnGarageCopilot: document.getElementById('btn-garage-copilot'),
       btnGarageApply: document.getElementById('btn-garage-apply'),
+
+      cabinOverlay: document.getElementById('cabin-overlay'),
+      cabinBaseLevelTag: document.getElementById('cabin-base-level-tag'),
+      cabinBaseName: document.getElementById('cabin-base-name'),
+      cabinStashBar: document.getElementById('cabin-stash-bar'),
+      cabinScientistQuote: document.getElementById('cabin-scientist-quote'),
+      cabinTabs: document.getElementById('cabin-tabs'),
+      cabinTabBase: document.getElementById('cabin-tab-base'),
+      cabinTabLevels: document.getElementById('cabin-tab-levels'),
+      cabinDeploySummary: document.getElementById('cabin-deploy-summary'),
+      btnCabinClose: document.getElementById('btn-cabin-close'),
+      btnCabinExitYard: document.getElementById('btn-cabin-exit-yard'),
+      endLootSummary: document.getElementById('end-loot-summary'),
       footStatusStrip: document.getElementById('foot-status-strip'),
       pillStealth: document.getElementById('pill-stealth'),
       pillSurface: document.getElementById('pill-surface'),
@@ -298,6 +345,7 @@ class VadiKacisiGame {
       choicePerk: document.getElementById('choice-perk'),
       choiceSeatsBadge: document.getElementById('choice-seats-badge'),
       choiceStory: document.getElementById('choice-story'),
+      choiceNoVehicleWarn: document.getElementById('choice-no-vehicle-warn'),
       choiceOverloadWarn: document.getElementById('choice-overload-warn'),
       choiceButtons: document.getElementById('choice-buttons'),
 
@@ -323,7 +371,10 @@ class VadiKacisiGame {
     document.getElementById('ico-stamina').innerHTML = icon('stamina', 14);
 
     document.getElementById('ico-rep').innerHTML = icon('reputation', 16);
-    this.ui.icoGarage.innerHTML = icon('garage', 16);
+    document.getElementById('ico-loot-scrap').innerHTML = icon('scrap', 13);
+    document.getElementById('ico-loot-metal').innerHTML = icon('armor', 13);
+    document.getElementById('ico-loot-parts').innerHTML = icon('wrench', 13);
+    document.getElementById('ico-loot-fuel').innerHTML = icon('fuelRack', 13);
     this.ui.icoCam.innerHTML = icon('camera3p', 17);
 
     document.getElementById('ico-slot-battery').innerHTML = icon('battery', 19);
@@ -338,20 +389,23 @@ class VadiKacisiGame {
     document.getElementById('ico-goal').innerHTML = icon('outpost', 13);
     document.getElementById('ico-horde').innerHTML = icon('horde', 13);
 
-    document.getElementById('ico-start').innerHTML = icon('play', 16);
-    document.getElementById('ico-start-garage').innerHTML = icon('garage', 16);
+    document.getElementById('ico-start').innerHTML = icon('garage', 16);
+    document.getElementById('ico-start-garage').innerHTML = icon('play', 16);
     const labEntryIco = document.getElementById('ico-lab-entry');
     if (labEntryIco) labEntryIco.innerHTML = icon('lab', 16);
     document.getElementById('ico-resume').innerHTML = icon('play', 16);
-    document.getElementById('ico-pause-garage').innerHTML = icon('garage', 16);
     this.ui.icoMute.innerHTML = icon('soundOn', 16);
     if (this.ui.icoIntroMute) this.ui.icoIntroMute.innerHTML = icon('soundOn', 14);
     document.getElementById('ico-pause-restart').innerHTML = icon('restart', 16);
+    const pauseAbortIco = document.getElementById('ico-pause-abort');
+    if (pauseAbortIco) pauseAbortIco.innerHTML = icon('back', 16);
     const pauseIntroIco = document.getElementById('ico-pause-intro');
     if (pauseIntroIco) pauseIntroIco.innerHTML = icon('play', 16);
     document.getElementById('ico-restart').innerHTML = icon('restart', 16);
     document.getElementById('ico-end-garage').innerHTML = icon('garage', 16);
     document.getElementById('ico-garage-title').innerHTML = icon('garage', 20);
+    const cabinSciIco = document.getElementById('ico-cabin-scientist');
+    if (cabinSciIco) cabinSciIco.innerHTML = icon('lab', 19);
   }
 
   _bindEvents() {
@@ -369,7 +423,7 @@ class VadiKacisiGame {
       this._setKey(e.code, true, e.key);
 
       if (this.state === 'title' && e.code === 'Enter') {
-        this.startGame();
+        this.enterBaseMap('title');
         return;
       }
       if (this.state === 'intro') {
@@ -384,8 +438,25 @@ class VadiKacisiGame {
         this.restartGame();
         return;
       }
-      if (this.state === 'garage' && (e.code === 'Escape' || e.code === 'KeyG')) {
+      if (this.state === 'garage' && e.code === 'Escape') {
         this.closeGarage();
+        return;
+      }
+      if (this.state === 'cabin_ui' && e.code === 'Escape') {
+        this.closeCabinWorkshop();
+        return;
+      }
+      if (this.state === 'cabin') {
+        if (e.code === 'KeyF') this.tryInteractCabinContext();
+        else if (e.code === 'KeyC') this.toggleCamera();
+        else if (e.code === 'KeyM') this.toggleMute();
+        return;
+      }
+      if (this.state === 'base') {
+        if (e.code === 'KeyE') this.toggleBaseVehicle();
+        else if (e.code === 'KeyF') this.tryInteractBaseContext();
+        else if (e.code === 'KeyC') this.toggleCamera();
+        else if (e.code === 'KeyM') this.toggleMute();
         return;
       }
       if ((this.state === 'playing' || this.state === 'paused') && (e.code === 'KeyP' || e.code === 'Escape')) {
@@ -404,9 +475,8 @@ class VadiKacisiGame {
       else if (e.code === 'KeyT') this.triggerTaunt();
       else if (e.code === 'KeyQ') this.throwBottle();
       else if (e.code === 'KeyC') this.toggleCamera();
-      else if (e.code === 'KeyG') {
-        if (this.inVehicle) this.tryOpenGarageFromRoad();
-        else this.placeFireRing();
+      else if (e.code === 'KeyG' && !this.inVehicle) {
+        this.placeFireRing();
       }
       else if (e.code === 'KeyM') this.toggleMute();
       else if (e.code === 'Digit1') this.useItem('battery');
@@ -450,16 +520,13 @@ class VadiKacisiGame {
         if (this.garageDragging) {
           const dx = e.clientX - this.garageLastPtr.x;
           const dy = e.clientY - this.garageLastPtr.y;
+          this.garageWideView = false;
+          this.ui.btnGarageWide?.classList.remove('active');
           this.garageOrbitYaw -= dx * 0.008;
-          this.garageOrbitPitch = THREE.MathUtils.clamp(this.garageOrbitPitch + dy * 0.006, 0.08, 1.25);
+          this.garageOrbitPitch = THREE.MathUtils.clamp(this.garageOrbitPitch + dy * 0.006, 0.08, 0.72);
           this.garageLastPtr = { x: e.clientX, y: e.clientY };
         }
         return;
-      }
-
-      if (this.state === 'playing' && this.inVehicle && this.cameraRig.mode === 'fp') {
-        if (e.target === canvas) this._applyMouseHeadLook(e);
-        else this._fpLastMouse = null;
       }
     });
     canvas.addEventListener('pointerleave', () => {
@@ -473,54 +540,59 @@ class VadiKacisiGame {
       (e) => {
         if (this.state === 'garage' && !this.garageCockpitPreview) {
           e.preventDefault();
-          this.garageOrbitDist = THREE.MathUtils.clamp(this.garageOrbitDist + e.deltaY * 0.014, 5.2, 18);
+          this.garageWideView = false;
+          this.ui.btnGarageWide?.classList.remove('active');
+          this.garageOrbitDist = THREE.MathUtils.clamp(this.garageOrbitDist + e.deltaY * 0.012, 4.8, 8.8);
         }
       },
       { passive: false }
     );
 
-    // 1. şahıs fare ile bakış: imleç gizlenip kilitlenir (Pointer Lock), ESC ile çıkılır
+    // Oyun, Üs ve Kulübe iç mekanı sırasında ekrana tıklanınca imleç gizlenir & kilitlenir (Pointer Lock), menülerde/ESC ile açılır
     this.fpLook = new FpMouseLook(
       canvas,
-      () => this.state === 'playing' && !this.inVehicle && this.cameraRig.mode === 'fp',
-      (dx, dy) => this.player.applyLookDelta(dx, dy)
+      () => this.state === 'playing' || this.state === 'base' || this.state === 'cabin',
+      (dx, dy) => this._handleLockedMouseLook(dx, dy)
     );
     canvas.addEventListener('pointermove', (e) => {
-      if (this.state !== 'playing' || this.inVehicle) return;
-      if (this.cameraRig.mode === 'fp') {
+      if (this.state !== 'playing' && this.state !== 'base' && this.state !== 'cabin') return;
+      const activeInVeh = this.state === 'base' ? this.baseInVehicle : this.state === 'playing' ? this.inVehicle : false;
+      if (this.fpLook.locked || this.cameraRig.mode === 'fp') {
         this.fpLook.handleMove(e);
         return;
       }
-      this._pointerNdc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
-      this._hasPointerAim = true;
+      if (this.state === 'playing' && !activeInVeh) {
+        this._pointerNdc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+        this._hasPointerAim = true;
+      }
     });
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || this.state !== 'playing' || this.inVehicle) return;
+      if (e.button !== 0 || (this.state !== 'playing' && this.state !== 'base' && this.state !== 'cabin')) return;
       this.sound.unlock();
-      if (this.cameraRig.mode === 'fp') {
-        if (this.fpLook.handleDown()) return; // İlk tıklama imleci kilitler, şişe atmaz
-        this.throwBottle();
-        return;
+      // İlk tıklamada fare imlecini kilitle ve gizle (hem 1. şahıs hem 3. şahıs, araç içi & yaya!)
+      if (this.fpLook.handleDown()) return;
+      if (this.state === 'playing' && !this.inVehicle) {
+        if (this.cameraRig.mode === 'fp') {
+          this.throwBottle();
+          return;
+        }
+        this._updatePointerAim();
+        this.throwBottle(this._aimTarget);
       }
-      this._pointerNdc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
-      this._hasPointerAim = true;
-      this._updatePointerAim();
-      this.throwBottle(this._aimTarget);
     });
 
-    document.getElementById('btn-start').addEventListener('click', () => this.startGame());
-    document.getElementById('btn-start-garage').addEventListener('click', () => this.openGarage('title'));
+    document.getElementById('btn-start').addEventListener('click', () => this.enterBaseMap('title'));
+    document.getElementById('btn-start-garage').addEventListener('click', () => this.playTitleCinematic());
     document.getElementById('btn-restart').addEventListener('click', () => this.restartGame());
-    document.getElementById('btn-end-garage').addEventListener('click', () => this.openGarage('ended'));
+    document.getElementById('btn-end-garage').addEventListener('click', () => this.enterBaseMap('ended'));
     this.ui.btnPause.addEventListener('click', () => this.togglePause());
     document.getElementById('btn-resume').addEventListener('click', () => this.togglePause());
-    document.getElementById('btn-pause-garage').addEventListener('click', () => this.openGarage('paused'));
     document.getElementById('btn-pause-restart').addEventListener('click', () => this.restartGame());
+    document.getElementById('btn-pause-abort')?.addEventListener('click', () => this.abortLevelToBase());
     const btnPauseIntro = document.getElementById('btn-pause-replay-intro');
     if (btnPauseIntro) btnPauseIntro.addEventListener('click', () => this.replayIntro());
     if (this.ui.btnIntroSkip) this.ui.btnIntroSkip.addEventListener('click', () => this.introCinematic.skip());
     if (this.ui.btnIntroMute) this.ui.btnIntroMute.addEventListener('click', () => this.toggleMute());
-    this.ui.btnGarage.addEventListener('click', () => this.tryOpenGarageFromRoad());
     this.ui.btnCam.addEventListener('click', () => this.toggleCamera());
     this.ui.btnMute.addEventListener('click', () => this.toggleMute());
 
@@ -559,22 +631,44 @@ class VadiKacisiGame {
     document.getElementById('btn-item-scrap').addEventListener('click', () => this.useItem('scrap'));
     document.getElementById('btn-item-medkit').addEventListener('click', () => this.useItem('medkit'));
     this.ui.btnPulse.addEventListener('click', () => this.triggerAbility());
-    document.getElementById('btn-toggle-car').addEventListener('click', () => this.toggleVehicle());
+    document.getElementById('btn-toggle-car').addEventListener('click', () => (this.state === 'base' ? this.toggleBaseVehicle() : this.toggleVehicle()));
     this.ui.btnTaunt.addEventListener('click', () => this.triggerTaunt());
     this.ui.btnBottle.addEventListener('click', () => this.throwBottle());
     this.ui.btnFireRing.addEventListener('click', () => this.placeFireRing());
 
-    // Garage overlay controls
+    // Vehicle Garage overlay controls (Strictly Vehicles!)
     document.getElementById('btn-garage-close').addEventListener('click', () => this.closeGarage());
     this.ui.btnGarageApply.addEventListener('click', () => this.applyAndContinueFromGarage());
+
+    // Cabin Science Workshop overlay controls (Base Upgrades & Levels ONLY!)
+    this.ui.btnCabinClose?.addEventListener('click', () => this.closeCabinWorkshop());
+    this.ui.btnCabinExitYard?.addEventListener('click', () => this.exitCabinToYard());
+    this.ui.cabinTabs?.querySelectorAll('.g-tab').forEach((tabBtn) => {
+      tabBtn.addEventListener('click', () => {
+        this.cabinTab = tabBtn.dataset.tab;
+        this._confirmResetSave = false;
+        this._renderCabinWorkshopUI();
+      });
+    });
     this.ui.btnGarageTurntable.addEventListener('click', () => {
       this.garageTurntable = !this.garageTurntable;
       this.ui.btnGarageTurntable.classList.toggle('active', this.garageTurntable);
     });
+    this.ui.btnGarageWide?.addEventListener('click', () => {
+      this.garageWideView = !this.garageWideView;
+      this.garageCockpitPreview = false;
+      this.ui.btnGarageCockpit.classList.remove('active');
+      this.ui.btnGarageWide.classList.toggle('active', this.garageWideView);
+      this.garageBase.vehicle.setDriverVisible(true);
+    });
     this.ui.btnGarageCockpit.addEventListener('click', () => {
       this.garageCockpitPreview = !this.garageCockpitPreview;
+      if (this.garageCockpitPreview) {
+        this.garageWideView = false;
+        this.ui.btnGarageWide?.classList.remove('active');
+      }
       this.ui.btnGarageCockpit.classList.toggle('active', this.garageCockpitPreview);
-      this.vehicle.setDriverVisible(!this.garageCockpitPreview);
+      this.garageBase.vehicle.setDriverVisible(!this.garageCockpitPreview);
       this._fpLastMouse = null;
       if (this.garageCockpitPreview) {
         this.cameraRig.resetHeadLook();
@@ -584,16 +678,16 @@ class VadiKacisiGame {
     this.ui.btnGarageCopilot.addEventListener('click', () => {
       this.sound.unlock();
       this.sound.playRescue();
-      const cap = this.vehicle.spec.maxSeats;
-      if (this.vehicle.passengerRoster.length < cap) {
+      const baseVeh = this.garageBase.vehicle;
+      const cap = baseVeh.spec.maxSeats;
+      if (baseVeh.passengerRoster.length < cap) {
         const coats = [0xe67e22, 0x10b981, 0xec4899, 0x8b5cf6, 0x06b6d4, 0xf59e0b, 0x3b82f6];
         const hats = [0x3b82f6, 0xf1f5f9, 0xfacc15, 0x38bdf8, 0x16a34a, 0x0ea5e9, 0xd97925];
-        const idx = this.vehicle.passengerRoster.length;
-        this.vehicle.addPassengerVisual(coats[idx % coats.length], hats[idx % hats.length]);
+        const idx = baseVeh.passengerRoster.length;
+        baseVeh.addPassengerVisual(coats[idx % coats.length], hats[idx % hats.length]);
         this.showToast(`Test yolcusu bindirildi (${idx + 1}/${cap}). İç kabin veya arkadan gör!`, 'seat');
       } else {
-        this.vehicle.clearPassengers();
-        this._restoreRealPassengersToVehicle();
+        baseVeh.clearPassengers();
         this.showToast('Test yolcuları sıfırlandı.', 'seat');
       }
     });
@@ -613,6 +707,38 @@ class VadiKacisiGame {
     }
   }
 
+  _handleLockedMouseLook(dx, dy) {
+    if (this.state !== 'playing' && this.state !== 'base' && this.state !== 'cabin') return;
+    const activeInVehicle = this.state === 'base' ? this.baseInVehicle : this.state === 'playing' ? this.inVehicle : false;
+    const activePlayer =
+      this.state === 'cabin'
+        ? this.cabinInterior.player
+        : this.state === 'base'
+          ? this.garageBase.player
+          : this.player;
+    if (this.cameraRig.mode === 'fp') {
+      if (activeInVehicle) {
+        this.cameraRig.addHeadLook(-dx * 0.0026, -dy * 0.0022);
+      } else if (activePlayer) {
+        activePlayer.applyLookDelta(dx, dy);
+      }
+      return;
+    }
+    if (this.state === 'playing' && !activeInVehicle) {
+      this._pointerNdc.x = THREE.MathUtils.clamp(
+        this._pointerNdc.x + (dx / Math.max(1, window.innerWidth)) * 2.2,
+        -0.95,
+        0.95
+      );
+      this._pointerNdc.y = THREE.MathUtils.clamp(
+        this._pointerNdc.y - (dy / Math.max(1, window.innerHeight)) * 2.2,
+        -0.95,
+        0.95
+      );
+      this._hasPointerAim = true;
+    }
+  }
+
   _setKey(code, pressed, key = '') {
     if (code === 'KeyW') this.input.forward = pressed;
     if (code === 'KeyS') this.input.backward = pressed;
@@ -625,7 +751,8 @@ class VadiKacisiGame {
     if (code === 'ArrowRight') this.input.lookRight = pressed;
 
     // Arrow keys serve as movement ONLY when NOT in vehicle FPS cockpit
-    const inVehicleFps = this.inVehicle && this.cameraRig.mode === 'fp';
+    const activeInVehicle = this.state === 'base' ? this.baseInVehicle : this.state === 'playing' ? this.inVehicle : false;
+    const inVehicleFps = activeInVehicle && this.cameraRig.mode === 'fp';
     if (!inVehicleFps) {
       if (code === 'ArrowUp') this.input.forward = pressed;
       if (code === 'ArrowDown') this.input.backward = pressed;
@@ -654,17 +781,84 @@ class VadiKacisiGame {
     this.input.fovOut = false;
   }
 
-  startGame() {
+  playTitleCinematic() {
     this.sound.unlock();
     this.sound.stopSurvivorHelp();
     this.sound.setBgmActive(false);
     this._clearInput();
-    this._restoreRealPassengersToVehicle();
     this._introReturnToRun = false;
+    this._introTargetAfter = 'garage';
     this.state = 'intro';
     this.ui.startOverlay.classList.add('hidden');
     this.ui.hud.classList.add('hidden');
     this.introCinematic.start();
+  }
+
+  startGame() {
+    this.deployToLevel({ playIntroIfFirst: true });
+  }
+
+  deployToLevel({ playIntroIfFirst = false } = {}) {
+    this.sound.unlock();
+    this.sound.stopSurvivorHelp();
+    this.sound.setBgmActive(false);
+    this._clearInput();
+
+    // Enforce unlocked vehicle & level invariants from SaveManager
+    const save = this.saveManager.state;
+    const vehStatus = getVehicleUnlockStatus(save.selectedModelId, save);
+    this.selectedModelId = vehStatus.unlocked ? save.selectedModelId : 'pickup';
+    this.selectedUpgrades = { ...save.selectedUpgrades };
+    this.selectedPaintHex = save.selectedPaintHex;
+    const lvlStatus = getLevelStatus(save.selectedLevelId, save);
+    this.selectedLevelId = lvlStatus.unlocked ? save.selectedLevelId : LEVELS[0].id;
+    this.activeLevelConfig = getLevelConfig(this.selectedLevelId);
+
+    this._baseCalloutEls = null;
+    this._cabinCalloutEls = null;
+    this._buildLevelScene(this.activeLevelConfig);
+
+    this.ui.hud.classList.remove('is-base-mode');
+    this.ui.hud.classList.remove('is-cabin-mode');
+    this.ui.endOverlay.classList.add('hidden');
+    this.ui.pauseOverlay.classList.add('hidden');
+    this.ui.choiceModal.classList.add('hidden');
+    this.ui.garageOverlay.classList.add('hidden');
+    this.ui.cabinOverlay?.classList.add('hidden');
+    this.ui.startOverlay.classList.add('hidden');
+
+    if (playIntroIfFirst && save.stats.totalRuns === 0 && !this._hasPlayedIntroThisSession) {
+      this._hasPlayedIntroThisSession = true;
+      this._introReturnToRun = false;
+      this._introTargetAfter = 'playing';
+      this.state = 'intro';
+      this.ui.hud.classList.add('hidden');
+      this.fpLook?.sync();
+      this.introCinematic.start();
+      return;
+    }
+
+    this._enterGameplayAfterBuild();
+  }
+
+  _enterGameplayAfterBuild() {
+    this._clearInput();
+    this.state = 'playing';
+    this.ui.hud.classList.remove('is-base-mode');
+    this.ui.hud.classList.remove('is-cabin-mode');
+    this.ui.hud.classList.remove('hidden');
+    this.cameraRig.initialized = false;
+    this.fpLook?.sync();
+    this.sound.stopSurvivorHelp();
+    this.sound.setBgmActive(true, { ducked: false });
+    this._lastInVehicleUI = null;
+    this._syncPauseButton();
+    this._renderSeatPips();
+    this._updateHUD(this.vehicle.position);
+    this.showToast(
+      `${this.activeLevelConfig.name} başladı (${this.vehicle.spec.name}).`,
+      'car'
+    );
   }
 
   replayIntro() {
@@ -673,6 +867,7 @@ class VadiKacisiGame {
     this.sound.setBgmActive(false);
     this._clearInput();
     this._introReturnToRun = true;
+    this._introTargetAfter = 'playing';
     this.state = 'intro';
     this.ui.pauseOverlay.classList.add('hidden');
     this.ui.hud.classList.add('hidden');
@@ -682,9 +877,16 @@ class VadiKacisiGame {
 
   _enterGameplayFromIntro() {
     this._clearInput();
+    if (this._introTargetAfter === 'garage') {
+      this._introTargetAfter = 'playing';
+      this.enterBaseMap('title');
+      return;
+    }
     this.state = 'playing';
+    this.ui.hud.classList.remove('is-base-mode');
     this.ui.hud.classList.remove('hidden');
     this.cameraRig.initialized = false;
+    this.fpLook?.sync();
     this.sound.setBgmActive(true, { ducked: false });
     this._syncPauseButton();
     this._renderSeatPips();
@@ -693,16 +895,32 @@ class VadiKacisiGame {
     if (!this._introReturnToRun) {
       // Carry forward gentle getaway momentum seamlessly out of the cinematic!
       this.vehicle.speed = 7.5;
-      this.showToast(`${this.vehicle.spec.name} yolda! Tahliye Tepesi 1160m ileride.`, 'car');
+      this.showToast(`${this.activeLevelConfig.name} — ${this.vehicle.spec.name} yolda!`, 'car');
     } else {
       this.showToast('Kaçışa devam ediliyor.', 'car');
     }
     this._introReturnToRun = false;
   }
 
+  abortLevelToBase() {
+    if (this.state !== 'paused' && this.state !== 'playing') return;
+    this.sound.unlock();
+    this.sound.updateEngine(0, false, false);
+    this.sound.stopSurvivorHelp();
+    this.sound.setBgmActive(false);
+    this._clearInput();
+    // Abandoning mid-level forfeits unextracted runLoot cleanly!
+    this.runLoot = createEmptyMaterials();
+    this.ui.pauseOverlay.classList.add('hidden');
+    this.ui.hud.classList.add('hidden');
+    this.enterBaseMap('title');
+    this.showToast('Görev iptal edildi — tahliye edilmeyen sefer ganimeti kaybedildi.', 'horde');
+  }
+
   togglePause() {
     if (this.state === 'playing') {
       this.state = 'paused';
+      this.fpLook?.sync();
       this._clearInput();
       this.sound.updateEngine(0, false, false);
       this.sound.setBgmActive(false);
@@ -713,6 +931,7 @@ class VadiKacisiGame {
       this._syncPauseButton();
     } else if (this.state === 'paused') {
       this.state = 'playing';
+      this.fpLook?.sync();
       this.sound.setBgmActive(true, { ducked: false });
       this.ui.pauseOverlay.classList.add('hidden');
       this._syncPauseButton();
@@ -780,106 +999,842 @@ class VadiKacisiGame {
     });
   }
 
-  tryOpenGarageFromRoad() {
-    if (this.state !== 'playing') return;
-    if (Math.abs(this.vehicle.speed) > 3.2) {
-      this.showToast('Garajı açmak için aracı durdur! (W bırak, S ile fren yap)', 'car');
+  _syncBaseVehicleToSave() {
+    const save = this.saveManager.state;
+    const vehStatus = getVehicleUnlockStatus(save.selectedModelId, save);
+    this.selectedModelId = vehStatus.unlocked ? save.selectedModelId : 'pickup';
+    this.selectedUpgrades = { ...save.selectedUpgrades };
+    this.selectedPaintHex = save.selectedPaintHex;
+    const lvlStatus = getLevelStatus(save.selectedLevelId, save);
+    this.selectedLevelId = lvlStatus.unlocked ? save.selectedLevelId : LEVELS[0].id;
+    this.activeLevelConfig = getLevelConfig(this.selectedLevelId);
+
+    const baseStage = getBaseStage(save.baseLevel);
+    const bonuses = baseStage.functionalBonuses || {};
+    this.garageBase.rebuildBaseStage(save.baseLevel);
+    this.garageBase.setPreviewVehicle({
+      modelId: this.selectedModelId,
+      upgrades: this.selectedUpgrades,
+      paintHex: this.selectedPaintHex,
+      locked: false,
+    });
+    const baseVeh = this.garageBase.vehicle;
+    baseVeh.baseSpeedMult = bonuses.speedMult || 1.0;
+    baseVeh.maxHull += bonuses.hullBonus || 0;
+    baseVeh.hull = baseVeh.maxHull;
+    baseVeh.maxBattery += bonuses.batteryBonus || 0;
+    baseVeh.battery = baseVeh.maxBattery;
+    baseVeh.clearPassengers();
+    return { save, baseStage };
+  }
+
+  enterBaseMap(fromState = 'title') {
+    if (fromState !== 'title' && fromState !== 'ended') {
       return;
     }
-    this.vehicle.speed = 0;
-    this.openGarage('playing');
+    this.sound.unlock();
+    this.sound.updateEngine(0, false, false);
+    this.sound.stopSurvivorHelp();
+    this.sound.setBgmActive(false);
+    this._clearInput();
+    this.garageReturnState = fromState;
+    this.garageCockpitPreview = false;
+    this.garageWideView = false;
+
+    const { baseStage } = this._syncBaseVehicleToSave();
+    this.cabinInterior.rebuildStage(baseStage.level);
+    this.garageBase.resetVehicleToBay();
+    this.garageBase.spawnPlayerInYard();
+    this.garageBase.vehicle.setDriverVisible(false);
+    this.garageBase.vehicle.setHandsVisible(false);
+    this.garageBase.player.group.visible = true;
+    if (this.garageBase.player.headGroup) this.garageBase.player.headGroup.visible = this.cameraRig.mode !== 'fp';
+
+    this.baseInVehicle = false;
+    this._cabinCooldown = 1.0;
+    this._gateCooldown = 1.0;
+    this._cabinCalloutEls = null;
+    this._lastInVehicleUI = null;
+    this._partStripHash = '';
+    this.cameraRig.initialized = false;
+    this.cameraRig.resetHeadLook();
+
+    this.state = 'base';
+    this.ui.startOverlay.classList.add('hidden');
+    this.ui.pauseOverlay.classList.add('hidden');
+    this.ui.endOverlay.classList.add('hidden');
+    this.ui.choiceModal.classList.add('hidden');
+    this.ui.garageOverlay.classList.add('hidden');
+    this.ui.cabinOverlay?.classList.add('hidden');
+    this.ui.partDamageStrip?.classList.add('hidden');
+    if (this.ui.zombieTagLayer) this.ui.zombieTagLayer.innerHTML = '';
+    this.ui.hud.classList.remove('is-cabin-mode');
+    this.ui.hud.classList.add('is-base-mode');
+    this.ui.hud.classList.remove('hidden');
+
+    this._mountBaseCallouts();
+    this._renderBaseSeatPips();
+    this._updateBaseHUD();
+    this.fpLook?.sync();
+
+    this.showToast(
+      `${baseStage.name} (Üs Lv.${baseStage.level}) — Kulübeye (Dr. Selin) gir, Garaj Tezgahında [F] aracı modifiye et veya [E] ile araca bin.`,
+      'garage'
+    );
+  }
+
+  toggleBaseVehicle() {
+    if (this.state !== 'base') return;
+    const veh = this.garageBase.vehicle;
+    const ply = this.garageBase.player;
+    if (this.baseInVehicle) {
+      veh.speed = 0;
+      const exitPos = veh.getExitPosition(this.garageBase.colliders || []);
+      ply.spawnAt(exitPos, veh.yaw);
+      ply.group.visible = true;
+      if (ply.headGroup) ply.headGroup.visible = this.cameraRig.mode !== 'fp';
+      veh.setDriverVisible(false);
+      veh.setHandsVisible(false);
+      this.baseInVehicle = false;
+      this.cameraRig.resetHeadLook();
+      this.sound.playDoorToggle(false);
+      this.showToast('Araçtan indin. Soldaki Kulübeye veya Garaj Tezgahına yürüyebilirsin.', 'foot');
+    } else {
+      const dist = Math.hypot(ply.position.x - veh.position.x, ply.position.z - veh.position.z);
+      if (dist <= PLAYER.ENTER_EXIT_RADIUS + 0.6) {
+        ply.hideInVehicle();
+        veh.setDriverVisible(this.cameraRig.mode !== 'fp');
+        veh.setHandsVisible(true);
+        this.baseInVehicle = true;
+        this.cameraRig.resetHeadLook();
+        this.sound.playDoorToggle(true);
+        this.showToast(`${veh.spec.name} aracına bindin! Kuzey Kapısından sürerek sefere çık.`, 'car');
+      } else {
+        this.showToast('Araca binmek için biraz daha yaklaş.', 'car');
+      }
+    }
+  }
+
+  tryInteractBaseContext() {
+    if (this.state !== 'base') return;
+    const ply = this.garageBase.player;
+    const veh = this.garageBase.vehicle;
+    if (!this.baseInVehicle && (this.garageBase.isNearCabinDoorPrompt(ply.position) || this.garageBase.isPlayerNearCabinDoor(ply.position))) {
+      this.enterCabinInterior();
+      return;
+    }
+    if (!this.baseInVehicle && this.garageBase.isNearGarageBenchPrompt(ply.position)) {
+      this.openGarage('base');
+      return;
+    }
+    if (this.baseInVehicle && (this.garageBase.isNearExitGatePrompt(veh.position) || this.garageBase.isInExitGate(veh.position))) {
+      this.ui.hud.classList.remove('is-base-mode');
+      this._baseCalloutEls = null;
+      this.deployToLevel({ playIntroIfFirst: true });
+      return;
+    }
+    if (!this.baseInVehicle && this.garageBase.isNearExitGatePrompt(ply.position)) {
+      this.showToast('Sefere çıkmak için önce [E] ile garajdaki aracına binmelisin!', 'car');
+    }
+  }
+
+  _mountBaseCallouts() {
+    this.ui.calloutLayer.innerHTML = '';
+    const anchors = [
+      {
+        label: 'BİLİM KULÜBESİ (İÇ MEKAN)',
+        ico: 'lab',
+        worldPos: new THREE.Vector3(BASE_CABIN_DOOR_POS.x - 1.1, 3.05, BASE_CABIN_DOOR_POS.z),
+      },
+      {
+        label: 'ARAÇ GARAJI (ARABALAR)',
+        ico: 'garage',
+        worldPos: new THREE.Vector3(BASE_GARAGE_BENCH_POS.x, 2.35, BASE_GARAGE_BENCH_POS.z),
+      },
+      {
+        label: 'SEFER ÇIKIŞ KAPISI',
+        ico: 'extract',
+        worldPos: new THREE.Vector3(BASE_EXIT_GATE_POS.x, 3.85, BASE_EXIT_GATE_POS.z + 1.2),
+      },
+    ];
+    this._baseCalloutEls = anchors.map((a) => {
+      const el = document.createElement('div');
+      el.className = 'shout-bubble hidden';
+      el.innerHTML = `${icon(a.ico, 13)}<span>${a.label}</span>`;
+      this.ui.calloutLayer.appendChild(el);
+      return { el, worldPos: a.worldPos };
+    });
+  }
+
+  _updateBaseCallouts() {
+    if (!this._baseCalloutEls) return;
+    const active = this.state === 'base';
+    const focus = this.baseInVehicle ? this.garageBase.vehicle.position : this.garageBase.player.position;
+    for (let i = 0; i < this._baseCalloutEls.length; i++) {
+      const item = this._baseCalloutEls[i];
+      if (!active) {
+        item.el.classList.add('hidden');
+        continue;
+      }
+      const dist = Math.hypot(focus.x - item.worldPos.x, focus.z - item.worldPos.z);
+      if (dist > 34) {
+        item.el.classList.add('hidden');
+        continue;
+      }
+      const proj = item.worldPos.clone().project(this.camera);
+      if (proj.z > 1 || Math.abs(proj.x) > 1.04 || Math.abs(proj.y) > 1.04) {
+        item.el.classList.add('hidden');
+        continue;
+      }
+      const x = (proj.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-proj.y * 0.5 + 0.5) * window.innerHeight;
+      item.el.style.left = `${x}px`;
+      item.el.style.top = `${y + Math.sin(this.elapsedTime * 3.5 + i) * 2.5}px`;
+      item.el.style.opacity = `${THREE.MathUtils.clamp(1.2 - dist / 34, 0.4, 1)}`;
+      item.el.classList.remove('hidden');
+    }
+  }
+
+  _renderBaseSeatPips() {
+    const veh = this.garageBase.vehicle;
+    const maxSeats = veh ? veh.spec.maxSeats : VEHICLE.MAX_SEATS;
+    let html = '';
+    for (let i = 0; i < maxSeats; i++) {
+      html += '<span class="seat-pip"></span>';
+    }
+    this.ui.seatPips.innerHTML = html;
+    this.ui.valSeats.textContent = `0/${maxSeats}`;
+  }
+
+  _updateBaseHUD() {
+    const veh = this.garageBase.vehicle;
+    const ply = this.garageBase.player;
+    const save = this.saveManager.state;
+    const lvlCfg = getLevelConfig(save.selectedLevelId);
+    const shortCarName = veh.spec.name.split(' ')[0];
+
+    if (this._lastInVehicleUI !== this.baseInVehicle) {
+      this._lastInVehicleUI = this.baseInVehicle;
+      this.ui.icoMode.innerHTML = icon(this.baseInVehicle ? 'car' : 'foot', 14);
+      this.ui.icoMode.classList.toggle('is-foot', !this.baseInVehicle);
+      this.ui.icoDoor.innerHTML = icon(this.baseInVehicle ? 'doorExit' : 'doorEnter', 17);
+      this.ui.carToggleLabel.textContent = this.baseInVehicle ? 'İN' : 'BİN';
+    }
+    this.ui.modeLabel.textContent = this.baseInVehicle ? shortCarName : 'ÜS / YAYA';
+
+    const kmh = this.baseInVehicle
+      ? Math.round(Math.abs(veh.speed) * 3.1)
+      : Math.round(ply.currentSpeed * 2.1);
+    this.ui.speedReadout.textContent = `${kmh} KM/S`;
+
+    const batPct = Math.round((veh.battery / veh.maxBattery) * 100);
+    const hullPct = Math.round((veh.hull / veh.maxHull) * 100);
+    const hpPct = Math.round(ply.health);
+    this.ui.barBattery.style.width = `${batPct}%`;
+    this.ui.valBattery.textContent = `${Math.round(veh.battery)}`;
+    this.ui.barHull.style.width = `${hullPct}%`;
+    this.ui.barHull.className = 'meter-fill f-ochre';
+    this.ui.valHull.textContent = `${Math.round(veh.hull)}`;
+    this.ui.valHull.classList.remove('is-broken');
+    this.ui.barHealth.style.width = `${hpPct}%`;
+    this.ui.valHealth.textContent = `${hpPct}`;
+    const stamPct = Math.round(ply.stamina);
+    this.ui.staminaRow.classList.toggle('hidden', this.baseInVehicle);
+    this.ui.barStamina.style.width = `${stamPct}%`;
+    this.ui.valStamina.textContent = `${stamPct}`;
+    this.ui.footStatusStrip.classList.add('hidden');
+
+    // In Base Map, display persistent warehouse stash counts in top-right counters
+    this.ui.valRep.textContent = `${save.stats?.bestReputation || 50}`;
+    if (this.ui.valLootScrap) this.ui.valLootScrap.textContent = `${save.materials.scrap || 0}`;
+    if (this.ui.valLootMetal) this.ui.valLootMetal.textContent = `${save.materials.metal || 0}`;
+    if (this.ui.valLootParts) this.ui.valLootParts.textContent = `${save.materials.parts || 0}`;
+    if (this.ui.valLootFuel) this.ui.valLootFuel.textContent = `${save.materials.fuel || 0}`;
+
+    const carDist = !this.baseInVehicle
+      ? Math.hypot(ply.position.x - veh.position.x, ply.position.z - veh.position.z)
+      : Infinity;
+
+    if (!this.baseInVehicle && this.garageBase.isNearCabinDoorPrompt(ply.position)) {
+      this.ui.contextPrompt.innerHTML = `${icon('lab', 16)}<span>Bilim Kulübesi (İç Mekan) — [F] veya Kapıdan İçeri Gir</span>`;
+      this.ui.contextPrompt.classList.remove('hidden');
+    } else if (!this.baseInVehicle && this.garageBase.isNearGarageBenchPrompt(ply.position)) {
+      this.ui.contextPrompt.innerHTML = `${icon('garage', 16)}<span>Araç Garajı Tezgahı — [F] Araç Seç / Kilit Aç / Modifiye Et</span>`;
+      this.ui.contextPrompt.classList.remove('hidden');
+    } else if (this.baseInVehicle && this.garageBase.isNearExitGatePrompt(veh.position)) {
+      this.ui.contextPrompt.innerHTML = `${icon('extract', 16)}<span>${lvlCfg.name} — [F] veya İleri Sürerek Seferi Başlat</span>`;
+      this.ui.contextPrompt.classList.remove('hidden');
+    } else if (!this.baseInVehicle && this.garageBase.isNearExitGatePrompt(ply.position)) {
+      this.ui.contextPrompt.innerHTML = `${icon('car', 16)}<span>Kuzey Sefer Kapısı — Sefere çıkmak için önce [E] ile aracına bin</span>`;
+      this.ui.contextPrompt.classList.remove('hidden');
+    } else if (!this.baseInVehicle && carDist <= PLAYER.ENTER_EXIT_RADIUS + 0.8) {
+      this.ui.contextPrompt.innerHTML = `${icon('car', 16)}<span>${veh.spec.name} aracına binmek için [E] tuşuna bas</span>`;
+      this.ui.contextPrompt.classList.remove('hidden');
+    } else {
+      this.ui.contextPrompt.classList.add('hidden');
+    }
+  }
+
+  enterCabinInterior() {
+    if (this.state !== 'base') return;
+    this.sound.unlock();
+    this.sound.updateEngine(0, false, false);
+    this._clearInput();
+
+    const save = this.saveManager.state;
+    this.cabinInterior.rebuildStage(save.baseLevel);
+    this.cabinInterior.spawnPlayerAtEntrance();
+    this.cabinInterior.player.group.visible = true;
+    if (this.cabinInterior.player.headGroup) this.cabinInterior.player.headGroup.visible = this.cameraRig.mode !== 'fp';
+
+    this._baseCalloutEls = null;
+    this._cabinDoorCooldown = 1.2;
+    this.cameraRig.initialized = false;
+    this.cameraRig.resetHeadLook();
+
+    this.state = 'cabin';
+    this.ui.startOverlay.classList.add('hidden');
+    this.ui.pauseOverlay.classList.add('hidden');
+    this.ui.garageOverlay.classList.add('hidden');
+    this.ui.cabinOverlay?.classList.add('hidden');
+    this.ui.hud.classList.remove('is-base-mode');
+    this.ui.hud.classList.add('is-cabin-mode');
+    this.ui.hud.classList.remove('hidden');
+
+    this._mountCabinCallouts();
+    this._updateCabinHUD();
+    this.fpLook?.sync();
+    this.showToast('Bilim Kulübesine girdin. Dr. Selin Demir tezgahın başında!', 'lab');
+  }
+
+  exitCabinToYard() {
+    if (this.state !== 'cabin' && this.state !== 'cabin_ui') return;
+    this.sound.unlock();
+    this._clearInput();
+    this.ui.cabinOverlay?.classList.add('hidden');
+    this._cabinCalloutEls = null;
+
+    this._syncBaseVehicleToSave();
+    this.garageBase.resetVehicleToBay();
+    this.garageBase.placePlayerOutsideCabinDoor();
+    this.garageBase.vehicle.setDriverVisible(false);
+    this.garageBase.vehicle.setHandsVisible(false);
+    this.garageBase.player.group.visible = true;
+    if (this.garageBase.player.headGroup) this.garageBase.player.headGroup.visible = this.cameraRig.mode !== 'fp';
+    this.baseInVehicle = false;
+    this._cabinCooldown = 2.0;
+    this._gateCooldown = 1.0;
+    this._lastInVehicleUI = null;
+    this.cameraRig.initialized = false;
+    this.cameraRig.resetHeadLook();
+
+    this.state = 'base';
+    this.ui.hud.classList.remove('is-cabin-mode');
+    this.ui.hud.classList.add('is-base-mode');
+    this.ui.hud.classList.remove('hidden');
+    this._mountBaseCallouts();
+    this._renderBaseSeatPips();
+    this._updateBaseHUD();
+    this.fpLook?.sync();
+    this.showToast('Üs Avlusuna çıktın. Sağdaki Garajda aracını hazırlayıp sefere çıkabilirsin.', 'garage');
+  }
+
+  tryInteractCabinContext() {
+    if (this.state !== 'cabin') return;
+    const ply = this.cabinInterior.player;
+    if (this.cabinInterior.isNearWorkbenchPrompt(ply.position)) {
+      this.openCabinWorkshop();
+      return;
+    }
+    if (this.cabinInterior.isNearExitDoorPrompt(ply.position) || this.cabinInterior.isAtExitDoor(ply.position)) {
+      this.exitCabinToYard();
+    }
+  }
+
+  openCabinWorkshop() {
+    if (this.state !== 'cabin') return;
+    this.sound.unlock();
+    this._clearInput();
+    this._confirmResetSave = false;
+    this.state = 'cabin_ui';
+    this.fpLook?.sync();
+    this.ui.hud.classList.add('hidden');
+    this.ui.cabinOverlay?.classList.remove('hidden');
+    this._renderCabinWorkshopUI();
+  }
+
+  closeCabinWorkshop() {
+    if (this.state !== 'cabin_ui') return;
+    this.ui.cabinOverlay?.classList.add('hidden');
+    this.cabinInterior.player.group.visible = true;
+    if (this.cabinInterior.player.headGroup) this.cabinInterior.player.headGroup.visible = this.cameraRig.mode !== 'fp';
+    this.cameraRig.initialized = false;
+    this.state = 'cabin';
+    this.ui.hud.classList.add('is-cabin-mode');
+    this.ui.hud.classList.remove('hidden');
+    this._mountCabinCallouts();
+    this._updateCabinHUD();
+    this.fpLook?.sync();
+  }
+
+  _mountCabinCallouts() {
+    this.ui.calloutLayer.innerHTML = '';
+    const anchors = [
+      {
+        label: 'DR. SELİN · BİLİM ATÖLYESİ',
+        ico: 'lab',
+        worldPos: new THREE.Vector3(CABIN_SCIENTIST_POS.x, 2.25, CABIN_SCIENTIST_POS.z),
+      },
+      {
+        label: 'AVLÜYA ÇIKIŞ KAPISI',
+        ico: 'doorExit',
+        worldPos: new THREE.Vector3(CABIN_EXIT_POS.x, 2.1, CABIN_EXIT_POS.z),
+      },
+    ];
+    this._cabinCalloutEls = anchors.map((a) => {
+      const el = document.createElement('div');
+      el.className = 'shout-bubble hidden';
+      el.innerHTML = `${icon(a.ico, 13)}<span>${a.label}</span>`;
+      this.ui.calloutLayer.appendChild(el);
+      return { el, worldPos: a.worldPos };
+    });
+  }
+
+  _updateCabinCallouts() {
+    if (!this._cabinCalloutEls) return;
+    const active = this.state === 'cabin';
+    for (let i = 0; i < this._cabinCalloutEls.length; i++) {
+      const item = this._cabinCalloutEls[i];
+      if (!active) {
+        item.el.classList.add('hidden');
+        continue;
+      }
+      const proj = item.worldPos.clone().project(this.camera);
+      if (proj.z > 1 || Math.abs(proj.x) > 1.05 || Math.abs(proj.y) > 1.05) {
+        item.el.classList.add('hidden');
+        continue;
+      }
+      const x = (proj.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-proj.y * 0.5 + 0.5) * window.innerHeight;
+      item.el.style.left = `${x}px`;
+      item.el.style.top = `${y + Math.sin(this.elapsedTime * 3.4 + i) * 2.5}px`;
+      item.el.style.opacity = '1';
+      item.el.classList.remove('hidden');
+    }
+  }
+
+  _updateCabinHUD() {
+    const ply = this.cabinInterior.player;
+    const save = this.saveManager.state;
+    this.ui.icoMode.innerHTML = icon('foot', 14);
+    this.ui.icoMode.classList.add('is-foot');
+    this.ui.modeLabel.textContent = 'KULÜBE';
+    this.ui.speedReadout.textContent = `${Math.round(ply.currentSpeed * 2.1)} KM/S`;
+
+    const hpPct = Math.round(ply.health);
+    this.ui.barHealth.style.width = `${hpPct}%`;
+    this.ui.valHealth.textContent = `${hpPct}`;
+    const stamPct = Math.round(ply.stamina);
+    this.ui.staminaRow.classList.remove('hidden');
+    this.ui.barStamina.style.width = `${stamPct}%`;
+    this.ui.valStamina.textContent = `${stamPct}`;
+    this.ui.footStatusStrip.classList.add('hidden');
+
+    this.ui.valRep.textContent = `${save.stats?.bestReputation || 50}`;
+    if (this.ui.valLootScrap) this.ui.valLootScrap.textContent = `${save.materials.scrap || 0}`;
+    if (this.ui.valLootMetal) this.ui.valLootMetal.textContent = `${save.materials.metal || 0}`;
+    if (this.ui.valLootParts) this.ui.valLootParts.textContent = `${save.materials.parts || 0}`;
+    if (this.ui.valLootFuel) this.ui.valLootFuel.textContent = `${save.materials.fuel || 0}`;
+
+    if (this.cabinInterior.isNearWorkbenchPrompt(ply.position)) {
+      this.ui.contextPrompt.innerHTML = `${icon('lab', 16)}<span>Dr. Selin Demir — [F] Üs Geliştirme &amp; Sefer Planı</span>`;
+      this.ui.contextPrompt.classList.remove('hidden');
+    } else if (this.cabinInterior.isNearExitDoorPrompt(ply.position)) {
+      this.ui.contextPrompt.innerHTML = `${icon('doorExit', 16)}<span>Kulübe Çıkış Kapısı — [F] veya Yürüyerek Üs Avlusuna Çık</span>`;
+      this.ui.contextPrompt.classList.remove('hidden');
+    } else {
+      this.ui.contextPrompt.classList.add('hidden');
+    }
+  }
+
+  _renderCabinWorkshopUI() {
+    const save = this.saveManager.state;
+    const baseStage = getBaseStage(save.baseLevel);
+    const nextStage = getNextBaseStage(save.baseLevel);
+
+    this.ui.cabinTabs?.querySelectorAll('.g-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === this.cabinTab);
+    });
+    this.ui.cabinTabBase?.classList.toggle('hidden', this.cabinTab !== 'base');
+    this.ui.cabinTabLevels?.classList.toggle('hidden', this.cabinTab !== 'levels');
+
+    if (this.ui.cabinBaseLevelTag) {
+      this.ui.cabinBaseLevelTag.textContent = `ÜS LV.${baseStage.level}/${BASE_STAGES.length}`;
+    }
+    if (this.ui.cabinBaseName) {
+      this.ui.cabinBaseName.textContent = baseStage.name;
+    }
+    if (this.ui.cabinStashBar) {
+      this.ui.cabinStashBar.innerHTML = MATERIAL_DEFS.map(
+        (m) =>
+          `<span class="stash-pill" title="${m.desc}">${icon(m.icon, 12)}<span>${m.name}: <strong>${save.materials[m.id] || 0}</strong></span></span>`
+      ).join('');
+    }
+
+    const scientistLines = {
+      1: '“Şu an derme çatma bir barakadayız. Bölümlerden hurda, metal ve parça toplarsan hem laboratuvarı hem dışarıdaki araç garajını güçlendirebilirim.”',
+      2: '“Güneş enerjisi ve yeni kaynak tezgahı devrede! Artık daha sağlam araç şasileri açabilir ve yeni vadi sektörlerini inceleyebiliriz.”',
+      3: '“Sensörler ve laboratuvar analiz raflarımız aktif. Kıyı otoyolu üzerinden daha zengin tahliye malzemeleri çekebiliriz.”',
+      4: '“Tam teşekküllü araştırma ve komuta üssüne ulaştık! Dışarıdaki garajdan istediğin zırhlı aracı seçip tahliye hattını başlat.”',
+    };
+    const lr = save.lastRun;
+    if (this.ui.cabinScientistQuote) {
+      if (lr && (lr.outcome === 'completed' || lr.outcome === 'extracted')) {
+        const tag = lr.outcome === 'completed' ? 'tamamlandı' : 'güvenli tahliye edildi';
+        const lvlLabel = lr.levelName || getLevelConfig(lr.levelId).name;
+        const rescueTxt =
+          lr.rescuedCount > 0
+            ? `${lr.rescuedCount} kişi kurtardık${lr.rescuedNames.length ? ` (${lr.rescuedNames.join(', ')})` : ''}`
+            : 'ekip kayıpsız döndü';
+        this.ui.cabinScientistQuote.textContent = `“${lvlLabel} ${tag}! ${rescueTxt} ve malzemeleri depoya aktardık. Kayıtlar masanda hazır.”`;
+      } else if (lr && lr.outcome === 'failed') {
+        const lvlLabel = lr.levelName || getLevelConfig(lr.levelId).name;
+        this.ui.cabinScientistQuote.textContent = `“${lvlLabel} seferinde sürü yolu kesti; çantadaki malzemeler kayboldu ama üs depomuz ve önceki kayıtlar güvende.”`;
+      } else {
+        this.ui.cabinScientistQuote.textContent = scientistLines[baseStage.level] || scientistLines[1];
+      }
+    }
+
+    // TAB 1: BASE PROGRESSION + EXPEDITION / RESCUE REPORT
+    if (this.ui.cabinTabBase) {
+      const nextCanAfford = nextStage ? canAfford(save.materials, nextStage.upgradeCost) : false;
+      const activeFeatures = (baseStage.unlockedFeaturesText || []).map((t) => `<li>${t}</li>`).join('');
+      const st = save.stats || {};
+      const lrLootChips = lr
+        ? MATERIAL_DEFS.map((m) => {
+            const v = lr.bankedMaterials?.[m.id] || 0;
+            return v > 0 ? `<span class="cost-chip ok">${icon(m.icon, 11)}<span>+${v} ${m.name}</span></span>` : '';
+          })
+            .filter(Boolean)
+            .join('')
+        : '';
+      const rosterHtml =
+        save.rescuedRoster && save.rescuedRoster.length > 0
+          ? `<div class="crew-roster-row"><span class="crew-roster-lbl">Kurtarılanlar:</span> ${save.rescuedRoster
+              .map((n) => `<span class="crew-badge">${icon('seat', 11)}<span>${n}</span></span>`)
+              .join('')}</div>`
+          : '';
+      const lastRunHtml = lr
+        ? `
+          <div class="last-run-box ${lr.outcome === 'failed' ? 'is-fail' : 'is-win'}">
+            <div class="lr-head">
+              <span>SON SEFER: ${lr.levelName || getLevelConfig(lr.levelId).name}</span>
+              <span class="lr-tag">${lr.outcome === 'completed' ? 'TAMAMLANDI' : lr.outcome === 'extracted' ? 'TAHLİYE' : 'KESİLDİ'}</span>
+            </div>
+            <div class="lr-meta">
+              Kurtarılan: <strong>${lr.rescuedCount} Kişi</strong>${lr.rescuedNames.length ? ` (${lr.rescuedNames.join(', ')})` : ''} · İtibar: <strong>${lr.reputation}</strong>
+            </div>
+            ${lrLootChips ? `<div class="cost-row">${lrLootChips}</div>` : '<div class="lr-meta">Malzeme aktarımı yok</div>'}
+          </div>`
+        : '<div class="lr-empty">Henüz tamamlanan veya tahliye edilen bir sefer yok. Aracınla Kuzey Kapısından çıkarak ilk raporu getir!</div>';
+
+      const reportHtml = `
+        <div class="base-stage-card is-report">
+          <div class="bsc-head">
+            <span class="bsc-title">SEFER &amp; KURTARMA KAYDI</span>
+            <span class="bsc-badge">${save.completedLevels.length}/${LEVELS.length} BÖLÜM</span>
+          </div>
+          <div class="report-metrics-grid">
+            <div class="rm-tile"><span class="rm-val">${st.totalRescued || 0}</span><span class="rm-lbl">Kurtarılan Kişi</span></div>
+            <div class="rm-tile"><span class="rm-val">${(st.totalCompletions || 0) + (st.totalExtractions || 0)}</span><span class="rm-lbl">Başarılı Dönüş</span></div>
+            <div class="rm-tile"><span class="rm-val">${st.bestReputation || 50}</span><span class="rm-lbl">En İyi İtibar</span></div>
+          </div>
+          ${lastRunHtml}
+          ${rosterHtml}
+        </div>`;
+
+      const nextHtml = nextStage
+        ? `
+        <div class="base-stage-card is-next">
+          <div class="bsc-head">
+            <span class="bsc-title">SONRAKİ AŞAMA: ${nextStage.name}</span>
+            <span class="bsc-badge">LV.${nextStage.level}</span>
+          </div>
+          <div class="bsc-desc">${nextStage.description}</div>
+          <ul class="bsc-list">${nextStage.unlockedFeaturesText.map((t) => `<li>${t}</li>`).join('')}</ul>
+          <div class="cost-row">${this._formatCostChips(nextStage.upgradeCost, save.materials)}</div>
+          <button id="btn-upgrade-base" class="cta-btn cta-primary" ${nextCanAfford ? '' : 'disabled'}>
+            <span>${nextCanAfford ? `ÜSSÜ GELİŞTİR (LV.${nextStage.level})` : 'YETERSİZ MALZEME'}</span>
+          </button>
+        </div>`
+        : `
+        <div class="base-stage-card is-max">
+          <div class="bsc-head">
+            <span class="bsc-title">ÜS MAKSİMUM SEVİYEDE!</span>
+            <span class="bsc-badge">LV.${baseStage.level}</span>
+          </div>
+          <div class="bsc-desc">Kulübe laboratuvarı, araç hangarı, güneş enerjisi ve tahkimatlar tamamlandı.</div>
+        </div>`;
+
+      const roadmapHtml = BASE_STAGES.map((st) => {
+        const done = save.baseLevel > st.level;
+        const curr = save.baseLevel === st.level;
+        return `
+          <div class="roadmap-row ${done ? 'done' : curr ? 'current' : ''}">
+            <span>LV.${st.level} · ${st.name}</span>
+            <span>${done ? 'TAMAM ✓' : curr ? 'AKTİF' : 'KİLİTLİ'}</span>
+          </div>`;
+      }).join('');
+
+      this.ui.cabinTabBase.innerHTML = `
+        ${reportHtml}
+        <div class="base-stage-card">
+          <div class="bsc-head">
+            <span class="bsc-title">${baseStage.name}</span>
+            <span class="bsc-badge">AKTİF · LV.${baseStage.level}</span>
+          </div>
+          <div class="bsc-desc">${baseStage.description}</div>
+          <ul class="bsc-list">${activeFeatures}</ul>
+        </div>
+        ${nextHtml}
+        <div class="garage-sec-title">ÜS GELİŞİM AŞAMALARI</div>
+        ${roadmapHtml}
+        <button id="btn-reset-save" class="reset-save-btn">
+          ${this._confirmResetSave ? 'EMİN MİSİN? TÜM İLERLEMEYİ SIFIRLAMAK İÇİN TEKRAR TIKLA' : 'KAYDI SIFIRLA (YENİDEN BAŞLA)'}
+        </button>
+      `;
+
+      document.getElementById('btn-upgrade-base')?.addEventListener('click', () => {
+        const res = this.saveManager.upgradeBase();
+        if (!res.ok) {
+          this.showToast('Üs geliştirmek için yeterli malzeme yok.', 'horde');
+          return;
+        }
+        this.sound.unlock();
+        this.sound.playGarageInstall();
+        this.sound.playVictory();
+        this.cabinInterior.rebuildStage(res.stage.level);
+        this.garageBase.rebuildBaseStage(res.stage.level);
+        this.cabinInterior.spawnUpgradeCelebration();
+        this.showToast(`Üs ve Kulübe Seviye ${res.stage.level} oldu: ${res.stage.name}!`, 'lab');
+        this._renderCabinWorkshopUI();
+      });
+
+      document.getElementById('btn-reset-save')?.addEventListener('click', () => {
+        if (!this._confirmResetSave) {
+          this._confirmResetSave = true;
+          this._renderCabinWorkshopUI();
+          return;
+        }
+        this._confirmResetSave = false;
+        const fresh = this.saveManager.reset();
+        this.selectedModelId = fresh.selectedModelId;
+        this.selectedUpgrades = { ...fresh.selectedUpgrades };
+        this.selectedPaintHex = fresh.selectedPaintHex;
+        this.selectedLevelId = fresh.selectedLevelId;
+        this.garagePreviewModelId = this.selectedModelId;
+        this.cabinInterior.rebuildStage(fresh.baseLevel);
+        this.garageBase.rebuildBaseStage(fresh.baseLevel);
+        this.garageBase.setPreviewVehicle({
+          modelId: this.selectedModelId,
+          upgrades: this.selectedUpgrades,
+          paintHex: this.selectedPaintHex,
+          locked: false,
+        });
+        this.showToast('Kayıt sıfırlandı — Derme Çatma Baraka Lv.1.', 'restart');
+        this._renderCabinWorkshopUI();
+      });
+    }
+
+    // TAB 2: EXPEDITION LEVELS
+    if (this.ui.cabinTabLevels) {
+      this.ui.cabinTabLevels.innerHTML = LEVELS.map((lvl) => {
+        const st = getLevelStatus(lvl.id, save);
+        const active = save.selectedLevelId === lvl.id;
+        const rewardChips = MATERIAL_DEFS.map((m) => {
+          const v = lvl.completionReward?.[m.id] || 0;
+          return v > 0 ? `<span class="cost-chip ok">${icon(m.icon, 11)}<span>+${v} ${m.name}</span></span>` : '';
+        })
+          .filter(Boolean)
+          .join('');
+        return `
+        <button class="level-card ${active ? 'active' : ''} ${st.unlocked ? '' : 'locked'}" data-level="${lvl.id}" ${st.unlocked ? '' : 'disabled'}>
+          <div class="g-card-row">
+            <span class="g-card-name">${st.unlocked ? (st.completed ? icon('check', 13) : icon('play', 12)) : icon('lock', 12)} ${lvl.name}</span>
+            <span class="g-card-badge ${st.unlocked ? '' : 'is-locked'}">${active ? 'SEÇİLİ' : st.completed ? 'TAMAMLANDI' : st.unlocked ? 'AÇIK' : 'KİLİTLİ'}</span>
+          </div>
+          <div class="g-card-desc">${lvl.description}</div>
+          <div class="req-row">
+            <span class="req-pill ok">Sürü x${lvl.hordeSpeedMult.toFixed(2)}</span>
+            <span class="req-pill ok">Ganimet x${lvl.lootRichness.toFixed(2)}</span>
+            ${!st.minBaseMet ? `<span class="req-pill missing">Üs Lv.${lvl.minBaseLevel} Gerekli</span>` : ''}
+            ${st.missingLevels.map((reqId) => `<span class="req-pill missing">${getLevelConfig(reqId).name.split(':')[0]} Tamamla</span>`).join('')}
+          </div>
+          <div class="cost-row">${rewardChips}</div>
+        </button>`;
+      }).join('');
+
+      this.ui.cabinTabLevels.querySelectorAll('.level-card[data-level]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const res = this.saveManager.selectLevel(btn.dataset.level);
+          if (!res.ok) return;
+          this.selectedLevelId = this.saveManager.state.selectedLevelId;
+          this.sound.unlock();
+          this.sound.playPickup();
+          this._renderCabinWorkshopUI();
+        });
+      });
+    }
+
+    const activeLvl = getLevelConfig(save.selectedLevelId);
+    const activeVehSpec = VEHICLE_MODELS.find((m) => m.id === save.selectedModelId) || VEHICLE_MODELS[0];
+    if (this.ui.cabinDeploySummary) {
+      this.ui.cabinDeploySummary.textContent = `Sefer Planı: ${activeLvl.name} · Garajdaki Araç: ${activeVehSpec.name}`;
+    }
   }
 
   openGarage(fromState) {
+    // Hard architectural guard: Vehicle Garage can NEVER be entered mid-level (only from title, ended, or walkable Base Map)
+    if (fromState !== 'title' && fromState !== 'ended' && fromState !== 'base') {
+      return;
+    }
     this.sound.unlock();
     this._clearInput();
     this.garageReturnState = fromState;
     this.garageCockpitPreview = false;
+    this.garageWideView = false;
     this.ui.btnGarageCockpit.classList.remove('active');
+    this.ui.btnGarageWide?.classList.remove('active');
     this.ui.btnGarageTurntable.classList.toggle('active', this.garageTurntable);
-    this.vehicle.setDriverVisible(true);
+
+    const save = this.saveManager.state;
+    this.selectedModelId = save.selectedModelId;
+    this.selectedUpgrades = { ...save.selectedUpgrades };
+    this.selectedPaintHex = save.selectedPaintHex;
+    this.selectedLevelId = save.selectedLevelId;
+    this.garagePreviewModelId = this.selectedModelId;
+
+    this.garageBase.rebuildBaseStage(save.baseLevel);
+    this.garageBase.resetVehicleToBay();
+    this.garageBase.setPreviewVehicle({
+      modelId: this.garagePreviewModelId,
+      upgrades: this.selectedUpgrades,
+      paintHex: this.selectedPaintHex,
+      locked: false,
+    });
+    this.garageBase.vehicle.clearPassengers();
+    this.garageBase.vehicle.setDriverVisible(true);
     this._fpLastMouse = null;
 
     this.state = 'garage';
+    this.fpLook?.sync();
     this.sound.updateEngine(0, false, false);
-    if (fromState === 'playing') {
-      this.sound.setBgmDuck(true);
-    } else {
-      this.sound.setBgmActive(false);
-    }
+    this.sound.setBgmActive(false);
     this.ui.startOverlay.classList.add('hidden');
     this.ui.pauseOverlay.classList.add('hidden');
     this.ui.endOverlay.classList.add('hidden');
     this.ui.hud.classList.add('hidden');
+    this.ui.hud.classList.remove('is-base-mode');
+    this.ui.hud.classList.remove('is-cabin-mode');
+    this.ui.cabinOverlay?.classList.add('hidden');
     this.ui.garageOverlay.classList.remove('hidden');
-
-    this.ui.btnGarageApply.textContent =
-      fromState === 'ended'
-        ? 'BU ARAÇLA YENİDEN BAŞLA'
-        : fromState === 'title'
-          ? 'BU ARAÇLA KAÇIŞA BAŞLA'
-          : 'ONAYLA VE DEVAM ET';
 
     this._renderGarageUI();
   }
 
   closeGarage() {
     this.garageCockpitPreview = false;
-    this.vehicle.setDriverVisible(this.inVehicle && this.cameraRig.mode !== 'fp');
-    this._restoreRealPassengersToVehicle();
-    this._renderSeatPips();
+    this.garageWideView = false;
     this.ui.garageOverlay.classList.add('hidden');
-
-    const ret = this.garageReturnState;
     this.cameraRig.initialized = false;
-    if (ret === 'title') {
-      this.state = 'title';
-      this.ui.startOverlay.classList.remove('hidden');
-    } else if (ret === 'paused') {
-      this.state = 'paused';
-      this.ui.hud.classList.remove('hidden');
-      this.ui.pauseOverlay.classList.remove('hidden');
-    } else if (ret === 'ended') {
-      this.state = 'ended';
-      this.ui.endOverlay.classList.remove('hidden');
-    } else {
-      this.state = 'playing';
-      this.sound.setBgmActive(true, { ducked: false });
-      this.ui.hud.classList.remove('hidden');
-    }
+    this.cameraRig.resetHeadLook();
+    this._syncBaseVehicleToSave();
+    this.garageBase.resetVehicleToBay();
+    this.garageBase.player.resetState();
+    this.garageBase.player.spawnAt(
+      new THREE.Vector3(BASE_GARAGE_BENCH_POS.x - 0.3, 0, BASE_GARAGE_BENCH_POS.z + 1.8),
+      -Math.PI / 2
+    );
+    this.garageBase.vehicle.setDriverVisible(false);
+    this.garageBase.vehicle.setHandsVisible(false);
+    this.garageBase.player.group.visible = true;
+    if (this.garageBase.player.headGroup) this.garageBase.player.headGroup.visible = this.cameraRig.mode !== 'fp';
+    this.baseInVehicle = false;
+    this._cabinCooldown = 1.2;
+    this._gateCooldown = 1.0;
     this._lastInVehicleUI = null;
+
+    this.state = 'base';
+    this.ui.hud.classList.remove('is-cabin-mode');
+    this.ui.hud.classList.add('is-base-mode');
+    this.ui.hud.classList.remove('hidden');
+    this._mountBaseCallouts();
+    this._renderBaseSeatPips();
+    this._updateBaseHUD();
+    this.fpLook?.sync();
+    this.showToast('Araç garajından avluya çıktın. [E] ile aracına binip Kuzey Kapısından sefere çıkabilirsin.', 'garage');
   }
 
   applyAndContinueFromGarage() {
+    const previewStatus = getVehicleUnlockStatus(this.garagePreviewModelId, this.saveManager.state);
+    if (!previewStatus.unlocked) {
+      this.showToast('Önce kilidi açık bir araç seç veya bu aracın kilidini aç!', 'horde');
+      return;
+    }
     this.garageCockpitPreview = false;
+    this.garageWideView = false;
+    this._baseCalloutEls = null;
+    this.ui.hud.classList.remove('is-base-mode');
     this.ui.garageOverlay.classList.add('hidden');
-    if (this.garageReturnState === 'ended') {
-      this.restartGame();
-      return;
-    }
-    if (this.garageReturnState === 'title') {
-      this.startGame();
-      return;
-    }
-    this._restoreRealPassengersToVehicle();
-    this._renderSeatPips();
-    this.vehicle.setDriverVisible(this.inVehicle && this.cameraRig.mode !== 'fp');
-    this.cameraRig.initialized = false;
-    this.state = 'playing';
-    this.sound.setBgmActive(true, { ducked: false });
-    this.ui.pauseOverlay.classList.add('hidden');
-    this.ui.hud.classList.remove('hidden');
-    this._syncPauseButton();
-    this._lastInVehicleUI = null;
-    this.showToast(`${this.vehicle.spec.name} yola hazır!`, 'garage');
+    this.deployToLevel({ playIntroIfFirst: true });
+  }
+
+  _formatCostChips(cost, stash) {
+    return MATERIAL_DEFS.map((m) => {
+      const need = Number(cost?.[m.id]) || 0;
+      if (need <= 0) return '';
+      const have = Number(stash?.[m.id]) || 0;
+      const ok = have >= need;
+      return `<span class="cost-chip ${ok ? 'ok' : 'missing'}" title="${m.name}">${icon(m.icon, 11)}<span>${m.name} ${have}/${need}</span></span>`;
+    })
+      .filter(Boolean)
+      .join('');
   }
 
   _renderGarageUI() {
-    const spec = this.vehicle.spec;
-    const stats = this.vehicle.getEffectiveStats();
-    this.ui.garageVehicleName.textContent = spec.name;
-    this.ui.garageVehicleKicker.textContent = `${spec.kicker} · Sürükle: Döndür`;
+    const save = this.saveManager.state;
+    const baseStage = getBaseStage(save.baseLevel);
+    const previewStatus = getVehicleUnlockStatus(this.garagePreviewModelId, save);
 
+    // Top-left Hangar Status & Warehouse Stash
+    if (this.ui.garageBaseLevelTag) {
+      this.ui.garageBaseLevelTag.textContent = `HANGAR LV.${baseStage.level}`;
+    }
+    if (this.ui.garageBaseName) {
+      this.ui.garageBaseName.textContent = 'Araç Garajı & Modifiye';
+    }
+    if (this.ui.garageStashBar) {
+      this.ui.garageStashBar.innerHTML = MATERIAL_DEFS.map(
+        (m) =>
+          `<span class="stash-pill" title="${m.desc}">${icon(m.icon, 12)}<span>${m.name}: <strong>${save.materials[m.id] || 0}</strong></span></span>`
+      ).join('');
+    }
+
+    const baseVeh = this.garageBase.vehicle;
+    const bonuses = baseStage.functionalBonuses || {};
+    baseVeh.baseSpeedMult = bonuses.speedMult || 1.0;
+    const spec = baseVeh.spec;
+    const stats = baseVeh.getEffectiveStats();
+    const effectiveHull = stats.maxHull + (bonuses.hullBonus || 0);
+    const effectiveBat = stats.maxBattery + (bonuses.batteryBonus || 0);
+
+    this.ui.garageVehicleName.textContent = spec.name;
+    this.ui.garageVehicleLockPill?.classList.toggle('hidden', previewStatus.unlocked);
+    this.ui.garageVehicleKicker.textContent = previewStatus.unlocked
+      ? `${spec.kicker} · Sürükle: Döndür`
+      : `KİLİTLİ · ${previewStatus.rule.unlockHint}`;
+
+    this.ui.garageStatsBox.classList.remove('hidden');
     const pct = (val, max) => Math.min(100, Math.round((val / max) * 100));
     this.ui.garageStatsBox.innerHTML = `
       <div class="g-stat-item">
@@ -887,41 +1842,88 @@ class VadiKacisiGame {
         <div class="g-stat-track"><div class="g-stat-fill" style="width:${pct(stats.maxSpeed, 35)}%;background:var(--ochre)"></div></div>
       </div>
       <div class="g-stat-item">
-        <div class="g-stat-top"><span>DAYANIKLILIK</span><span>${stats.maxHull}</span></div>
-        <div class="g-stat-track"><div class="g-stat-fill" style="width:${pct(stats.maxHull, 220)}%;background:var(--pine)"></div></div>
+        <div class="g-stat-top"><span>DAYANIKLILIK</span><span>${effectiveHull}${bonuses.hullBonus ? ` (+${bonuses.hullBonus})` : ''}</span></div>
+        <div class="g-stat-track"><div class="g-stat-fill" style="width:${pct(effectiveHull, 240)}%;background:var(--pine)"></div></div>
       </div>
       <div class="g-stat-item">
         <div class="g-stat-top"><span>KAPASİTE</span><span>${stats.maxSeats} KİŞİ</span></div>
         <div class="g-stat-track"><div class="g-stat-fill" style="width:${pct(stats.maxSeats, 7)}%;background:var(--teal)"></div></div>
       </div>
       <div class="g-stat-item">
-        <div class="g-stat-top"><span>ARAZİ &amp; BATARYA</span><span>${stats.maxBattery} / x${stats.mudMult.toFixed(2)}</span></div>
+        <div class="g-stat-top"><span>BATARYA &amp; ARAZİ</span><span>${effectiveBat} / x${stats.mudMult.toFixed(2)}</span></div>
         <div class="g-stat-track"><div class="g-stat-fill" style="width:${pct(stats.mudMult * 100, 175)}%;background:#0ea5e9"></div></div>
       </div>
     `;
 
-    this.ui.garageModels.innerHTML = VEHICLE_MODELS.map(
-      (m) => `
-      <button class="g-card-btn ${m.id === this.selectedModelId ? 'active' : ''}" data-model="${m.id}">
+    // VEHICLES & MODS ONLY (Base & Levels live inside Cabin Scientist Workshop!)
+    this.ui.garageModels.innerHTML = VEHICLE_MODELS.map((m) => {
+      const st = getVehicleUnlockStatus(m.id, save);
+      const isSelected = m.id === this.selectedModelId;
+      const isPreviewing = m.id === this.garagePreviewModelId;
+      if (st.unlocked) {
+        return `
+        <button class="g-card-btn ${isSelected ? 'active' : ''}" data-model="${m.id}">
+          <div class="g-card-row">
+            <span class="g-card-name">${icon('check', 13)} ${m.name}</span>
+            <span class="g-card-badge">${isSelected ? 'SEÇİLİ' : `${m.maxSeats} KİŞİ · ${Math.round(m.maxSpeed * 3.1)} KM/S`}</span>
+          </div>
+          <div class="g-card-desc">${m.desc} (Dayanıklılık: ${m.maxHull})</div>
+        </button>`;
+      }
+
+      const reqPills = [];
+      if (st.rule.minBaseLevel > 1) {
+        reqPills.push(`<span class="req-pill ${st.minBaseMet ? 'ok' : 'missing'}">Üs Lv.${st.rule.minBaseLevel} ${st.minBaseMet ? '✓' : '✗'}</span>`);
+      }
+      (st.rule.requiredCompletedLevels || []).forEach((lvlId) => {
+        const lvl = getLevelConfig(lvlId);
+        const ok = !st.missingLevels.includes(lvlId);
+        reqPills.push(`<span class="req-pill ${ok ? 'ok' : 'missing'}">${lvl.name.split(':')[0]} ${ok ? '✓' : '✗'}</span>`);
+      });
+
+      return `
+      <div class="g-card-btn locked ${isPreviewing ? 'previewing' : ''}" data-model="${m.id}">
         <div class="g-card-row">
-          <span class="g-card-name">${m.name}</span>
-          <span class="g-card-badge">${m.maxSeats} KİŞİ · ${Math.round(m.maxSpeed * 3.1)} KM/S</span>
+          <span class="g-card-name">${icon('lock', 13)} ${m.name}</span>
+          <span class="g-card-badge is-locked">KİLİTLİ · ${m.maxSeats} KİŞİ</span>
         </div>
-        <div class="g-card-desc">${m.desc} (Dayanıklılık: ${m.maxHull})</div>
-      </button>`
-    ).join('');
+        <div class="g-card-desc">${m.desc}</div>
+        <div class="req-row">${reqPills.join('')}</div>
+        <div class="cost-row">${this._formatCostChips(st.rule.cost, save.materials)}</div>
+        <button class="g-unlock-btn" data-unlock-model="${m.id}" ${st.canUnlock ? '' : 'disabled'}>
+          ${st.canUnlock ? 'MALZEME HARCA &amp; KİLİDİ AÇ' : !st.minBaseMet ? `Üs Lv.${st.rule.minBaseLevel} Gerekli` : st.missingLevels.length > 0 ? 'Önce Gerekli Bölümü Tamamla' : 'Yetersiz Malzeme'}
+        </button>
+      </div>`;
+    }).join('');
 
     this.ui.garageUpgrades.innerHTML = VEHICLE_UPGRADES.map((u) => {
-      const on = !!this.selectedUpgrades[u.id];
+      const st = getUpgradeStatus(u.id, save);
+      const on = st.unlocked && !!save.selectedUpgrades[u.id];
+      if (st.unlocked) {
+        return `
+        <button class="g-up-btn ${on ? 'active' : ''}" data-up="${u.id}">
+          <span class="g-up-ico">${icon(u.icon, 15)}</span>
+          <span class="g-up-body">
+            <div class="g-card-name">${u.name}</div>
+            <div class="g-card-desc">${u.desc}</div>
+          </span>
+          <span class="g-up-tag">${on ? 'TAKILI' : 'TAK'}</span>
+        </button>`;
+      }
       return `
-      <button class="g-up-btn ${on ? 'active' : ''}" data-up="${u.id}">
-        <span class="g-up-ico">${icon(u.icon, 15)}</span>
+      <div class="g-up-btn locked">
+        <span class="g-up-ico">${icon('lock', 15)}</span>
         <span class="g-up-body">
-          <div class="g-card-name">${u.name}</div>
+          <div class="g-card-name">${u.name} <small>(Üs Lv.${st.rule.minBaseLevel})</small></div>
           <div class="g-card-desc">${u.desc}</div>
+          <div class="cost-row">${this._formatCostChips(st.rule.cost, save.materials)}</div>
         </span>
-        <span class="g-up-tag">${on ? 'TAKILI' : u.badge}</span>
-      </button>`;
+        <div class="g-up-right">
+          <button class="g-unlock-btn" data-craft-up="${u.id}" ${st.canCraft ? '' : 'disabled'}>
+            ${st.canCraft ? 'ÜRET' : !st.minBaseMet ? `LV.${st.rule.minBaseLevel}` : 'EKSİK'}
+          </button>
+        </div>
+      </div>`;
     }).join('');
 
     this.ui.garageSwatches.innerHTML = GARAGE_SWATCHES.map(
@@ -929,28 +1931,90 @@ class VadiKacisiGame {
         `<button class="g-swatch ${sw.hex === this.selectedPaintHex ? 'active' : ''}" data-hex="${sw.hex}" style="background:${sw.css}" title="${sw.name}"></button>`
     ).join('');
 
-    this.ui.garageModels.querySelectorAll('.g-card-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
+    this.ui.garageModels.querySelectorAll('[data-model]').forEach((card) => {
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('[data-unlock-model]')) return;
+        const modelId = card.dataset.model;
+        const st = getVehicleUnlockStatus(modelId, save);
         this.sound.unlock();
-        this.sound.playGarageInstall();
-        this._clearDetachedParts();
-        this.selectedModelId = btn.dataset.model;
-        this.vehicle.setVehicleModel(this.selectedModelId, false);
-        this.selectedPaintHex = this.vehicle.paintHex;
-        this.vehicle.setDriverVisible(!this.garageCockpitPreview);
-        this._renderSeatPips();
+        this.garagePreviewModelId = modelId;
+        if (st.unlocked) {
+          this.saveManager.selectVehicle(modelId);
+          this.selectedModelId = this.saveManager.state.selectedModelId;
+          this.selectedPaintHex = this.saveManager.state.selectedPaintHex;
+          this.sound.playGarageInstall();
+        }
+        this.garageBase.setPreviewVehicle({
+          modelId,
+          upgrades: this.saveManager.state.selectedUpgrades,
+          paintHex: st.unlocked ? this.selectedPaintHex : undefined,
+          locked: !st.unlocked,
+        });
+        this.garageBase.vehicle.setDriverVisible(!this.garageCockpitPreview);
         this._renderGarageUI();
       });
     });
 
-    this.ui.garageUpgrades.querySelectorAll('.g-up-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
+    this.ui.garageModels.querySelectorAll('[data-unlock-model]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const modelId = btn.dataset.unlockModel;
+        const res = this.saveManager.unlockVehicle(modelId);
+        if (!res.ok) return;
         this.sound.unlock();
         this.sound.playGarageInstall();
+        this.sound.playRescue();
+        this.selectedModelId = this.saveManager.state.selectedModelId;
+        this.selectedPaintHex = this.saveManager.state.selectedPaintHex;
+        this.garagePreviewModelId = this.selectedModelId;
+        this.garageBase.setPreviewVehicle({
+          modelId: this.selectedModelId,
+          upgrades: this.saveManager.state.selectedUpgrades,
+          paintHex: this.selectedPaintHex,
+          locked: false,
+        });
+        this.garageBase.spawnUpgradeCelebration();
+        this.showToast(`${this.garageBase.vehicle.spec.name} kilidi açıldı ve seçildi!`, 'garage');
+        this._renderGarageUI();
+      });
+    });
+
+    this.ui.garageUpgrades.querySelectorAll('.g-up-btn[data-up]').forEach((btn) => {
+      btn.addEventListener('click', () => {
         const key = btn.dataset.up;
-        this.selectedUpgrades[key] = !this.selectedUpgrades[key];
-        this.vehicle.setUpgrades({ [key]: this.selectedUpgrades[key] });
-        this.vehicle.setDriverVisible(!this.garageCockpitPreview);
+        const res = this.saveManager.toggleUpgrade(key);
+        if (!res.ok) return;
+        this.sound.unlock();
+        this.sound.playGarageInstall();
+        this.selectedUpgrades = { ...this.saveManager.state.selectedUpgrades };
+        this.garageBase.setPreviewVehicle({
+          modelId: this.garagePreviewModelId,
+          upgrades: this.selectedUpgrades,
+          paintHex: this.selectedPaintHex,
+          locked: !getVehicleUnlockStatus(this.garagePreviewModelId, this.saveManager.state).unlocked,
+        });
+        this.garageBase.vehicle.setDriverVisible(!this.garageCockpitPreview);
+        this._renderGarageUI();
+      });
+    });
+
+    this.ui.garageUpgrades.querySelectorAll('[data-craft-up]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const key = btn.dataset.craftUp;
+        const res = this.saveManager.craftUpgrade(key);
+        if (!res.ok) return;
+        this.sound.unlock();
+        this.sound.playGarageInstall();
+        this.selectedUpgrades = { ...this.saveManager.state.selectedUpgrades };
+        this.garageBase.setPreviewVehicle({
+          modelId: this.garagePreviewModelId,
+          upgrades: this.selectedUpgrades,
+          paintHex: this.selectedPaintHex,
+          locked: !getVehicleUnlockStatus(this.garagePreviewModelId, this.saveManager.state).unlocked,
+        });
+        this.garageBase.spawnUpgradeCelebration();
+        this.showToast(`${VEHICLE_PART_META[key] || key} üretildi ve takıldı!`, 'garage');
         this._renderGarageUI();
       });
     });
@@ -958,64 +2022,76 @@ class VadiKacisiGame {
     this.ui.garageSwatches.querySelectorAll('.g-swatch').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.selectedPaintHex = parseInt(btn.dataset.hex, 10);
-        this.vehicle.setPaintColor(this.selectedPaintHex);
+        this.saveManager.setPaintColor(this.selectedPaintHex);
+        this.garageBase.vehicle.setPaintColor(this.selectedPaintHex);
         this._renderGarageUI();
       });
     });
+
+    // Sticky Deploy Footer (Vehicle Garage deploys selected vehicle)
+    const activeLvl = getLevelConfig(save.selectedLevelId);
+    const activeVehSpec = VEHICLE_MODELS.find((m) => m.id === save.selectedModelId) || VEHICLE_MODELS[0];
+    if (this.ui.garageDeploySummary) {
+      this.ui.garageDeploySummary.textContent = `Sefer: ${activeLvl.name} · Araç: ${activeVehSpec.name}`;
+    }
+    this.ui.btnGarageApply.disabled = !previewStatus.unlocked;
+    this.ui.btnGarageApply.textContent = previewStatus.unlocked
+      ? 'BU ARAÇLA BÖLÜME ÇIK'
+      : 'KİLİTLİ ARAÇ — ÖNCE KİLİDİ AÇ VEYA AÇIK ARAÇ SEÇ';
   }
 
-  _attachVehicleCallbacks() {
-    this.vehicle.onTreeBreak = (tree, broke) => {
-      this.sound.playTreeCrash();
-      this.sound.playCarCrash(0.82);
-      this.particles.spawnWoodSplinters(new THREE.Vector3(tree.x, tree.initialY + 1.0, tree.z), 14);
-      this.cameraRig.shake(0.36, 0.2);
-      this.spawnComicPopup(new THREE.Vector3(tree.x, tree.initialY + 2.0, tree.z), 'ÇATIR!', '#e8c47a');
-      if (broke) this._handleVehicleBreakdown();
-    };
-  }
+  _buildLevelScene(levelConfig) {
+    this.vehicle?.dispose?.();
+    if (this.world?.terrain) {
+      this.world.terrain.traverse((obj) => {
+        obj.geometry?.dispose?.();
+      });
+    }
+    while (this.scene.children.length > 0) {
+      this.scene.remove(this.scene.children[0]);
+    }
+    this.scene.add(this.hemiLight);
+    this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
 
-  restartGame() {
-    this.sound.unlock();
-    this._clearInput();
+    setBridgeLowered(false);
 
-    this.scene.remove(this.vehicle.group);
+    const skyHex = levelConfig?.skyTint || ZONES[0].skyColor;
+    const fogHex = levelConfig?.fogTint || ZONES[0].fogColor;
+    this.skyColor.setHex(skyHex);
+    this.fogColor.setHex(fogHex);
+    this.scene.background.copy(this.skyColor);
+    this.scene.fog.color.copy(this.fogColor);
+
+    this.world = buildWorld(this.scene, levelConfig);
+    this.bridge = new RiverAndBridge(this.scene, this.world.colliders);
+    this.particles = new ParticleSystem(this.scene);
+    this.tireTracks = new TireTrackManager(this.scene);
+
+    const baseStage = getBaseStage(this.saveManager.state.baseLevel);
+    const bonuses = baseStage.functionalBonuses || {};
+
     this.vehicle = new EscapeVehicle(this.scene, null, {
       modelId: this.selectedModelId,
       upgrades: this.selectedUpgrades,
       paintHex: this.selectedPaintHex,
+      baseSpeedMult: bonuses.speedMult || 1.0,
     });
+    this.vehicle.maxHull += bonuses.hullBonus || 0;
+    this.vehicle.hull = this.vehicle.maxHull;
+    this.vehicle.maxBattery += bonuses.batteryBonus || 0;
+    this.vehicle.battery = this.vehicle.maxBattery;
     this._attachVehicleCallbacks();
 
-    this.player.resetState();
-    this.player.hideInVehicle();
-    this.bottles.clearAll();
-    this.fireRings.clearAll();
+    this.player = new PlayerCharacter(this.scene);
+    this.survivors = new SurvivorManager(this.scene, this.world.colliders);
+    this.zombies = new ZombieManager(this.scene, this.world.colliders, { autoSpawn: false });
+    this.zombies.spawnValleyZombies(this.world.colliders, levelConfig);
+    this.bottles = new BottleSystem(this.scene);
+    this.fireRings = new FireRingSystem(this.scene);
     this._spawnOutpostFireRing();
 
-    resetTrees(this.world.destructibleTrees, this.world.colliders);
-    this.bridge.reset();
-    this.tireTracks.clear();
-
-    this.world.pickups.forEach((p) => {
-      p.collected = false;
-      p.mesh.visible = true;
-    });
-    if (this.world.evStations) {
-      this.world.evStations.forEach((st) => {
-        st.used = false;
-        if (st.neonMat) {
-          st.neonMat.color.setHex(0x38f2ff);
-          st.neonMat.emissive.setHex(0x1bd4f5);
-          st.neonMat.emissiveIntensity = 1.6;
-        }
-      });
-    }
-
-    this.survivors.spawnAll(false);
-    this.zombies.spawnValleyZombies(this.world.colliders);
     this._mountShoutCallouts();
-
     this._clearDetachedParts();
     this._clearFlipHelpers();
     if (this.ui.zombieTagLayer) this.ui.zombieTagLayer.innerHTML = '';
@@ -1039,31 +2115,50 @@ class VadiKacisiGame {
     this.reputation = 50;
     this.passengers = [];
     this.perks.clear();
-    this.inventory = { battery: 1, scrap: 1, medkit: 1 };
+    this.inventory = {
+      battery: bonuses.startConsumables?.battery ?? 1,
+      scrap: bonuses.startConsumables?.scrap ?? 1,
+      medkit: bonuses.startConsumables?.medkit ?? 1,
+    };
+    this.runLoot = createEmptyMaterials();
     this.decisionLog = [];
     this.cameraRig.initialized = false;
+  }
 
-    this.ui.endOverlay.classList.add('hidden');
-    this.ui.pauseOverlay.classList.add('hidden');
-    this.ui.choiceModal.classList.add('hidden');
-    this.ui.garageOverlay.classList.add('hidden');
-    this.ui.hud.classList.remove('hidden');
-    this.state = 'playing';
-    this.sound.stopSurvivorHelp();
-    this.sound.setBgmActive(true, { ducked: false });
-    this._lastInVehicleUI = null;
-    this._syncPauseButton();
-    this._renderSeatPips();
-    this.showToast(`Yeni kaçış başladı (${this.vehicle.spec.name}).`, 'restart');
+  _attachVehicleCallbacks() {
+    this.vehicle.onTreeBreak = (tree, broke) => {
+      this.sound.playTreeCrash();
+      this.sound.playCarCrash(0.82);
+      this.particles.spawnWoodSplinters(new THREE.Vector3(tree.x, tree.initialY + 1.0, tree.z), 14);
+      this.cameraRig.shake(0.36, 0.2);
+      this.spawnComicPopup(new THREE.Vector3(tree.x, tree.initialY + 2.0, tree.z), 'ÇATIR!', '#e8c47a');
+      if (broke) this._handleVehicleBreakdown();
+    };
+  }
+
+  restartGame() {
+    this.deployToLevel({ playIntroIfFirst: false });
   }
 
   toggleCamera() {
     const mode = this.cameraRig.toggleMode();
-    this.vehicle.setDriverVisible(this.inVehicle && mode !== 'fp');
+    const activeInVeh = this.state === 'base' ? this.baseInVehicle : this.state === 'playing' ? this.inVehicle : false;
+    const activeVeh = this.state === 'base' ? this.garageBase.vehicle : this.state === 'playing' ? this.vehicle : null;
+    const activePly =
+      this.state === 'cabin'
+        ? this.cabinInterior.player
+        : this.state === 'base'
+          ? this.garageBase.player
+          : this.player;
+    if (activeVeh) activeVeh.setDriverVisible(activeInVeh && mode !== 'fp');
+    if (activePly && !activeInVeh) {
+      activePly.group.visible = true;
+      if (activePly.headGroup) activePly.headGroup.visible = mode !== 'fp';
+    }
     this.ui.icoCam.innerHTML = icon(mode === 'top3p' ? 'camera3p' : 'camera1p', 17);
     this.ui.camLabel.textContent = mode === 'top3p' ? '3. KİŞİ' : '1. KİŞİ';
-    this.showToast(mode === 'top3p' ? '3. Kişi vadi kamerası' : '1. Kişi kokpit bakışı', mode === 'top3p' ? 'camera3p' : 'camera1p');
-    if (mode === 'fp' && !this.inVehicle && this.fpLook.supported) {
+    this.showToast(mode === 'top3p' ? '3. Kişi kamera bakışı' : '1. Kişi göz hizası bakışı', mode === 'top3p' ? 'camera3p' : 'camera1p');
+    if (mode === 'fp' && !activeInVeh && this.fpLook.supported) {
       this.showToast('Fareyle bakmak için ekrana tıkla (ESC: imleci serbest bırak).', 'camera1p');
     }
     this.fpLook.sync();
@@ -1641,6 +2736,43 @@ class VadiKacisiGame {
     return null;
   }
 
+  _findNearbyExtractionZone(pos) {
+    if (!this.world.extractionZones) return null;
+    for (const ex of this.world.extractionZones) {
+      const dist = Math.hypot(pos.x - ex.x, pos.z - ex.z);
+      if (dist <= ex.radius) return ex;
+    }
+    return null;
+  }
+
+  _countNearbyActiveThreats(pos, radius = 11.5) {
+    if (!this.zombies || !this.zombies.zombies) return 0;
+    let count = 0;
+    for (const z of this.zombies.zombies) {
+      if (z.state === 'dead' || z.state === 'ko' || z.state === 'stunned') continue;
+      const d = Math.hypot(z.pos.x - pos.x, z.pos.z - pos.z);
+      if (d <= radius) count++;
+    }
+    return count;
+  }
+
+  _addRunLoot(rawDelta) {
+    const baseStage = getBaseStage(this.saveManager.state.baseLevel);
+    const mult =
+      (this.activeLevelConfig?.lootRichness || 1.0) *
+      (baseStage.functionalBonuses?.lootYieldMult || 1.0);
+    const gained = {};
+    for (const id of MATERIAL_IDS) {
+      const baseVal = Number(rawDelta?.[id]) || 0;
+      if (baseVal > 0) {
+        const amt = Math.max(1, Math.round(baseVal * mult));
+        this.runLoot[id] = (this.runLoot[id] || 0) + amt;
+        gained[id] = amt;
+      }
+    }
+    return gained;
+  }
+
   tryInteractContext() {
     // 1. River drawbridge valve interaction (on foot)
     if (!this.inVehicle && this.bridge.isPlayerNearValve(this.player.position)) {
@@ -1660,7 +2792,23 @@ class VadiKacisiGame {
 
     const focusPos = this.inVehicle ? this.vehicle.position : this.player.position;
 
-    // 2. Roadside EV Charging Station quick-charge
+    // 2. Safe Extraction Pad (only way to return to Base mid-route with collected loot!)
+    const extZone = this._findNearbyExtractionZone(focusPos);
+    if (extZone) {
+      const threats = this._countNearbyActiveThreats(focusPos, 11.5);
+      if (threats > 0) {
+        this.showToast(`Tahliye için çevredeki ${threats} zombiyi temizle veya uzaklaştır!`, 'horde');
+        this.sound.playAlert();
+        return;
+      }
+      this.endGame(
+        'extracted',
+        `${extZone.name} üzerinden güvenli tahliye sağlandı. Topladığın tüm malzemeler Ana Üs Garajına aktarıldı.`
+      );
+      return;
+    }
+
+    // 3. Roadside EV Charging Station quick-charge
     const evStation = this._findNearbyEVStation(focusPos);
     if (evStation) {
       if (this.vehicle.battery >= this.vehicle.maxBattery - 1) {
@@ -1674,11 +2822,12 @@ class VadiKacisiGame {
         evStation.neonMat.emissiveIntensity = 0.2;
       }
       this.vehicle.battery = Math.min(this.vehicle.maxBattery, this.vehicle.battery + evStation.chargeAmount);
+      const gained = this._addRunLoot({ fuel: 1 });
       this.sound.playUseItem();
       const fxPos = new THREE.Vector3(evStation.x, evStation.y + 1.4, evStation.z);
       this.particles.spawnBurst(fxPos, 0x38f2ff, 12);
-      this.spawnComicPopup(fxPos, `+${evStation.chargeAmount}% HIZLI ŞARJ`, '#38f2ff');
-      this.showToast(`EV Dolum İstasyonu: Batarya +%${evStation.chargeAmount} şarj edildi!`, 'battery');
+      this.spawnComicPopup(fxPos, `+${evStation.chargeAmount}% ŞARJ · +${gained.fuel || 1} YAKIT`, '#38f2ff');
+      this.showToast(`EV İstasyonu: +%${evStation.chargeAmount} şarj & +${gained.fuel || 1} Yakıt!`, 'battery');
       return;
     }
 
@@ -1706,9 +2855,39 @@ class VadiKacisiGame {
     return g === 'female' ? 'female' : 'male';
   }
 
+  _getEncounterVehicleStatus(enc) {
+    if (this.inVehicle && !this.vehicle.broken && !this.vehicle.isFlipped) {
+      return { usable: true, dist: 0, reason: '' };
+    }
+    const dist = Math.hypot(this.vehicle.position.x - enc.pos.x, this.vehicle.position.z - enc.pos.z);
+    if (this.vehicle.isFlipped) {
+      return {
+        usable: false,
+        dist,
+        reason: 'Araç ters dönmüş! Önce aracı tekerleklerine çevirmeden kimseyi araca alamazsın.',
+      };
+    }
+    if (this.vehicle.broken) {
+      return {
+        usable: false,
+        dist,
+        reason: 'Araç arızalı/hareketsiz! Önce aracı tamir etmeden kurtulan kişiyi araca bindiremezsin.',
+      };
+    }
+    if (dist > 15.5) {
+      return {
+        usable: false,
+        dist,
+        reason: `Aracın şu an yanında değil (${Math.round(dist)}m uzakta)! Aracı getirmeden kimseyi araca alamazsın.`,
+      };
+    }
+    return { usable: true, dist, reason: '' };
+  }
+
   openEncounterChoice(enc) {
     if (this.state !== 'playing' || enc.resolved) return;
     this.state = 'choice';
+    this.fpLook?.sync();
     this.activeEncounter = enc;
     this.vehicle.speed *= 0.25;
     this.sound.setBgmDuck(true);
@@ -1723,20 +2902,31 @@ class VadiKacisiGame {
     const maxSeats = this.vehicle.spec.maxSeats;
     const currentSeats = this.passengers.length;
     const willOverload = currentSeats + cfg.seatsNeeded > maxSeats;
+    const vehStatus = this._getEncounterVehicleStatus(enc);
 
     this.ui.choiceAvatar.innerHTML = icon(cfg.roleIcon, 28);
     this.ui.choiceTitle.textContent = `${cfg.name} — ${cfg.role}`;
     this.ui.choicePerk.textContent = `Ekip Bonusu: ${cfg.perkLabel}`;
-    this.ui.choiceSeatsBadge.textContent = `Koltuk ${currentSeats}/${maxSeats}`;
+    this.ui.choiceSeatsBadge.textContent = vehStatus.usable
+      ? `Koltuk ${currentSeats}/${maxSeats}`
+      : 'ARAÇ YOK';
     this.ui.choiceStory.textContent = `“${cfg.story}”`;
-    this.ui.choiceOverloadWarn.classList.toggle('hidden', !willOverload);
+    if (this.ui.choiceNoVehicleWarn) {
+      this.ui.choiceNoVehicleWarn.classList.toggle('hidden', vehStatus.usable);
+      if (!vehStatus.usable) {
+        this.ui.choiceNoVehicleWarn.innerHTML = `<strong>ARACIN YANINDA DEĞİL:</strong> ${vehStatus.reason}`;
+      }
+    }
+    this.ui.choiceOverloadWarn.classList.toggle('hidden', !vehStatus.usable || !willOverload);
     this.ui.choiceButtons.innerHTML = '';
     cfg.choices.forEach((choice) => {
       const btn = document.createElement('button');
       btn.className = `choice-opt tone-${choice.tone}`;
 
       let missingText = '';
-      if (choice.requires) {
+      if (choice.effects.rescue && !vehStatus.usable) {
+        missingText = 'Araç olmadan kurtarma yapılamaz — önce aracını getir';
+      } else if (choice.requires) {
         if (choice.requires.batteryCells && this.inventory.battery < choice.requires.batteryCells) {
           missingText = 'Yetersiz Enerji Hücresi';
         }
@@ -1751,7 +2941,7 @@ class VadiKacisiGame {
       if (missingText) btn.disabled = true;
 
       let summary = choice.summary;
-      if (choice.effects.rescue && willOverload) {
+      if (choice.effects.rescue && vehStatus.usable && willOverload) {
         summary += ' / Aşırı yük (-hız)';
       }
       if (missingText) {
@@ -1769,12 +2959,39 @@ class VadiKacisiGame {
       this.ui.choiceButtons.appendChild(btn);
     });
 
+    if (!vehStatus.usable) {
+      const deferBtn = document.createElement('button');
+      deferBtn.className = 'choice-opt tone-warn';
+      deferBtn.innerHTML = `
+        <div>
+          <div class="opt-title">Aracı Getirmek İçin Geri Dön</div>
+          <div class="opt-sub">Seçimi ertele — aracını yanına sürüp tekrar gel</div>
+        </div>
+        <span class="opt-badge">ERTELE</span>
+      `;
+      deferBtn.addEventListener('click', () => {
+        enc._reopenCooldownUntil = this.elapsedTime + 6.5;
+        this.activeEncounter = null;
+        this.ui.choiceModal.classList.add('hidden');
+        this.sound.stopSurvivorHelp();
+        this.sound.setBgmDuck(false);
+        this.state = 'playing';
+        this.fpLook?.sync();
+        this.showToast('Önce aracını kurtarma noktasının yanına getir.', 'car');
+      });
+      this.ui.choiceButtons.appendChild(deferBtn);
+    }
+
     this.ui.choiceModal.classList.remove('hidden');
   }
 
   applyEncounterChoice(enc, choice) {
     const fx = choice.effects;
     const cfg = enc.cfg;
+    if (fx.rescue && !this._getEncounterVehicleStatus(enc).usable) {
+      this.showToast('Yakınında kullanılabilir aracın olmadan kimseyi kurtaramazsın!', 'horde');
+      return;
+    }
 
     if (fx.batteryCells) this.inventory.battery = Math.max(0, this.inventory.battery + fx.batteryCells);
     if (fx.scrap) this.inventory.scrap = Math.max(0, this.inventory.scrap + fx.scrap);
@@ -1827,6 +3044,7 @@ class VadiKacisiGame {
     this.sound.stopSurvivorHelp();
     this.sound.setBgmDuck(false);
     this.state = 'playing';
+    this.fpLook?.sync();
   }
 
   _mountShoutCallouts() {
@@ -1975,17 +3193,44 @@ class VadiKacisiGame {
     setTimeout(() => el.remove(), 900);
   }
 
-  endGame(won, reason) {
+  endGame(outcomeOrWon, reason) {
+    const outcome =
+      outcomeOrWon === true
+        ? 'completed'
+        : outcomeOrWon === false
+          ? 'failed'
+          : outcomeOrWon;
+    const isSuccess = outcome === 'completed' || outcome === 'extracted';
+
     this.state = 'ended';
+    this.fpLook?.sync();
     this.sound.updateEngine(0, false, false);
     this.sound.stopSurvivorHelp();
     this.sound.setBgmActive(false);
-    if (won) {
+    if (isSuccess) {
       this.sound.playVictory();
       if (this.perks.has('guardian')) this.reputation += 15;
+      if (this.passengers.length > 0) {
+        this.runLoot = addMaterials(this.runLoot, {
+          scrap: this.passengers.length,
+          parts: this.passengers.length,
+        });
+      }
     } else {
       this.sound.playNegativeChoice();
     }
+
+    const commitRes = this.saveManager.commitRunOutcome({
+      levelId: this.activeLevelConfig.id,
+      levelName: this.activeLevelConfig.name,
+      outcome,
+      runLoot: this.runLoot,
+      completionReward: this.activeLevelConfig.completionReward,
+      rescuedCount: this.passengers.length,
+      rescuedNames: this.passengers.map((p) => p.name),
+      reputation: this.reputation,
+      runTimeSec: Math.round(this.runTime),
+    });
 
     let rank = 'Yalnız Kurt';
     if (this.reputation >= 135 && this.passengers.length >= 4) rank = 'Vadi Efsanesi';
@@ -1993,8 +3238,18 @@ class VadiKacisiGame {
     else if (this.reputation >= 60) rank = 'Dengeli Lider';
     else if (this.reputation < 35) rank = 'Soğukkanlı Kaçak';
 
-    this.ui.endBadge.textContent = won ? 'TAHLİYE TAMAMLANDI' : 'KAÇIŞ KESİLDİ';
-    this.ui.endTitle.textContent = won ? "Tahliye Tepesi'ne Ulaştın" : 'Sürü Seni Durdurdu';
+    this.ui.endBadge.textContent =
+      outcome === 'completed'
+        ? 'BÖLÜM TAMAMLANDI'
+        : outcome === 'extracted'
+          ? 'GÜVENLİ TAHLİYE BAŞARILI'
+          : 'KAÇIŞ KESİLDİ';
+    this.ui.endTitle.textContent =
+      outcome === 'completed'
+        ? "Tahliye Tepesi'ne Ulaştın"
+        : outcome === 'extracted'
+          ? 'Üsse Güvenli Dönüş'
+          : 'Sürü Seni Durdurdu';
     this.ui.endSubtitle.textContent = reason;
 
     this.ui.esRescued.textContent = `${this.passengers.length}`;
@@ -2004,6 +3259,24 @@ class VadiKacisiGame {
     const mins = Math.floor(this.runTime / 60);
     const secs = Math.floor(this.runTime % 60);
     this.ui.esTime.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+    if (this.ui.endLootSummary) {
+      if (isSuccess) {
+        const pills = MATERIAL_DEFS.map((m) => {
+          const amt = commitRes.banked[m.id] || 0;
+          return `<span class="cost-chip ok">${icon(m.icon, 11)}<span>+${amt} ${m.name}</span></span>`;
+        }).join('');
+        this.ui.endLootSummary.innerHTML = `
+          <div class="mini-head">${outcome === 'completed' ? 'ÜSSE AKTARILAN GANİMET + BÖLÜM ÖDÜLÜ' : 'ÜSSE AKTARILAN TAHLİYE GANİMETİ'}</div>
+          <div class="end-loot-pills">${pills}</div>
+        `;
+      } else {
+        this.ui.endLootSummary.innerHTML = `
+          <div class="mini-head">SEFER GANİMETİ KAYBEDİLDİ</div>
+          <div>Tahliye tamamlanamadığı için çantadaki malzemeler kaybedildi. Ana üssündeki mevcut depon güvende.</div>
+        `;
+      }
+    }
 
     this.ui.endLogList.innerHTML =
       this.decisionLog.length > 0
@@ -2022,8 +3295,16 @@ class VadiKacisiGame {
       this.currentZoneName = zone.name;
       this.showToast(`Yeni Bölge: ${zone.name} — ${zone.subtitle}`, 'ranger');
     }
-    this.skyColor.lerp(new THREE.Color(zone.skyColor), Math.min(1, dt * 1.4));
-    this.fogColor.lerp(new THREE.Color(zone.fogColor), Math.min(1, dt * 1.4));
+    const targetSky = new THREE.Color(zone.skyColor);
+    const targetFog = new THREE.Color(zone.fogColor);
+    if (this.activeLevelConfig?.skyTint) {
+      targetSky.lerp(new THREE.Color(this.activeLevelConfig.skyTint), 0.56);
+    }
+    if (this.activeLevelConfig?.fogTint) {
+      targetFog.lerp(new THREE.Color(this.activeLevelConfig.fogTint), 0.56);
+    }
+    this.skyColor.lerp(targetSky, Math.min(1, dt * 1.4));
+    this.fogColor.lerp(targetFog, Math.min(1, dt * 1.4));
     this.scene.background.copy(this.skyColor);
     this.scene.fog.color.copy(this.fogColor);
     return zone;
@@ -2078,11 +3359,6 @@ class VadiKacisiGame {
       this.ui.comboPill.classList.add('hidden');
     }
 
-    // Garage button ready indicator when vehicle is stopped / nearly stopped
-    const garageReady = Math.abs(this.vehicle.speed) <= 3.2;
-    this.ui.btnGarage.classList.toggle('is-ready', garageReady);
-    this.ui.btnGarage.classList.toggle('is-locked', !garageReady);
-
     this.ui.footStatusStrip.classList.toggle('hidden', this.inVehicle);
     this.ui.footDockSep.classList.toggle('hidden', this.inVehicle);
     this.ui.footDockActions.classList.toggle('hidden', this.inVehicle);
@@ -2126,9 +3402,14 @@ class VadiKacisiGame {
         this.player.fireRingCooldown > 0 ? `${this.player.fireRingCooldown.toFixed(1)}s` : 'G';
       this.ui.btnFireRing.classList.toggle('cooldown', this.player.fireRingCooldown > 0);
     }
-    // Top-right Reputation
+    // Top-right Reputation & Run Loot Counters
     this.ui.valRep.textContent = `${this.reputation}`;
-    const distToGoal = Math.max(0, Math.round(focusPos.z - WORLD.GOAL_Z));
+    if (this.ui.valLootScrap) this.ui.valLootScrap.textContent = `${this.runLoot.scrap || 0}`;
+    if (this.ui.valLootMetal) this.ui.valLootMetal.textContent = `${this.runLoot.metal || 0}`;
+    if (this.ui.valLootParts) this.ui.valLootParts.textContent = `${this.runLoot.parts || 0}`;
+    if (this.ui.valLootFuel) this.ui.valLootFuel.textContent = `${this.runLoot.fuel || 0}`;
+    const goalZ = this.activeLevelConfig?.goalZ ?? WORLD.GOAL_Z;
+    const distToGoal = Math.max(0, Math.round(focusPos.z - goalZ));
     this.ui.goalDist.textContent = `${distToGoal}m`;
     const hordeGap = Math.max(0, Math.round(this.hordeZ - focusPos.z));
     this.ui.hordeDist.textContent = `${hordeGap}m`;
@@ -2143,9 +3424,11 @@ class VadiKacisiGame {
     this.ui.pulseCd.textContent = cd > 0 ? `${cd.toFixed(1)}s` : this.inVehicle ? 'H' : 'SPC';
     this.ui.btnPulse.classList.toggle('cooldown', cd > 0);
 
-    // Context Prompt (Bridge Valve / Raised Bridge / EV Station / Survivor Shelter / Vehicle Return)
+    // Context Prompt (Bridge Valve / Raised Bridge / Extraction Zone / EV Station / Survivor Shelter / Vehicle Return)
     this._updatePartDamageStrip();
 
+    const nearExt = this._findNearbyExtractionZone(focusPos);
+    const extThreats = nearExt ? this._countNearbyActiveThreats(focusPos, 11.5) : 0;
     const nearEnc = this.survivors.findNearbyEncounter(focusPos, 17);
     const nearEV = this._findNearbyEVStation(focusPos);
     const nearPart = !this.inVehicle && !this.carryingPart
@@ -2169,6 +3452,13 @@ class VadiKacisiGame {
       this.ui.contextPrompt.classList.remove('hidden');
     } else if (this.inVehicle && this.bridge.isVehicleNearBridge(this.vehicle.position)) {
       this.ui.contextPrompt.innerHTML = `${icon('horde', 16)}<span>Köprü Kalkık! [E] Araçtan inip sağdaki kırmızı vanayı [F] ile çevir</span>`;
+      this.ui.contextPrompt.classList.remove('hidden');
+    } else if (nearExt) {
+      if (extThreats > 0) {
+        this.ui.contextPrompt.innerHTML = `${icon('horde', 16)}<span>${nearExt.name} TEHLİKEDE! (${extThreats} zombi yakın — önce temizle)</span>`;
+      } else {
+        this.ui.contextPrompt.innerHTML = `${icon('extract', 16)}<span>${nearExt.name} — [F] Güvenli Tahliye (Ganimetle Garaja Dön)</span>`;
+      }
       this.ui.contextPrompt.classList.remove('hidden');
     } else if (this.inVehicle && this.vehicle.isFlipped) {
       this.ui.contextPrompt.innerHTML = `${icon('flip', 16)}<span>Araç Ters Döndü! [E] İnip [F] ile Ekibinle Çevir</span>`;
@@ -2212,10 +3502,81 @@ class VadiKacisiGame {
     // Freeze world simulation cleanly when paused
     if (this.state === 'paused') {
       this.sound.updateEngine(0, false, false);
+      this.fpLook?.sync();
       return;
     }
 
     this.elapsedTime += dt;
+
+    // Oyun ve Üs haritasında imleç kilidi / gizleme senkronizasyonu
+    this.fpLook.sync();
+
+    if (this.state === 'garage') {
+      this.sound.updateEngine(0, false, false);
+      const viewState = {
+        turntable: this.garageTurntable,
+        wideOverview: this.garageWideView,
+        cockpitPreview: this.garageCockpitPreview,
+        dragging: this.garageDragging,
+        orbitYaw: this.garageOrbitYaw,
+        orbitPitch: this.garageOrbitPitch,
+        orbitDist: this.garageOrbitDist,
+      };
+      this.garageBase.update(dt, this.camera, this.cameraRig, this.input, viewState);
+      this.garageOrbitYaw = viewState.orbitYaw;
+      return;
+    }
+
+    if (this.state === 'cabin_ui') {
+      this.sound.updateEngine(0, false, false);
+      this.cabinInterior.updateWorkshopMenu(dt, this.camera);
+      return;
+    }
+
+    if (this.state === 'cabin') {
+      this.sound.updateEngine(0, false, false);
+      this._cabinDoorCooldown = Math.max(0, (this._cabinDoorCooldown || 0) - dt);
+      this.cabinInterior.updatePlayable(dt, this.camera, this.cameraRig, this.input);
+      if (this._cabinDoorCooldown <= 0 && this.cabinInterior.isAtExitDoor(this.cabinInterior.player.position)) {
+        this.exitCabinToYard();
+        return;
+      }
+      this._updateCabinHUD();
+      this._updateCabinCallouts();
+      return;
+    }
+
+    if (this.state === 'base') {
+      this._cabinCooldown = Math.max(0, (this._cabinCooldown || 0) - dt);
+      this._gateCooldown = Math.max(0, (this._gateCooldown || 0) - dt);
+      this.garageBase.updatePlayable(dt, this.camera, this.cameraRig, this.input, this.baseInVehicle);
+
+      const baseVeh = this.garageBase.vehicle;
+      const basePly = this.garageBase.player;
+      const baseEffMax = baseVeh.getEffectiveStats().maxSpeed;
+      this.sound.updateEngine(
+        (baseVeh.speed / Math.max(1, baseEffMax)) * (baseVeh.nitroActive ? 1.25 : 1),
+        this.baseInVehicle,
+        false
+      );
+
+      // Kulübe kapısına yürüyünce gerçek 3B Bilim Kulübesi iç mekanına girilir
+      if (!this.baseInVehicle && this._cabinCooldown <= 0 && this.garageBase.isPlayerNearCabinDoor(basePly.position)) {
+        this.enterCabinInterior();
+        return;
+      }
+      // Araçla Kuzey Sefer Kapısından geçince seçili bölüme çıkılır
+      if (this.baseInVehicle && this._gateCooldown <= 0 && this.garageBase.isInExitGate(baseVeh.position)) {
+        this.ui.hud.classList.remove('is-base-mode');
+        this._baseCalloutEls = null;
+        this.deployToLevel({ playIntroIfFirst: true });
+        return;
+      }
+
+      this._updateBaseHUD();
+      this._updateBaseCallouts();
+      return;
+    }
 
     this.world.animatedFlames.forEach((fl, i) => {
       fl.scale.y = 0.85 + Math.sin(this.elapsedTime * 11 + i) * 0.22;
@@ -2230,41 +3591,6 @@ class VadiKacisiGame {
     this.bridge.update(dt, this.elapsedTime, this.particles, this.sound);
 
     const focusPos = this.inVehicle ? this.vehicle.position : this.player.position;
-
-    // 1. şahıs dışında, araçta, duraklatılmış, garajda veya bitmiş oyunda imleç kilidini bırak
-    this.fpLook.sync();
-
-    if (this.state === 'garage') {
-      this.sound.updateEngine(0, false, false);
-      if (this.garageCockpitPreview) {
-        this.cameraRig.updateHeadLookFromInput(dt, this.input);
-        const pose = this.vehicle.getCockpitPose(this.cameraRig.headYaw, this.cameraRig.headPitch);
-        this.camera.fov = 64;
-        this.camera.updateProjectionMatrix();
-        this.camera.position.copy(pose.eye);
-        this.camera.lookAt(pose.look);
-      } else {
-        if (this.garageTurntable && !this.garageDragging) {
-          this.garageOrbitYaw += dt * 0.48;
-        }
-        this.camera.fov = 50;
-        this.camera.updateProjectionMatrix();
-        const horiz = Math.cos(this.garageOrbitPitch) * this.garageOrbitDist;
-        const vert = Math.sin(this.garageOrbitPitch) * this.garageOrbitDist;
-        const yaw = this.vehicle.yaw + this.garageOrbitYaw;
-        this.camera.position.set(
-          this.vehicle.position.x + Math.sin(yaw) * horiz,
-          this.vehicle.position.y + 1.25 + vert,
-          this.vehicle.position.z + Math.cos(yaw) * horiz
-        );
-        this.camera.lookAt(this.vehicle.position.x, this.vehicle.position.y + 1.15, this.vehicle.position.z);
-      }
-      this.sunLight.position.set(this.vehicle.position.x + 28, this.vehicle.position.y + 42, this.vehicle.position.z + 24);
-      this.sunLight.target.position.copy(this.vehicle.position);
-      this.sunLight.target.updateMatrixWorld();
-      this.particles.update(dt);
-      return;
-    }
 
     let doorOverridePose = null;
     if (this.state === 'playing') {
@@ -2556,8 +3882,11 @@ class VadiKacisiGame {
         }
       }
 
-      const progress = THREE.MathUtils.clamp((WORLD.START_Z - focusPos.z) / (WORLD.START_Z - WORLD.GOAL_Z), 0, 1);
-      const hordeSpeed = HORDE.BASE_SPEED + progress * HORDE.SPEED_PER_PROGRESS;
+      const goalZ = this.activeLevelConfig?.goalZ ?? WORLD.GOAL_Z;
+      const progress = THREE.MathUtils.clamp((WORLD.START_Z - focusPos.z) / (WORLD.START_Z - goalZ), 0, 1);
+      const hordeSpeed =
+        (HORDE.BASE_SPEED + progress * HORDE.SPEED_PER_PROGRESS) *
+        (this.activeLevelConfig?.hordeSpeedMult || 1.0);
       this.hordeZ -= hordeSpeed * dt;
       if (this.hordeZ - focusPos.z > HORDE.MAX_CATCHUP_GAP) {
         this.hordeZ = focusPos.z + HORDE.MAX_CATCHUP_GAP;
@@ -2570,7 +3899,7 @@ class VadiKacisiGame {
         this.vehicle,
         this.world.colliders,
         this.hordeZ,
-        zone.zombieSpeedMult,
+        zone.zombieSpeedMult * (this.activeLevelConfig?.zombieSpeedMult || 1.0),
         {
           onHowlerScream: (howler, howlRadius, alertedCount) => {
             this.sound.playHowlerScream();
@@ -2584,6 +3913,9 @@ class VadiKacisiGame {
             const heavyHit = z.classType === 'behemoth' || z.variant.id === 'bruiser' || Math.abs(this.vehicle.speed) > 14;
             if (heavyHit) {
               this.sound.playCarCrash(z.classType === 'behemoth' ? 0.9 : 0.48);
+            }
+            if (killed && (z.classType === 'behemoth' || z.variant.id === 'bruiser')) {
+              this._addRunLoot({ parts: 1, metal: 1 });
             }
             this.particles.spawnBurst(z.pos, combo >= 3 ? 0x38f2ff : 0xfacc15, 7);
             this.cameraRig.shake(0.32, 0.16);
@@ -2667,6 +3999,13 @@ class VadiKacisiGame {
         }
       }
 
+      // Rotate extraction beacon orbs
+      if (this.world.extractionZones) {
+        this.world.extractionZones.forEach((ex) => {
+          if (ex.beaconOrb) ex.beaconOrb.rotation.y += dt * 2.4;
+        });
+      }
+
       const lootRadius = this.inVehicle ? 3.2 : PLAYER.LOOT_RADIUS;
       for (const p of this.world.pickups) {
         if (p.collected) continue;
@@ -2674,16 +4013,32 @@ class VadiKacisiGame {
         if (dist < lootRadius) {
           p.collected = true;
           p.mesh.visible = false;
-          this.inventory[p.type]++;
+          if (p.type in this.inventory) {
+            this.inventory[p.type]++;
+          }
+          const lootGrantMap = {
+            battery: { fuel: 2 },
+            scrap: { scrap: 2, metal: 1 },
+            medkit: { parts: 1, scrap: 1 },
+            base_scrap: { scrap: 3 },
+            metal: { metal: 2, scrap: 1 },
+            parts: { parts: 2 },
+            fuel: { fuel: 2 },
+          };
+          const gained = this._addRunLoot(lootGrantMap[p.type] || { scrap: 1 });
           const gotBottle = this.player.bottleAmmo < BOTTLE.MAX_AMMO;
           if (gotBottle) this.player.bottleAmmo = Math.min(BOTTLE.MAX_AMMO, this.player.bottleAmmo + 1);
           this.sound.playPickup();
           const labelMap = {
-            battery: ['+1 ENERJİ', 0x38f2ff, '#7ae6de'],
-            scrap: ['+1 TAMİR', 0xfbbf24, '#f5c056'],
-            medkit: ['+1 MEDKİT', 0x4ade80, '#a7de63'],
+            battery: [`+1 ENERJİ · +${gained.fuel || 1} YAKIT`, 0x38f2ff, '#7ae6de'],
+            scrap: [`+1 TAMİR · +${gained.scrap || 1} HURDA`, 0xfbbf24, '#f5c056'],
+            medkit: [`+1 MEDKİT · +${gained.parts || 1} PARÇA`, 0x4ade80, '#a7de63'],
+            base_scrap: [`+${gained.scrap || 1} HURDA`, 0xfacc15, '#facc15'],
+            metal: [`+${gained.metal || 1} METAL`, 0xe2e8f0, '#e2e8f0'],
+            parts: [`+${gained.parts || 1} PARÇA`, 0x60a5fa, '#93c5fd'],
+            fuel: [`+${gained.fuel || 1} YAKIT`, 0xfb923c, '#fdba74'],
           };
-          const [txt, hex, css] = labelMap[p.type];
+          const [txt, hex, css] = labelMap[p.type] || ['+1 MALZEME', 0xfacc15, '#facc15'];
           this.particles.spawnBurst(new THREE.Vector3(p.x, p.baseY, p.z), hex, 7);
           this.spawnComicPopup(
             new THREE.Vector3(p.x, p.baseY, p.z),
@@ -2694,7 +4049,7 @@ class VadiKacisiGame {
       }
 
       for (const enc of this.survivors.encounters) {
-        if (enc.resolved) continue;
+        if (enc.resolved || (enc._reopenCooldownUntil || 0) > this.elapsedTime) continue;
         const dist = Math.hypot(focusPos.x - enc.interactPos.x, focusPos.z - enc.interactPos.z);
         if (dist < 8.6) {
           this.openEncounterChoice(enc);
@@ -2712,13 +4067,13 @@ class VadiKacisiGame {
       this.sound.updateEngine((this.vehicle.speed / effMaxSpd) * (this.vehicle.nitroActive ? 1.25 : 1), this.inVehicle && !this.vehicle.broken, true);
 
       // Win / Loss Checks: Vehicle breakdown forces you on foot — ONLY player health <= 0 ends the run!
-      if (focusPos.z <= WORLD.GOAL_Z + 3) {
+      if (focusPos.z <= goalZ + 3) {
         const finishNote = this.inVehicle
-          ? `Tahliye kapısından pickup'ınla başarıyla geçtin. ${this.passengers.length} yolcuyu güvenli bölgeye ulaştırdın.`
+          ? `Tahliye kapısından aracınla başarıyla geçtin. ${this.passengers.length} yolcuyu güvenli bölgeye ulaştırdın.`
           : `Son etabı yaya tamamlayarak Tahliye Tepesi'ne ulaştın! ${this.passengers.length > 0 ? `Tahliye ekibi gerideki ${this.passengers.length} yolcun için kurtarma aracı çıkardı.` : ''}`;
-        this.endGame(true, finishNote);
+        this.endGame('completed', finishNote);
       } else if (this.player.health <= 0) {
-        this.endGame(false, 'Yaya mücadele sırasında enfekteler seni durdurdu. Medkit (3), Kaçınma (Space), şişe (Q) ve ateş çemberi (G) ile mesafeni koru.');
+        this.endGame('failed', 'Yaya mücadele sırasında enfekteler seni durdurdu. Medkit (3), Kaçınma (Space), şişe (Q) ve ateş çemberi (G) ile mesafeni koru.');
       }
 
       this._updateHUD(focusPos);
@@ -2733,6 +4088,8 @@ class VadiKacisiGame {
         scoutBonus: this.perks.has('scout'),
         bridge: this.bridge,
         evStations: this.world.evStations,
+        extractionZones: this.world.extractionZones,
+        goalZ,
       });
     } else {
       this.sound.updateEngine(0, false, false);
@@ -2780,9 +4137,19 @@ class VadiKacisiGame {
       }
     }
     this._step(dt);
-    const mirrorFps =
-      (this.state === 'playing' && this.inVehicle && this.cameraRig.mode === 'fp') ||
-      (this.state === 'garage' && this.garageCockpitPreview);
+    if (this.state === 'cabin' || this.state === 'cabin_ui') {
+      this.renderer.render(this.cabinInterior.scene, this.camera);
+      return;
+    }
+    if (this.state === 'garage' || this.state === 'base') {
+      const baseMirrorFps =
+        (this.state === 'garage' && this.garageCockpitPreview) ||
+        (this.state === 'base' && this.baseInVehicle && this.cameraRig.mode === 'fp');
+      this.garageBase.vehicle.updateMirrors(this.renderer, this.garageBase.scene, baseMirrorFps);
+      this.renderer.render(this.garageBase.scene, this.camera);
+      return;
+    }
+    const mirrorFps = this.state === 'playing' && this.inVehicle && this.cameraRig.mode === 'fp';
     this.vehicle.updateMirrors(this.renderer, this.scene, mirrorFps);
     this.renderer.render(this.scene, this.camera);
   }

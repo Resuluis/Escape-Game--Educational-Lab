@@ -1,0 +1,34 @@
+[
+  {
+    "id": "scrap",
+    "name": "Hurda",
+    "short": "HRD",
+    "color": "#e08d22",
+    "icon": "scrap",
+    "desc": "Sahadan toplanan metal döküntü, cıvata ve iskelet parçaları."
+  },
+  {
+    "id": "metal",
+    "name": "Metal",
+    "short": "MTL",
+    "color": "#94a3b8",
+    "icon": "armor",
+    "desc": "Güçlendirilmiş sac plakalar ve şasi kirişleri."
+  },
+  {
+    "id": "parts",
+    "name": "Parça",
+    "short": "PRÇ",
+    "color": "#38bdf8",
+    "icon": "wrench",
+    "desc": "Hassas mekanik aktarma organları ve elektronik devreler."
+  },
+  {
+    "id": "fuel",
+    "name": "Yakıt",
+    "short": "YKT",
+    "color": "#27948d",
+    "icon": "fuelRack",
+    "desc": "Yüksek yoğunluklu yakıt bidonları ve enerji hücreleri."
+  }
+]
