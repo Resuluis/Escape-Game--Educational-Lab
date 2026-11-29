@@ -8,6 +8,7 @@ import {
   createFireExtinguisherMesh,
 } from './characterMeshes.js';
 import { testCircleVsVehicleOBB } from './vehicle.js';
+import { disposeObject3D } from '../utils/dispose.js';
 
 // (vx, vz) hızını (tx, tz) hedefine en fazla maxDelta kadar yaklaştırır — yönden bağımsız ivme
 function moveTowards2D(vx, vz, tx, tz, maxDelta) {
@@ -271,6 +272,9 @@ export class PlayerCharacter {
   setCarriedPart(meshOrNull) {
     if (this.carriedPartMesh) {
       this.carryPivot.remove(this.carriedPartMesh);
+      if (this.carriedPartMesh !== meshOrNull) {
+        disposeObject3D(this.carriedPartMesh);
+      }
       this.carriedPartMesh = null;
     }
     if (meshOrNull) {
@@ -520,13 +524,18 @@ export class PlayerCharacter {
   }
 
   getFirstPersonPose() {
-    const eye = new THREE.Vector3(this.position.x, this.position.y + 1.62, this.position.z);
-    const look = new THREE.Vector3(
+    if (!this._fpEye) {
+      this._fpEye = new THREE.Vector3();
+      this._fpLook = new THREE.Vector3();
+      this._fpPose = { eye: this._fpEye, look: this._fpLook };
+    }
+    this._fpEye.set(this.position.x, this.position.y + 1.62, this.position.z);
+    this._fpLook.set(
       this.position.x - Math.sin(this.yaw) * 12,
       this.position.y + 1.56 + Math.sin(this.lookPitch) * 6,
       this.position.z - Math.cos(this.yaw) * 12
     );
-    return { eye, look };
+    return this._fpPose;
   }
 
   update(dt, input, cameraMode, colliders, vehicle, perks) {
@@ -563,7 +572,6 @@ export class PlayerCharacter {
       if (this.staminaExhausted && this.stamina >= PLAYER.STAMINA_EXHAUST_RECOVER_THRESHOLD) {
         this.staminaExhausted = false;
       }
-      this._syncSpeedModifiers(false);
       this.currentSpeed = 0;
       if (this.headlampLight) this.headlampLight.intensity = 0;
       if (this.footLanternLight) this.footLanternLight.intensity = 0;
@@ -836,9 +844,19 @@ export class PlayerCharacter {
       this.hitFlashTimer -= dt;
       this.jacketMat.emissive.setHex(0xff3333);
       this.jacketMat.emissiveIntensity = 0.6;
-    } else {
+      this._hitFlashing = true;
+    } else if (this._hitFlashing) {
       this.jacketMat.emissive.setHex(0x000000);
       this.jacketMat.emissiveIntensity = 0;
+      this._hitFlashing = false;
+    }
+  }
+
+  dispose() {
+    this.setCarriedPart(null);
+    if (this.group) {
+      if (this.scene) this.scene.remove(this.group);
+      disposeObject3D(this.group);
     }
   }
 }

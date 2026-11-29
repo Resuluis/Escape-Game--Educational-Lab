@@ -221,7 +221,11 @@ export class TimeOfDaySystem {
     const s = this.state;
     s.time01 = t;
     s.label = getPhaseLabelFromTime01(t);
-    s.clockStr = formatClockFromTime01(t);
+    const totalMins = Math.floor(t * 24 * 60);
+    if (totalMins !== this._lastTotalMins) {
+      this._lastTotalMins = totalMins;
+      s.clockStr = formatClockFromTime01(t);
+    }
 
     _cA.setHex(k0.sky);
     _cB.setHex(k1.sky);

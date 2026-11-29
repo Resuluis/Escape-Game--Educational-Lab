@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getRoadCenterX, getTerrainHeight, isInWaterFeature } from '../world/terrain.js';
 import { createSpikedBatMesh, createSurvivorMeshParts } from './characterMeshes.js';
 import { generateNpcPhenotype } from '../systems/npcGenerator.js';
+import { disposeObject3D } from '../utils/dispose.js';
 
 const HELPER_NAMES = [
   'Gezgin Barış',
@@ -38,8 +39,7 @@ export class LuckyHelperManager {
   }
 
   _spawnHelpers() {
-    this.helpers.forEach((h) => this.scene.remove(h.group));
-    this.helpers = [];
+    this.dispose();
 
     const spotA = POOL_EARLY[Math.floor(Math.random() * POOL_EARLY.length)];
     const spotB = POOL_LATE[Math.floor(Math.random() * POOL_LATE.length)];
@@ -170,6 +170,7 @@ export class LuckyHelperManager {
   update(dt, time, playerPos, activeInspectHelper = null) {
     for (const h of this.helpers) {
       const isInspecting = activeInspectHelper === h;
+      if (!isInspecting && playerPos && Math.abs(h.pos.z - playerPos.z) > 105) continue;
       const dist = Math.hypot(h.pos.x - playerPos.x, h.pos.z - playerPos.z);
       if (isInspecting) {
         h.fig.group.rotation.y = h.facingYaw;
@@ -188,5 +189,16 @@ export class LuckyHelperManager {
         h.flareMat.emissiveIntensity = 0.4;
       }
     }
+  }
+
+  dispose() {
+    for (let i = 0; i < this.helpers.length; i++) {
+      const h = this.helpers[i];
+      if (h.group) {
+        this.scene.remove(h.group);
+        disposeObject3D(h.group);
+      }
+    }
+    this.helpers = [];
   }
 }

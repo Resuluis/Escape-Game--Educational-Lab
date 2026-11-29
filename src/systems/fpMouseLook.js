@@ -25,13 +25,20 @@ export class FpMouseLook {
     this._last = null; // Yalnızca Pointer Lock kullanılamıyorsa devreye giren yedek yöntem
     this._requested = false;
     this._cursorHidden = false;
-    document.addEventListener('pointerlockchange', () => {
+    this._onPointerLockChange = () => {
       this._last = null;
-    });
-    // Tarayıcı kilidi reddederse (gömülü sayfa, izin yok ...) yedek yönteme geç — bakış asla ölmesin
-    document.addEventListener('pointerlockerror', () => {
+    };
+    this._onPointerLockError = () => {
       if (this._requested) this._fallback();
-    });
+    };
+    document.addEventListener('pointerlockchange', this._onPointerLockChange);
+    // Tarayıcı kilidi reddederse (gömülü sayfa, izin yok ...) yedek yönteme geç — bakış asla ölmesin
+    document.addEventListener('pointerlockerror', this._onPointerLockError);
+  }
+
+  dispose() {
+    document.removeEventListener('pointerlockchange', this._onPointerLockChange);
+    document.removeEventListener('pointerlockerror', this._onPointerLockError);
   }
 
   _fallback() {

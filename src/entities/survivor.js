@@ -11,6 +11,7 @@ import {
   createSolarShed,
   createCargoDrone,
 } from '../world/props.js';
+import { disposeObject3D } from '../utils/dispose.js';
 
 export class SurvivorManager {
   constructor(scene, colliders) {
@@ -22,7 +23,11 @@ export class SurvivorManager {
   }
 
   spawnAll(registerColliders = false) {
-    this.encounters.forEach((e) => this.scene.remove(e.group));
+    for (let i = 0; i < this.encounters.length; i++) {
+      const e = this.encounters[i];
+      this.scene.remove(e.group);
+      disposeObject3D(e.group);
+    }
     this.encounters = [];
     this.smokeAnchors = [];
 
@@ -218,6 +223,7 @@ export class SurvivorManager {
       if (enc.resolved) continue;
 
       const isInspecting = activeInspectEnc === enc;
+      if (!isInspecting && focusPos && Math.abs(focusPos.z - enc.pos.z) > 105) continue;
       let playerNear = isInspecting;
       let targetHeadYaw = Math.sin(time * 1.4 + enc.index) * 0.24;
 
@@ -293,5 +299,17 @@ export class SurvivorManager {
       if (d < radius) return enc;
     }
     return null;
+  }
+
+  dispose() {
+    for (let i = 0; i < this.encounters.length; i++) {
+      const e = this.encounters[i];
+      if (e.group) {
+        this.scene.remove(e.group);
+        disposeObject3D(e.group);
+      }
+    }
+    this.encounters = [];
+    this.smokeAnchors = [];
   }
 }

@@ -18,28 +18,35 @@ export class MinimapRadar {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+    this._lastRenderTime = 0;
   }
 
-  render({
-    focusPos,
-    vehiclePos,
-    inVehicle,
-    zombies,
-    encounters,
-    traders = [],
-    checkpoints = [],
-    petDogs = [],
-    luckyHelpers = [],
-    pickups,
-    hordeZ,
-    scoutBonus,
-    bridge,
-    evStations,
-    gasStations,
-    secondaryBridges,
-    extractionZones,
-    goalZ = WORLD.GOAL_Z,
-  }) {
+  render(params) {
+    const now = performance.now();
+    // Throttle 2D canvas radar redraw to ~16 Hz (saves ~73% 2D canvas + terrain lookup CPU)
+    if (now - this._lastRenderTime < 60 && !params.force) return;
+    this._lastRenderTime = now;
+
+    const {
+      focusPos,
+      vehiclePos,
+      inVehicle,
+      zombies,
+      encounters,
+      traders = [],
+      checkpoints = [],
+      petDogs = [],
+      luckyHelpers = [],
+      pickups,
+      hordeZ,
+      scoutBonus,
+      bridge,
+      evStations,
+      gasStations,
+      secondaryBridges,
+      extractionZones,
+      goalZ = WORLD.GOAL_Z,
+    } = params;
     const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;

@@ -19,6 +19,11 @@ export class FireRingSystem {
     this._flameGeo = new THREE.ConeGeometry(0.26, 0.72, 5);
     this._flameGeo.translate(0, 0.36, 0);
     this._logGeo = new THREE.CylinderGeometry(0.08, 0.1, 0.9, 5);
+    this._unitFillGeo = new THREE.CircleGeometry(1, 36);
+    this._unitFillGeo.rotateX(-Math.PI / 2);
+    this._unitBorderGeo = new THREE.RingGeometry(0.95, 1.0, 40);
+    this._unitBorderGeo.rotateX(-Math.PI / 2);
+    this._tmpEmberPos = new THREE.Vector3();
 
     this._stoneMat = new THREE.MeshStandardMaterial({ color: 0x6b6472, roughness: 0.92, flatShading: true });
     this._woodMat = new THREE.MeshStandardMaterial({ color: 0x6c4326, roughness: 0.9, flatShading: true });
@@ -57,9 +62,7 @@ export class FireRingSystem {
     const y = this._getTerrainHeight(x, z);
     group.position.set(x, y, z);
 
-    // Zemin güvenli alan dolgusu
-    const fillGeo = new THREE.CircleGeometry(radius, 40);
-    fillGeo.rotateX(-Math.PI / 2);
+    // Zemin güvenli alan dolgusu (paylaşılan birim geometri)
     const fillMat = new THREE.MeshBasicMaterial({
       color: 0xf97316,
       side: THREE.DoubleSide,
@@ -67,20 +70,20 @@ export class FireRingSystem {
       opacity: 0.13,
       depthWrite: false,
     });
-    const fillMesh = new THREE.Mesh(fillGeo, fillMat);
+    const fillMesh = new THREE.Mesh(this._unitFillGeo, fillMat);
+    fillMesh.scale.set(radius, 1, radius);
     fillMesh.position.y = 0.04;
     group.add(fillMesh);
 
-    // Keskin güvenli sınır çemberi
-    const borderGeo = new THREE.RingGeometry(Math.max(0.2, radius - 0.22), radius, 48);
-    borderGeo.rotateX(-Math.PI / 2);
+    // Keskin güvenli sınır çemberi (paylaşılan birim geometri)
     const borderMat = new THREE.MeshBasicMaterial({
       color: 0xfb923c,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.88,
     });
-    const borderMesh = new THREE.Mesh(borderGeo, borderMat);
+    const borderMesh = new THREE.Mesh(this._unitBorderGeo, borderMat);
+    borderMesh.scale.set(radius, 1, radius);
     borderMesh.position.y = 0.07;
     group.add(borderMesh);
 
@@ -178,7 +181,8 @@ export class FireRingSystem {
           const a = Math.random() * Math.PI * 2;
           const ex = r.x + Math.cos(a) * r.radius;
           const ez = r.z + Math.sin(a) * r.radius;
-          particles.spawnEmber(new THREE.Vector3(ex, r.y + 0.4, ez));
+          this._tmpEmberPos.set(ex, r.y + 0.4, ez);
+          particles.spawnEmber(this._tmpEmberPos);
         }
       }
     }
@@ -204,9 +208,7 @@ export class FireRingSystem {
 
   _disposeRing(r) {
     this.scene.remove(r.group);
-    r.fillMesh.geometry.dispose();
     r.fillMat.dispose();
-    r.borderMesh.geometry.dispose();
     r.borderMat.dispose();
   }
 
@@ -224,5 +226,18 @@ export class FireRingSystem {
       this._disposeRing(r);
     }
     this.rings = [];
+  }
+
+  dispose() {
+    this.clearAll();
+    this._stoneGeo.dispose();
+    this._flameGeo.dispose();
+    this._logGeo.dispose();
+    this._unitFillGeo.dispose();
+    this._unitBorderGeo.dispose();
+    this._stoneMat.dispose();
+    this._woodMat.dispose();
+    this._flameMatOuter.dispose();
+    this._flameMatInner.dispose();
   }
 }

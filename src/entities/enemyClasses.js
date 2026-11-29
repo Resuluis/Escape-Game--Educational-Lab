@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ENEMY_CLASSES, FIRE_RING, ZOMBIE_AI } from '../config.js';
 import { createZombieMeshParts } from './characterMeshes.js';
+import { disposeObject3D } from '../utils/dispose.js';
 
 // Tüm zombi varyant ve sınıf tanımları (3 ana taktik sınıf + vadi varyantları)
 export const ZOMBIE_VARIANTS = [
@@ -262,7 +263,6 @@ export class BaseZombie {
     if (this.alertTimer > 0) this.alertTimer = Math.max(0, this.alertTimer - dt);
     if (this.investigateHoldTimer > 0) this.investigateHoldTimer = Math.max(0, this.investigateHoldTimer - dt);
     if (this.fireIgnoreTimer > 0) this.fireIgnoreTimer = Math.max(0, this.fireIgnoreTimer - dt);
-    this.syncScale();
     this.updateHitFlash(dt);
   }
 
@@ -273,11 +273,20 @@ export class BaseZombie {
       this.parts.skinMat.emissiveIntensity = 0.75;
       this.parts.shirtMat.emissive.setHex(0xff6b35);
       this.parts.shirtMat.emissiveIntensity = 0.55;
-    } else {
+      this._hitFlashing = true;
+    } else if (this._hitFlashing) {
       this.parts.skinMat.emissive.setHex(0x000000);
       this.parts.skinMat.emissiveIntensity = 0;
       this.parts.shirtMat.emissive.setHex(0x000000);
       this.parts.shirtMat.emissiveIntensity = 0;
+      this._hitFlashing = false;
+    }
+  }
+
+  dispose() {
+    if (this.mesh) {
+      if (this.mesh.parent) this.mesh.parent.remove(this.mesh);
+      disposeObject3D(this.mesh);
     }
   }
 

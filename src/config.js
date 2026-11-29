@@ -570,6 +570,9 @@ export const ENEMY_CLASSES = {
 // Temporarily disable checkpoint barrier obstacles and clean-NPC lock checks (set true to re-enable)
 export const CHECKPOINT_RESTRICTIONS_ENABLED = false;
 
+// Temporarily disable vehicle catching fire / burning mechanic (set true to re-enable)
+export const VEHICLE_FIRE_ENABLED = false;
+
 // Cumulative Level Checkpoint Gates along the 3 valley zones
 export const CHECKPOINT_GATES = [
   {

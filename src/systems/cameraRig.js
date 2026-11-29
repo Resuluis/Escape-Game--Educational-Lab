@@ -60,8 +60,12 @@ export class CameraRig {
   }
 
   update(dt, { inVehicle, vehicle, player, overridePose = null }) {
-    const desiredPos = new THREE.Vector3();
-    const desiredLook = new THREE.Vector3();
+    if (!this._desiredPos) {
+      this._desiredPos = new THREE.Vector3();
+      this._desiredLook = new THREE.Vector3();
+    }
+    const desiredPos = this._desiredPos;
+    const desiredLook = this._desiredLook;
 
     const nitroOn = !!(inVehicle && vehicle && vehicle.nitroActive);
     const fpBase = this.cockpitFov;

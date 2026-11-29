@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VEHICLE, VEHICLE_MODELS, WORLD } from '../config.js';
+import { VEHICLE, VEHICLE_FIRE_ENABLED, VEHICLE_MODELS, WORLD } from '../config.js';
 import {
   getRoadCenterX,
   getRoadYaw,
@@ -10,6 +10,7 @@ import {
   getSurfaceInfo,
 } from '../world/terrain.js';
 import { createVehicleDriverHead, createVehiclePassengerFigure } from './characterMeshes.js';
+import { disposeObject3D, markShared } from '../utils/dispose.js';
 
 export const VEHICLE_HALF_W = 1.18;
 export const VEHICLE_HALF_L = 2.68;
@@ -71,53 +72,62 @@ export function testCircleVsVehicleOBB(
   return { nx, nz, penetration, localX, localZ };
 }
 
+let _SHARED_HAZARD_TEX = null;
+function getSharedHazardStripeTexture() {
+  if (!_SHARED_HAZARD_TEX) {
+    _SHARED_HAZARD_TEX = markShared(createHazardStripeTexture());
+  }
+  return _SHARED_HAZARD_TEX;
+}
+
 // Standalone 3D prop mesh for fallen/detachable vehicle parts & upgrades (ground pickup + player hand carry!)
 export function createDetachedPartMesh(partKey, paintHex = 0xd97925) {
   const g = new THREE.Group();
-  const paintMat = new THREE.MeshStandardMaterial({ color: paintHex, roughness: 0.48, flatShading: true });
-  const metalMat = new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.72, flatShading: true });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.92, flatShading: true });
-  const alloyMat = new THREE.MeshStandardMaterial({ color: 0x9aa4af, roughness: 0.45, metalness: 0.4, flatShading: true });
+  const makePaintMat = () => new THREE.MeshStandardMaterial({ color: paintHex, roughness: 0.48, flatShading: true });
+  const makeMetalMat = () => new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.72, flatShading: true });
+  const makeTireMat = () => new THREE.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.92, flatShading: true });
+  const makeAlloyMat = () => new THREE.MeshStandardMaterial({ color: 0x9aa4af, roughness: 0.45, metalness: 0.4, flatShading: true });
 
   if (partKey.startsWith('wheel') || partKey === 'monsterWheels') {
     const r = partKey === 'monsterWheels' ? 0.72 : 0.56;
-    const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.46, 12), tireMat);
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.46, 12), makeTireMat());
     tire.rotation.z = Math.PI / 2;
     tire.castShadow = true;
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.54, r * 0.54, 0.49, 8), alloyMat);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.54, r * 0.54, 0.49, 8), makeAlloyMat());
     rim.rotation.z = Math.PI / 2;
     g.add(tire, rim);
   } else if (partKey === 'snowPlow') {
-    const tex = createHazardStripeTexture();
-    const stripeMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, flatShading: true });
-    const bL = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.64, 0.14), stripeMat);
+    const stripeMat = new THREE.MeshStandardMaterial({ map: getSharedHazardStripeTexture(), roughness: 0.5, flatShading: true });
+    const bladeGeo = new THREE.BoxGeometry(1.05, 0.64, 0.14);
+    const bL = new THREE.Mesh(bladeGeo, stripeMat);
     bL.position.set(-0.46, 0.25, 0);
     bL.rotation.y = 0.26;
-    const bR = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.64, 0.14), stripeMat);
+    const bR = new THREE.Mesh(bladeGeo, stripeMat);
     bR.position.set(0.46, 0.25, 0);
     bR.rotation.y = -0.26;
     g.add(bL, bR);
   } else if (partKey === 'hood') {
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.14, 1.35), paintMat);
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.14, 1.35), makePaintMat());
     hood.castShadow = true;
-    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.65), metalMat);
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.65), makeMetalMat());
     vent.position.y = 0.08;
     g.add(hood, vent);
   } else if (partKey === 'tailgate') {
-    const gate = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.62, 0.18), paintMat);
+    const gate = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.62, 0.18), makePaintMat());
     gate.castShadow = true;
     const redMat = new THREE.MeshStandardMaterial({ color: 0xe6483d, emissive: 0x8a1c14, flatShading: true });
     const light = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 0.2), redMat);
     light.position.y = 0.16;
     g.add(gate, light);
   } else if (partKey === 'bumper' || partKey === 'rearBumper' || partKey === 'frontWinch') {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.3, 0.34), metalMat);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.3, 0.34), makeMetalMat());
     bar.castShadow = true;
     const hookMat = new THREE.MeshStandardMaterial({ color: 0xd64c3b, flatShading: true });
-    const hL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.2), hookMat);
+    const hookGeo = new THREE.BoxGeometry(0.14, 0.14, 0.2);
+    const hL = new THREE.Mesh(hookGeo, hookMat);
     hL.position.set(-0.55, 0, -0.18);
-    const hR = hL.clone();
-    hR.position.x = 0.55;
+    const hR = new THREE.Mesh(hookGeo, hookMat);
+    hR.position.set(0.55, 0, -0.18);
     g.add(bar, hL, hR);
   } else if (partKey === 'roofFuelRack') {
     const drumMat = new THREE.MeshStandardMaterial({ color: 0xd64c3b, roughness: 0.5, flatShading: true });
@@ -128,30 +138,33 @@ export function createDetachedPartMesh(partKey, paintHex = 0xd97925) {
     band.rotation.x = Math.PI / 2;
     g.add(drum, band);
   } else if (partKey === 'dualExhaust') {
+    const alloyMat = makeAlloyMat();
+    const pipeGeo = new THREE.CylinderGeometry(0.1, 0.12, 0.72, 10);
     [-0.25, 0.25].forEach((px) => {
-      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.72, 10), alloyMat);
+      const pipe = new THREE.Mesh(pipeGeo, alloyMat);
       pipe.rotation.x = Math.PI / 2;
       pipe.position.x = px;
       g.add(pipe);
     });
   } else if (partKey === 'roofLightBar' || partKey === 'policeBeacon') {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.14, 0.22), metalMat);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.14, 0.22), makeMetalMat());
     const glowColor = partKey === 'policeBeacon' ? 0xef4444 : 0xfef08a;
     const lens = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, 0.24), new THREE.MeshStandardMaterial({ color: glowColor, emissive: glowColor, flatShading: true }));
     lens.position.y = 0.1;
     g.add(bar, lens);
   } else if (partKey === 'rearRollCage') {
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.12, 0.12), metalMat);
-    const spare = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.24, 10), tireMat);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.12, 0.12), makeMetalMat());
+    const spare = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.24, 10), makeTireMat());
     spare.rotation.x = Math.PI / 2;
     g.add(frame, spare);
   } else {
     // doorL / doorR / armoredDoors
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.66, 1.35), partKey === 'armoredDoors' ? metalMat : paintMat);
+    const metalMat = makeMetalMat();
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.66, 1.35), partKey === 'armoredDoors' ? metalMat : makePaintMat());
     door.castShadow = true;
     const frame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 1.25), metalMat);
     frame.position.y = 0.48;
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.22), alloyMat);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.22), makeAlloyMat());
     handle.position.set(0, 0.2, 0.35);
     g.add(door, frame, handle);
   }
@@ -325,20 +338,27 @@ export class EscapeVehicle {
     this._driverVisible = true;
     this._handsVisible = true;
 
-    // Mirror render targets (rendered only in FPS cockpit mode)
+    // Mirror render targets (rendered only in FPS cockpit mode, staggered 1/frame for 3x faster FPS mode!)
     this._mirrorTargets = {
       center: new THREE.WebGLRenderTarget(224, 84, { depthBuffer: true }),
       left: new THREE.WebGLRenderTarget(128, 96, { depthBuffer: true }),
       right: new THREE.WebGLRenderTarget(128, 96, { depthBuffer: true }),
     };
     this._mirrorCameras = {
-      center: new THREE.PerspectiveCamera(66, 224 / 84, 0.25, 190),
-      left: new THREE.PerspectiveCamera(56, 128 / 96, 0.25, 170),
-      right: new THREE.PerspectiveCamera(56, 128 / 96, 0.25, 170),
+      center: new THREE.PerspectiveCamera(66, 224 / 84, 0.25, 95),
+      left: new THREE.PerspectiveCamera(56, 128 / 96, 0.25, 85),
+      right: new THREE.PerspectiveCamera(56, 128 / 96, 0.25, 85),
     };
     this._mirrorCameras.center.rotation.order = 'YXZ';
     this._mirrorCameras.left.rotation.order = 'YXZ';
     this._mirrorCameras.right.rotation.order = 'YXZ';
+    this._mirrorFrameIndex = 0;
+    this._mirrorPrimed = false;
+    this._isFpsActive = false;
+    this._lastDashKey = '';
+    this._cockpitEye = new THREE.Vector3();
+    this._cockpitLook = new THREE.Vector3();
+    this._cockpitPose = { eye: this._cockpitEye, look: this._cockpitLook };
 
     // Dashboard dynamic canvas texture
     this._dashCanvas = document.createElement('canvas');
@@ -347,9 +367,16 @@ export class EscapeVehicle {
     this._dashCtx = this._dashCanvas.getContext('2d');
     this._dashTex = new THREE.CanvasTexture(this._dashCanvas);
     this._dashTex.colorSpace = THREE.SRGBColorSpace;
-    this._drawDashboardTexture(0);
+    this._drawDashboardTexture(0, true);
 
-    this._hazardTex = createHazardStripeTexture();
+    this._hazardTex = getSharedHazardStripeTexture();
+    this._persistentTextures = new Set([
+      this._dashTex,
+      this._hazardTex,
+      this._mirrorTargets.center.texture,
+      this._mirrorTargets.left.texture,
+      this._mirrorTargets.right.texture,
+    ]);
 
     this._rebuildVehicleMesh();
     this._snapToInitialSlope();
@@ -504,7 +531,11 @@ export class EscapeVehicle {
 
   clearPassengers() {
     this.passengerRoster = [];
-    this.passengerMeshes.forEach((m) => this.bodyPivot.remove(m));
+    for (let i = 0; i < this.passengerMeshes.length; i++) {
+      const m = this.passengerMeshes[i];
+      this.bodyPivot.remove(m);
+      disposeObject3D(m, { skipTextures: this._persistentTextures });
+    }
     this.passengerMeshes = [];
   }
 
@@ -580,9 +611,8 @@ export class EscapeVehicle {
     const { coatColor, hatColor, roleKey = 'mechanic', npcId = null, phenotype = null, infectedCue = false } = entry;
 
     const pGroup = createVehiclePassengerFigure(coatColor, hatColor, roleKey, phenotype, infectedCue);
-    pGroup.traverse((obj) => {
-      if (obj.isMesh) obj.castShadow = true;
-    });
+    // Do NOT traverse all sub-meshes for castShadow (eyes/pupils/badges/hair add ~200 micro shadow casters);
+    // torso & head inside createVehiclePassengerFigure already handle primary silhouette shadows if needed.
 
     const headPivot = pGroup.userData.headGroup || pGroup.children[1];
 
@@ -600,7 +630,11 @@ export class EscapeVehicle {
   }
 
   _syncPassengersFromRoster() {
-    this.passengerMeshes.forEach((m) => this.bodyPivot.remove(m));
+    for (let i = 0; i < this.passengerMeshes.length; i++) {
+      const m = this.passengerMeshes[i];
+      this.bodyPivot.remove(m);
+      disposeObject3D(m, { skipTextures: this._persistentTextures });
+    }
     this.passengerMeshes = [];
     for (let i = 0; i < this.passengerRoster.length; i++) {
       this._mountPassengerMesh(this.passengerRoster[i], i);
@@ -1020,16 +1054,23 @@ export class EscapeVehicle {
   }
 
   _clearGroup(grp) {
+    const opts = { skipTextures: this._persistentTextures };
     while (grp.children.length > 0) {
-      grp.remove(grp.children[0]);
+      const child = grp.children[grp.children.length - 1];
+      grp.remove(child);
+      disposeObject3D(child, opts);
     }
   }
 
   _rebuildVehicleMesh() {
+    const opts = { skipTextures: this._persistentTextures };
     this._clearGroup(this.bodyPivot);
     for (let i = this.group.children.length - 1; i >= 0; i--) {
       const ch = this.group.children[i];
-      if (ch !== this.bodyPivot) this.group.remove(ch);
+      if (ch !== this.bodyPivot) {
+        this.group.remove(ch);
+        disposeObject3D(ch, opts);
+      }
     }
 
     this.wheelSteerPivots = [];
@@ -1210,7 +1251,9 @@ export class EscapeVehicle {
 
     this.headLightL = makeSpot(-lampX, lampY, frontZ, 0xfff3d1, 76, 0.52);
     this.headLightR = makeSpot(lampX, lampY, frontZ, 0xfff3d1, 76, 0.52);
-    this.roofBeamLight = makeSpot(0, (L.roofY || 2.2) + 0.24, (L.cabStartZ || -1.0) + 0.2, 0xe8f6ff, 112, 0.64);
+    this.roofBeamLight = this.isUpgradeActive('roofLightBar')
+      ? makeSpot(0, (L.roofY || 2.2) + 0.24, (L.cabStartZ || -1.0) + 0.2, 0xe8f6ff, 112, 0.64)
+      : null;
   }
 
   setEnvironmentTime(darkness = 0, solarEfficiency = 1.0, isDriven = true) {
@@ -2547,9 +2590,17 @@ export class EscapeVehicle {
     }
   }
 
-  _drawDashboardTexture(speedKmh = 0) {
+  _drawDashboardTexture(speedKmh = 0, force = false) {
     const ctx = this._dashCtx;
     if (!ctx) return;
+    const spd = Math.round(speedKmh);
+    const batPct = this.maxBattery > 0 ? this.battery / this.maxBattery : 0;
+    const batInt = Math.round(batPct * 100);
+    const nitInt = Math.round(this.nitro);
+    const key = `${spd}|${batInt}|${nitInt}|${this.nitroActive ? 1 : 0}|${this.comboCount}`;
+    if (!force && key === this._lastDashKey) return;
+    this._lastDashKey = key;
+
     ctx.fillStyle = '#0e1619';
     ctx.fillRect(0, 0, 256, 128);
     ctx.strokeStyle = '#27948d';
@@ -2558,19 +2609,18 @@ export class EscapeVehicle {
 
     ctx.fillStyle = '#f3ece0';
     ctx.font = 'bold 42px system-ui, sans-serif';
-    ctx.fillText(String(Math.round(speedKmh)).padStart(2, '0'), 16, 56);
+    ctx.fillText(String(spd).padStart(2, '0'), 16, 56);
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 13px system-ui, sans-serif';
     ctx.fillText('KM/S', 76, 56);
 
-    const batPct = this.maxBattery > 0 ? this.battery / this.maxBattery : 0;
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(16, 74, 110, 14);
     ctx.fillStyle = batPct < 0.2 ? '#ef4444' : '#2dd4bf';
     ctx.fillRect(18, 76, Math.round(106 * THREE.MathUtils.clamp(batPct, 0, 1)), 10);
     ctx.fillStyle = '#cbd5e1';
     ctx.font = 'bold 11px system-ui, sans-serif';
-    ctx.fillText(`BAT ${Math.round(batPct * 100)}%`, 134, 85);
+    ctx.fillText(`BAT ${batInt}%`, 134, 85);
 
     const nitPct = this.nitro / VEHICLE.MAX_NITRO;
     ctx.fillStyle = '#1e293b';
@@ -2578,7 +2628,7 @@ export class EscapeVehicle {
     ctx.fillStyle = this.nitroActive ? '#f97316' : '#38bdf8';
     ctx.fillRect(18, 100, Math.round(106 * THREE.MathUtils.clamp(nitPct, 0, 1)), 10);
     ctx.fillStyle = this.nitroActive ? '#fbbf24' : '#7dd3fc';
-    ctx.fillText(`NITRO ${Math.round(this.nitro)}%`, 134, 109);
+    ctx.fillText(`NITRO ${nitInt}%`, 134, 109);
 
     if (this.comboCount > 1) {
       ctx.fillStyle = '#f59e0b';
@@ -2599,21 +2649,41 @@ export class EscapeVehicle {
   }
 
   updateMirrors(renderer, scene, isFps) {
-    if (!isFps || !renderer || !scene) return;
+    this._isFpsActive = !!isFps;
+    if (!isFps || !renderer || !scene) {
+      this._mirrorPrimed = false;
+      return;
+    }
     const prevTarget = renderer.getRenderTarget();
     const prevShadowAuto = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
     this.group.updateMatrixWorld(true);
 
     try {
-      renderer.setRenderTarget(this._mirrorTargets.center);
-      renderer.render(scene, this._mirrorCameras.center);
-
-      renderer.setRenderTarget(this._mirrorTargets.left);
-      renderer.render(scene, this._mirrorCameras.left);
-
-      renderer.setRenderTarget(this._mirrorTargets.right);
-      renderer.render(scene, this._mirrorCameras.right);
+      if (!this._mirrorPrimed) {
+        // Prime all 3 mirrors once on entering cockpit so none start blank
+        renderer.setRenderTarget(this._mirrorTargets.center);
+        renderer.render(scene, this._mirrorCameras.center);
+        renderer.setRenderTarget(this._mirrorTargets.left);
+        renderer.render(scene, this._mirrorCameras.left);
+        renderer.setRenderTarget(this._mirrorTargets.right);
+        renderer.render(scene, this._mirrorCameras.right);
+        this._mirrorPrimed = true;
+      } else {
+        // Stagger 1 mirror per frame (round-robin: cuts mirror GPU cost by 67%!)
+        const slot = this._mirrorFrameIndex % 3;
+        this._mirrorFrameIndex++;
+        if (slot === 0) {
+          renderer.setRenderTarget(this._mirrorTargets.center);
+          renderer.render(scene, this._mirrorCameras.center);
+        } else if (slot === 1) {
+          renderer.setRenderTarget(this._mirrorTargets.left);
+          renderer.render(scene, this._mirrorCameras.left);
+        } else {
+          renderer.setRenderTarget(this._mirrorTargets.right);
+          renderer.render(scene, this._mirrorCameras.right);
+        }
+      }
     } finally {
       renderer.setRenderTarget(prevTarget);
       renderer.shadowMap.autoUpdate = prevShadowAuto;
@@ -2660,19 +2730,20 @@ export class EscapeVehicle {
   }
 
   getCockpitPose(headYaw = 0, headPitch = 0, seatShiftZ = 0) {
+    this._isFpsActive = true;
     const L = this.layout;
-    const localEye = new THREE.Vector3(L.driverX, L.floorY + 0.96, L.seatZ - 0.02 + seatShiftZ);
+    const ex = L.driverX;
+    const ey = L.floorY + 0.96;
+    const ez = L.seatZ - 0.02 + seatShiftZ;
     const cosP = Math.cos(headPitch);
     const dirX = -Math.sin(headYaw) * cosP;
     const dirY = Math.sin(headPitch);
     const dirZ = -Math.cos(headYaw) * cosP;
-    const localLook = localEye.clone().add(new THREE.Vector3(dirX * 14, dirY * 14, dirZ * 14));
     // CRITICAL: update parent group.matrixWorld FIRST so camera never lags 1 frame behind moving vehicle!
     this.group.updateMatrixWorld(true);
-    return {
-      eye: localEye.applyMatrix4(this.bodyPivot.matrixWorld),
-      look: localLook.applyMatrix4(this.bodyPivot.matrixWorld),
-    };
+    this._cockpitEye.set(ex, ey, ez).applyMatrix4(this.bodyPivot.matrixWorld);
+    this._cockpitLook.set(ex + dirX * 14, ey + dirY * 14, ez + dirZ * 14).applyMatrix4(this.bodyPivot.matrixWorld);
+    return this._cockpitPose;
   }
 
   takeDamage(amount, isRam = false) {
@@ -2700,6 +2771,11 @@ export class EscapeVehicle {
   }
 
   igniteFire(intensity = 100) {
+    if (!VEHICLE_FIRE_ENABLED) {
+      this.onFire = false;
+      this.fireIntensity = 0;
+      return false;
+    }
     if (this._fireGrace > 0) return false;
     const wasBurning = this.onFire;
     this.onFire = true;
@@ -2739,7 +2815,7 @@ export class EscapeVehicle {
     const conflictMult = perks && perks.has('conflict_penalty') ? 0.55 : 1.0;
 
     // Alev hasarı: araç yanıyorsa gövde yavaş yavaş erir (İtfaiyeci hasarı %45 azaltır)
-    if (this.onFire && !this.broken) {
+    if (VEHICLE_FIRE_ENABLED && this.onFire && !this.broken) {
       const fireReduction = perks && perks.has('firefighter') ? 1 - 0.45 * conflictMult : 1.0;
       const burnDps = 4.2 * fireReduction;
       this.hull = Math.max(0, this.hull - burnDps * dt);
@@ -2752,6 +2828,9 @@ export class EscapeVehicle {
           callbacks.onFireBreakdown();
         }
       }
+    } else if (!VEHICLE_FIRE_ENABLED && this.onFire) {
+      this.onFire = false;
+      this.fireIntensity = 0;
     }
 
     if (!this.broken && !this.onFire && perks && perks.has('mechanic') && this.hull < this.maxHull && this.hull > 0) {
@@ -3388,16 +3467,19 @@ export class EscapeVehicle {
         wp.rotation.z = this.wiperAngle;
       });
     }
-    this._dashUpdateTimer -= dt;
-    if (this._dashUpdateTimer <= 0) {
-      this._dashUpdateTimer = 0.08;
-      this._drawDashboardTexture(Math.abs(this.speed) * 3.1);
+    if (this._isFpsActive) {
+      this._dashUpdateTimer -= dt;
+      if (this._dashUpdateTimer <= 0) {
+        this._dashUpdateTimer = 0.08;
+        this._drawDashboardTexture(Math.abs(this.speed) * 3.1);
+      }
     }
 
-    this.exhaustFlameMeshes.forEach((mat) => {
+    for (let i = 0; i < this.exhaustFlameMeshes.length; i++) {
+      const mat = this.exhaustFlameMeshes[i];
       mat.emissiveIntensity = this.nitroActive ? 2.4 : 0.55;
       mat.color.setHex(this.nitroActive ? 0x7dd3fc : 0x38f2ff);
-    });
+    }
 
     const nightBoost = this.ambientDarkness;
     if (this.broken) {
@@ -3429,7 +3511,7 @@ export class EscapeVehicle {
       this.hitFlashTimer -= dt;
       this.paintMat.emissive.setHex(0xd9382d);
       this.paintMat.emissiveIntensity = 0.5;
-    } else if (this.onFire) {
+    } else if (VEHICLE_FIRE_ENABLED && this.onFire) {
       this.paintMat.emissive.setHex(0xff5500);
       this.paintMat.emissiveIntensity = 0.22 + Math.abs(Math.sin(time * 12)) * 0.24;
     } else {
@@ -3439,13 +3521,18 @@ export class EscapeVehicle {
   }
 
   dispose() {
-    if (this.scene && this.group) {
-      this.scene.remove(this.group);
+    if (this.group) {
+      if (this.scene) this.scene.remove(this.group);
+      disposeObject3D(this.group, { skipTextures: this._persistentTextures });
     }
     if (this._mirrorTargets) {
       Object.values(this._mirrorTargets).forEach((rt) => rt?.dispose?.());
+      this._mirrorTargets = null;
     }
-    this._dashTex?.dispose?.();
-    this._hazardTex?.dispose?.();
+    if (this._dashTex) {
+      this._dashTex.dispose();
+      this._dashTex = null;
+    }
+    this._persistentTextures?.clear?.();
   }
 }

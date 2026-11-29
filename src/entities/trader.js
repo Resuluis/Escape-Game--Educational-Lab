@@ -3,6 +3,7 @@ import { TRADER_NPC, TRADER_OUTPOSTS } from '../config.js';
 import { getRoadCenterX, getTerrainHeight } from '../world/terrain.js';
 import { createTraderOutpost } from '../world/props.js';
 import { createTraderMeshParts } from './characterMeshes.js';
+import { disposeObject3D } from '../utils/dispose.js';
 
 export class TraderManager {
   constructor(scene, colliders) {
@@ -13,7 +14,11 @@ export class TraderManager {
   }
 
   spawnAll(registerColliders = false) {
-    this.outposts.forEach((op) => this.scene.remove(op.group));
+    for (let i = 0; i < this.outposts.length; i++) {
+      const op = this.outposts[i];
+      this.scene.remove(op.group);
+      disposeObject3D(op.group);
+    }
     this.outposts = [];
 
     TRADER_OUTPOSTS.forEach((cfg, idx) => {
@@ -62,6 +67,7 @@ export class TraderManager {
   update(dt, time, focusPos = null, activeInspectOutpost = null) {
     for (const op of this.outposts) {
       const isInspecting = activeInspectOutpost === op;
+      if (!isInspecting && focusPos && Math.abs(focusPos.z - op.pos.z) > 105) continue;
       if (op.beaconOrb) {
         op.beaconOrb.rotation.y += dt * 2.1;
         op.beaconOrb.position.y = 5.55 + Math.sin(time * 3.2 + op.index) * 0.14;
@@ -144,5 +150,16 @@ export class TraderManager {
       .addScaledVector(camRight, isDecide ? 0.78 : 0.0)
       .add(new THREE.Vector3(0, isDecide ? -0.1 : -0.24, 0));
     return { eye, look };
+  }
+
+  dispose() {
+    for (let i = 0; i < this.outposts.length; i++) {
+      const op = this.outposts[i];
+      if (op.group) {
+        this.scene.remove(op.group);
+        disposeObject3D(op.group);
+      }
+    }
+    this.outposts = [];
   }
 }

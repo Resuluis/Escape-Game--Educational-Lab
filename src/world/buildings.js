@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { markSharedMap } from '../utils/dispose.js';
 
 // ─────────────────────────────────────────────
 //  Shared building materials (kıyamet-sonrası)
 // ─────────────────────────────────────────────
-const BMAT = {
+const BMAT = markSharedMap({
   concrete: new THREE.MeshStandardMaterial({ color: 0x8a8e7c, roughness: 0.95, flatShading: true }),
   concreteDark: new THREE.MeshStandardMaterial({ color: 0x626456, roughness: 0.96, flatShading: true }),
   wood: new THREE.MeshStandardMaterial({ color: 0x7a5438, roughness: 0.9, flatShading: true }),
@@ -18,7 +19,10 @@ const BMAT = {
   asphalt: new THREE.MeshStandardMaterial({ color: 0x3a3a3c, roughness: 0.98, flatShading: true }),
   militaryGreen: new THREE.MeshStandardMaterial({ color: 0x3a4c35, roughness: 0.9, flatShading: true }),
   sandbag: new THREE.MeshStandardMaterial({ color: 0xc4aa70, roughness: 0.95, flatShading: true }),
-};
+  guardPost: new THREE.MeshStandardMaterial({ color: 0x778899, roughness: 0.6, metalness: 0.5, flatShading: true }),
+  guardRail: new THREE.MeshStandardMaterial({ color: 0x94a8b8, roughness: 0.5, metalness: 0.55, flatShading: true }),
+  cliffMarker: new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd4700a, emissiveIntensity: 0.9, flatShading: true }),
+});
 
 // ─────────────────────────────────────────────
 //  EV Şarj / Benzin İstasyonu
@@ -251,18 +255,17 @@ export function createMilitaryBarrack() {
   door.position.set(0, 1.1, 2.76);
   group.add(door);
 
-  // Sandbag wall in front
+  // Sandbag wall in front (shared geometry, no tiny-bag shadow spam)
+  const sandbagGeo = new THREE.BoxGeometry(0.9, 0.5, 0.65);
   for (let i = -3; i <= 3; i++) {
-    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.65), BMAT.sandbag);
+    const bag = new THREE.Mesh(sandbagGeo, BMAT.sandbag);
     bag.position.set(i * 0.9, 0.25, 4.0 + Math.abs(i) * 0.08);
     bag.rotation.y = i * 0.05;
-    bag.castShadow = true;
     group.add(bag);
   }
   for (let i = -2; i <= 2; i++) {
-    const bag2 = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.65), BMAT.sandbag);
+    const bag2 = new THREE.Mesh(sandbagGeo, BMAT.sandbag);
     bag2.position.set(i * 0.9, 0.72, 3.9);
-    bag2.castShadow = true;
     group.add(bag2);
   }
 
@@ -348,18 +351,15 @@ export function createBarn() {
 // ─────────────────────────────────────────────
 export function createGuardRail(length = 8) {
   const group = new THREE.Group();
-  const postMat = new THREE.MeshStandardMaterial({ color: 0x778899, roughness: 0.6, metalness: 0.5, flatShading: true });
-  const railMat = new THREE.MeshStandardMaterial({ color: 0x94a8b8, roughness: 0.5, metalness: 0.55, flatShading: true });
-
+  const postGeo = new THREE.CylinderGeometry(0.07, 0.07, 1.1, 5);
   const postCount = Math.max(2, Math.floor(length / 2.5));
   for (let i = 0; i <= postCount; i++) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.1, 5), postMat);
+    const post = new THREE.Mesh(postGeo, BMAT.guardPost);
     post.position.set((i / postCount - 0.5) * length, 0.55, 0);
-    post.castShadow = true;
     group.add(post);
   }
 
-  const topRail = new THREE.Mesh(new THREE.BoxGeometry(length, 0.1, 0.1), railMat);
+  const topRail = new THREE.Mesh(new THREE.BoxGeometry(length, 0.1, 0.1), BMAT.guardRail);
   topRail.position.set(0, 1.0, 0);
   group.add(topRail);
 
@@ -375,11 +375,10 @@ export function createGuardRail(length = 8) {
 // ─────────────────────────────────────────────
 export function createCliffEdgeMarkers(zLength = 100) {
   const group = new THREE.Group();
-  const markerMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd4700a, emissiveIntensity: 0.9, flatShading: true });
-
+  const poleGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.9, 5);
   const count = Math.max(2, Math.floor(zLength / 12));
   for (let i = 0; i < count; i++) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 5), markerMat);
+    const pole = new THREE.Mesh(poleGeo, BMAT.cliffMarker);
     pole.position.set(0, 0.45, (i / (count - 1) - 0.5) * zLength);
     group.add(pole);
   }

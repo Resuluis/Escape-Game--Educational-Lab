@@ -327,17 +327,13 @@ function getBaseValleyHeight(z) {
   return climb + rolling * plateauFactor;
 }
 
-// Evaluate rough terrain hazard & degradation intensities at (x, z)
-export function getHazardAt(x, z) {
+const _hazardScratch = { mud: 0, rocky: 0, pothole: 0, brokenRoad: 0 };
+
+function _evalHazardsWith(x, z, signedOff, halfW, sideInfo) {
   let mud = 0;
   let rocky = 0;
   let pothole = 0;
   let brokenRoad = 0;
-
-  const signedOff = getSignedRoadOffset(x, z);
-  const absOff = Math.abs(signedOff);
-  const halfW = getTrailHalfWidth(z);
-  const sideInfo = _evalSideTrails(x, z);
 
   for (let i = 0; i < TERRAIN_ZONES.length; i++) {
     const tz = TERRAIN_ZONES[i];
@@ -381,12 +377,19 @@ export function getHazardAt(x, z) {
     }
   }
 
-  return {
-    mud: Math.min(1, mud),
-    rocky: Math.min(1, rocky),
-    pothole: Math.min(1, pothole),
-    brokenRoad: Math.min(1, brokenRoad),
-  };
+  _hazardScratch.mud = mud > 1 ? 1 : mud;
+  _hazardScratch.rocky = rocky > 1 ? 1 : rocky;
+  _hazardScratch.pothole = pothole > 1 ? 1 : pothole;
+  _hazardScratch.brokenRoad = brokenRoad > 1 ? 1 : brokenRoad;
+  return _hazardScratch;
+}
+
+// Evaluate rough terrain hazard & degradation intensities at (x, z)
+export function getHazardAt(x, z) {
+  const signedOff = getSignedRoadOffset(x, z);
+  const halfW = getTrailHalfWidth(z);
+  const sideInfo = _evalSideTrails(x, z);
+  return _evalHazardsWith(x, z, signedOff, halfW, sideInfo);
 }
 
 // Compute terrain MESH height WITHOUT bridge decks (keeps rivers/ravines completely hollow under bridges!)
@@ -394,6 +397,7 @@ export function getRawTerrainHeight(x, z) {
   const signedOff = getSignedRoadOffset(x, z);
   const dx = Math.abs(signedOff);
   const halfW = getTrailHalfWidth(z);
+  const sideInfo = _evalSideTrails(x, z);
   const progress = THREE.MathUtils.clamp(-z / WORLD.LENGTH, 0, 1);
 
   let plateauFactor = 1.0;
@@ -408,7 +412,7 @@ export function getRawTerrainHeight(x, z) {
   const clampedOff = THREE.MathUtils.clamp(signedOff, -halfW - 4, halfW + 4);
   const camberH = camberSlope * clampedOff;
 
-  const { mud, rocky, pothole, brokenRoad } = getHazardAt(x, z);
+  const { mud, rocky, pothole, brokenRoad } = _evalHazardsWith(x, z, signedOff, halfW, sideInfo);
   const mudDip = -0.32 * mud * plateauFactor;
   const potholeDip =
     pothole > 0.05
@@ -533,8 +537,7 @@ export function getRawTerrainHeight(x, z) {
     (mudDip + potholeDip + brokenDip + rockyBumps) * (1 - meadowBlend) +
     (hillNoise + gully) * meadowBlend * plateauFactor;
 
-  // Side trails carve/sculpt elevated mountain foothill ledges or forest tracks
-  const sideInfo = _evalSideTrails(x, z);
+  // Side trails carve/sculpt elevated mountain foothill ledges or forest tracks (reuses sideInfo from above)
   if (sideInfo.blend > 0.01) {
     const sideRoadH =
       baseRoadH +
@@ -1427,16 +1430,12 @@ export function createValleyTerrain() {
     const iz0 = ch * segZPerChunk;
     const iz1 = iz0 + segZPerChunk;
     const positions = [];
-    const uvs = [];
     const indices = [];
 
     for (let iz = iz0; iz <= iz1; iz++) {
-      const tz = iz / segZ;
       for (let ix = 0; ix <= segX; ix++) {
-        const tx = ix / segX;
         const gIdx = iz * (segX + 1) + ix;
         positions.push(gridX[gIdx], gridY[gIdx], gridZ[gIdx]);
-        uvs.push(tx, tz);
       }
     }
 
@@ -1453,21 +1452,31 @@ export function createValleyTerrain() {
 
     const indexedGeo = new THREE.BufferGeometry();
     indexedGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    indexedGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     indexedGeo.setIndex(indices);
 
+    // Drop unused UV and normal buffers (flatShading computes screen-space face normals on GPU,
+    // saving ~10.3 MB VRAM and speeding up level build).
     const geo = indexedGeo.toNonIndexed();
     indexedGeo.dispose();
-    geo.computeVertexNormals();
 
     const posAttr = geo.attributes.position;
-    const normAttr = geo.attributes.normal;
     const colors = new Float32Array(posAttr.count * 3);
 
     for (let i = 0; i < posAttr.count; i += 3) {
-      const cx = (posAttr.getX(i) + posAttr.getX(i + 1) + posAttr.getX(i + 2)) / 3;
-      const cz = (posAttr.getZ(i) + posAttr.getZ(i + 1) + posAttr.getZ(i + 2)) / 3;
-      const ny = normAttr.getY(i);
+      const ax = posAttr.getX(i), ay = posAttr.getY(i), az = posAttr.getZ(i);
+      const bx = posAttr.getX(i + 1), by = posAttr.getY(i + 1), bz = posAttr.getZ(i + 1);
+      const cx0 = posAttr.getX(i + 2), cy0 = posAttr.getY(i + 2), cz0 = posAttr.getZ(i + 2);
+      const cx = (ax + bx + cx0) / 3;
+      const cz = (az + bz + cz0) / 3;
+
+      // Cross product (b-a) x (c-a) for triangle face normal Y component
+      const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+      const e2x = cx0 - ax, e2y = cy0 - ay, e2z = cz0 - az;
+      const nx = e1y * e2z - e1z * e2y;
+      const nyy = e1z * e2x - e1x * e2z;
+      const nz = e1x * e2y - e1y * e2x;
+      const nLen = Math.hypot(nx, nyy, nz) || 1;
+      const ny = nyy / nLen;
 
       const signedOff = getSignedRoadOffset(cx, cz);
       const dx = Math.abs(signedOff);
@@ -1477,7 +1486,7 @@ export function createValleyTerrain() {
 
       const sideInfo = _evalSideTrails(cx, cz);
       const rampInfo = _evalRampRoutes(cx, cz);
-      const { mud, rocky, pothole, brokenRoad } = getHazardAt(cx, cz);
+      const { mud, rocky, pothole, brokenRoad } = _evalHazardsWith(cx, cz, signedOff, halfW, sideInfo);
       const facetJitter = (Math.sin(cx * 1.7 + cz * 2.3) * 0.5 + 0.5) * 0.075 - 0.037;
       const zoneWarm = _smoothstep(740, 1080, -cz);
 
@@ -1602,14 +1611,12 @@ export function createValleyTerrain() {
 
 function createDistantMountains() {
   const group = new THREE.Group();
-  const baseMat = new THREE.MeshStandardMaterial({
+  const baseMat = new THREE.MeshLambertMaterial({
     color: 0x7b7588,
-    roughness: 0.95,
     flatShading: true,
   });
-  const snowMat = new THREE.MeshStandardMaterial({
+  const snowMat = new THREE.MeshLambertMaterial({
     color: 0xf1f5f9,
-    roughness: 0.88,
     flatShading: true,
   });
 

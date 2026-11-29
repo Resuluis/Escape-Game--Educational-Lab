@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Last Pulse — Vadi Kaçışı 2035</title>
+    <link rel="preload" as="image" href="./ui/last-pulse-cover.jpg" />
     <link rel="stylesheet" href="/src/styles.css" />
     <link rel="stylesheet" href="./ui/lp-ui.css" />
   </head>
@@ -129,7 +130,7 @@
       <div class="intro-bar intro-bar-top">
         <div class="intro-badge">
           <span class="intro-dot"></span>
-          <span>GİRİŞ SİNEMATİĞİ — SABAH 05:45</span>
+          <span id="intro-badge-text">LAST PULSE — SABAH 05:45</span>
         </div>
         <div class="intro-controls">
           <button id="btn-intro-mute" class="intro-btn" title="Sesi Aç / Kapat (M)">
@@ -823,10 +824,74 @@
     </div>
 
     <!-- =====================================================================
+         0 · AÇILIŞ KAPAK EKRANI (#lp-splash)
+         Ana menü öncesi tam ekran kapak görseli (tıkla veya bir tuşa bas)
+         ===================================================================== -->
+    <section
+      id="lp-splash"
+      class="lp-splash"
+      role="button"
+      tabindex="0"
+      aria-label="Last Pulse açılış ekranı — ana menüye geçmek için tıkla veya bir tuşa bas"
+    >
+      <div class="lp-splash__media" aria-hidden="true">
+        <img
+          src="./ui/last-pulse-cover.jpg"
+          alt="Last Pulse Kapak Görseli"
+          class="lp-splash__img"
+          draggable="false"
+        />
+      </div>
+      <div class="lp-splash__scrim" aria-hidden="true"></div>
+
+      <div class="lp-splash__footer">
+        <span class="lp-splash__meta lp-splash__meta--left">VADİ KAÇIŞI · 2035</span>
+
+        <div class="lp-splash__cta">
+          <svg class="lp-splash__ecg" viewBox="0 0 360 32" aria-hidden="true">
+            <path
+              d="M0,16 H105 L116,16 L124,5 L134,28 L144,2 L152,22 L158,16 H215 L224,16 L230,9 L238,24 L244,16 H360"
+              fill="none"
+              stroke="#1e241f"
+              stroke-width="7"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+            <path
+              class="lp-ecg__line"
+              d="M0,16 H105 L116,16 L124,5 L134,28 L144,2 L152,22 L158,16 H215 L224,16 L230,9 L238,24 L244,16 H360"
+              fill="none"
+              stroke="#f2d23a"
+              stroke-width="3.2"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+          </svg>
+
+          <div class="lp-splash__prompt">
+            <svg class="lp-beat lp-splash__heart" width="20" height="18" viewBox="0 0 34 30" aria-hidden="true">
+              <path
+                d="M17,28 C5,19 2,13 2,8.5 C2,4.5 5,2 8.8,2 C12.2,2 15,4 17,7 C19,4 21.8,2 25.2,2 C29,2 32,4.5 32,8.5 C32,13 29,19 17,28 Z"
+                fill="#d64c3b"
+                stroke="#1e241f"
+                stroke-width="3"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span class="lp-splash__prompt-text">DEVAM ETMEK İÇİN TIKLA VEYA BİR TUŞA BAS</span>
+            <span class="lp-kbd lp-splash__kbd">ENTER</span>
+          </div>
+        </div>
+
+        <span class="lp-splash__meta lp-splash__meta--right">LAST PULSE · v0.4</span>
+      </div>
+    </section>
+
+    <!-- =====================================================================
          1 · BAŞLANGIÇ MENÜSÜ (#start-overlay)
          Haritadan önce tam ekran Last Pulse başlangıç ekranı & zorluk seçimi
          ===================================================================== -->
-    <section id="start-overlay" class="lp-start-screen" aria-label="Last Pulse Ana Menü">
+    <section id="start-overlay" class="lp-start-screen is-behind-splash" aria-label="Last Pulse Ana Menü" aria-hidden="true">
       <div class="lp-menu__bg-grid" aria-hidden="true"></div>
 
       <header class="lp-menu__top">
@@ -948,7 +1013,7 @@
           <div class="lp-panel" data-panel="how">
             <h2 class="lp-card__head">OYNANIŞ REHBERİ</h2>
             <div style="display:flex;flex-direction:column;gap:11px;font-size:13.5px;line-height:1.45">
-              <div style="display:flex;gap:10px"><span class="lp-num">1</span><span><b>Ana Üs &amp; Garaj:</b> Önce üs avlusundaki <b>Bilim Kulübesinde</b> Dr. Selin ile üssü geliştir, <b>Garajda</b> aracını seç ve Kuzey Kapısından sefere çık.</span></div>
+              <div style="display:flex;gap:10px"><span class="lp-num">1</span><span><b>İlk Kaçış &amp; Ana Üs:</b> Bölüm 1'i tamamlayarak gizli <b>Ana Üssü</b> keşfet; ardından <b>Bilim Kulübesi</b> ve <b>Garajda</b> aracını geliştirip sonraki bölümlere çık.</span></div>
               <div style="display:flex;gap:10px"><span class="lp-num">2</span><span><b>Tahliye Tepesine Ulaş:</b> Kontrol noktalarını açmak için temiz kurtulanları topla; yolda <b>Hurdacı Kaya</b> tezgâhlarından geliştirme yap.</span></div>
               <div style="display:flex;gap:10px"><span class="lp-num">3</span><span><b>Sessiz Kal &amp; Taktik Kur:</b> Araçtan inince hareketsiz kalarak sessizleş, <b>şişe</b> fırlat, <b>ateş çemberi</b> kur ve aracın hasarlıysa <b>[R]</b> ile onar.</span></div>
               <div style="display:flex;gap:10px"><span class="lp-num">4</span><span><b>İlk Kez Oynuyorsan:</b> Zorluğu <b>KOLAY</b> seçerek daha sakin sürü, düşük hasar ve ekstra başlangıç malzemesiyle mekaniklere alışabilirsin.</span></div>
@@ -1025,7 +1090,7 @@
           <div class="lp-panel" data-panel="cin">
             <h2 class="lp-card__head">AÇILIŞ SİNEMATİĞİ</h2>
             <p style="margin:0;font-size:14px;line-height:1.55">
-              Sabah 05:45'te vadiye inen salgının başlangıcını 3D çizgi film sinematiği ile izle. Sinematik sonunda ısırık geçişiyle doğrudan Ana Üs hazırlıklarına dönersin.
+              Sabah 05:45'te Çamlı Vadi'ye inen salgının başlangıcını, KAÇIŞ-35 kokpiti ve güncel 3D karakter modelleriyle izle.
             </p>
           </div>
 

@@ -78,6 +78,40 @@ export class ZombieManager {
     this.scene = scene;
     this.env = options.env || null;
     this.zombies = [];
+    this._activeIndices = [];
+    this._aiCtx = {
+      targetPos: null,
+      dx: 0,
+      dz: 0,
+      dist: 0,
+      canSee: false,
+      hearsPlayer: false,
+      taunted: false,
+      alerted: false,
+      targetSilent: false,
+      targetFireZone: null,
+      targetInVehicle: false,
+      ignorePlayer: false,
+      fireZones: null,
+      zoneSpeedMult: 1,
+      visionRange: 0,
+      moveWithFireAvoidance: this._moveWithFireAvoidance,
+      findContainingFireZone: this._findContainingFireZone,
+      onHowl: (howler, howlRadius) => {
+        const count = this.broadcastHowlerAlert(howler, howlRadius, this._aiCtx.targetPos);
+        const cb = this._currentCallbacks;
+        if (cb && cb.onHowlerScream) {
+          cb.onHowlerScream(howler, howlRadius, count);
+        }
+      },
+      onPyroFlame: (pyro, tPos, inVeh) => {
+        const cb = this._currentCallbacks;
+        if (cb && cb.onPyroFlame) {
+          cb.onPyroFlame(pyro, tPos, inVeh);
+        }
+      },
+    };
+    this._currentCallbacks = null;
     if (options.autoSpawn !== false) {
       this.spawnValleyZombies(worldColliders);
     }
@@ -92,8 +126,16 @@ export class ZombieManager {
   }
 
   clearAll() {
-    this.zombies.forEach((z) => this.scene.remove(z.mesh));
+    for (let i = 0; i < this.zombies.length; i++) {
+      this.zombies[i].dispose();
+    }
     this.zombies = [];
+    this._activeIndices.length = 0;
+  }
+
+  dispose() {
+    this.clearAll();
+    this._currentCallbacks = null;
   }
 
   spawnZombieAt(x, z, variantId = 'crawler', isHordePack = false, worldColliders = [], yaw = null) {
@@ -551,11 +593,20 @@ export class ZombieManager {
     if (dot < Math.cos(visionFovRad * 0.5)) return false;
 
     if (worldColliders) {
+      const minX = Math.min(z.pos.x, targetPos.x);
+      const maxX = Math.max(z.pos.x, targetPos.x);
+      const minZ = Math.min(z.pos.z, targetPos.z);
+      const maxZ = Math.max(z.pos.z, targetPos.z);
       for (let i = 0; i < worldColliders.length; i++) {
         const c = worldColliders[i];
         if (c.blocksSight === false || c.radius < 0.85) continue;
-        if (Math.hypot(targetPos.x - c.x, targetPos.z - c.z) < c.radius * 0.75) continue;
-        if (segmentIntersectsCircle(z.pos.x, z.pos.z, targetPos.x, targetPos.z, c.x, c.z, c.radius * 0.86)) {
+        const r = c.radius;
+        if (c.x + r < minX || c.x - r > maxX || c.z + r < minZ || c.z - r > maxZ) continue;
+        const tdx = targetPos.x - c.x;
+        const tdz = targetPos.z - c.z;
+        const innerR = r * 0.75;
+        if (tdx * tdx + tdz * tdz < innerR * innerR) continue;
+        if (segmentIntersectsCircle(z.pos.x, z.pos.z, targetPos.x, targetPos.z, c.x, c.z, r * 0.86)) {
           return false;
         }
       }
@@ -747,11 +798,13 @@ export class ZombieManager {
     const freezeAI = !!(options && options.freezeAI);
 
     const targetFireZone = !targetInVehicle ? this._findContainingFireZone(targetPos.x, targetPos.z, fireZones, 0.2) : null;
-    const activeIndices = [];
+    const activeIndices = this._activeIndices;
+    activeIndices.length = 0;
+    this._currentCallbacks = callbacks;
+    let hasDisposedDead = false;
 
     for (let i = 0; i < this.zombies.length; i++) {
       const z = this.zombies[i];
-      z.tickCooldowns(dt);
 
       if (z.state === 'dead') {
         if (z.isHordePack && !this.env) {
@@ -790,9 +843,13 @@ export class ZombieManager {
       }
 
       const dzToTarget = targetPos.z - z.pos.z;
-      if (!z.isHordePack && Math.abs(dzToTarget) > 95 && z.state !== 'ko' && z.state !== 'stagger' && z.state !== 'stunned') {
+      const absDz = Math.abs(dzToTarget);
+      if (!z.isHordePack && absDz > 95 && z.state !== 'ko' && z.state !== 'stagger' && z.state !== 'stunned') {
+        if (absDz > 115) z.mesh.visible = false;
         continue;
       }
+
+      z.tickCooldowns(dt);
 
       // --- KO ---
       if (z.state === 'ko') {
@@ -860,7 +917,14 @@ export class ZombieManager {
               }
               z.state = 'dead';
               z.mesh.visible = false;
-              z.respawnCooldown = 4.5;
+              if (z.isHordePack) {
+                z.respawnCooldown = 4.5;
+              } else {
+                // Non-horde dead zombies never respawn; dispose their GPU materials/geometries immediately
+                z.dispose();
+                z._disposed = true;
+                hasDisposedDead = true;
+              }
             }
           }
         }
@@ -972,36 +1036,23 @@ export class ZombieManager {
         const taunted = !ignorePlayer && z.tauntTimer > 0;
         const alerted = !ignorePlayer && z.alertTimer > 0;
 
-        z.updateActiveBehavior(dt, {
-          targetPos,
-          dx,
-          dz,
-          dist,
-          canSee,
-          hearsPlayer,
-          taunted,
-          alerted,
-          targetSilent,
-          targetFireZone,
-          targetInVehicle,
-          ignorePlayer,
-          fireZones,
-          zoneSpeedMult,
-          visionRange: zVisionRange,
-          moveWithFireAvoidance: this._moveWithFireAvoidance,
-          findContainingFireZone: this._findContainingFireZone,
-          onHowl: (howler, howlRadius) => {
-            const count = this.broadcastHowlerAlert(howler, howlRadius, targetPos);
-            if (callbacks && callbacks.onHowlerScream) {
-              callbacks.onHowlerScream(howler, howlRadius, count);
-            }
-          },
-          onPyroFlame: (pyro, tPos, inVeh) => {
-            if (callbacks && callbacks.onPyroFlame) {
-              callbacks.onPyroFlame(pyro, tPos, inVeh);
-            }
-          },
-        });
+        const aiCtx = this._aiCtx;
+        aiCtx.targetPos = targetPos;
+        aiCtx.dx = dx;
+        aiCtx.dz = dz;
+        aiCtx.dist = dist;
+        aiCtx.canSee = canSee;
+        aiCtx.hearsPlayer = hearsPlayer;
+        aiCtx.taunted = taunted;
+        aiCtx.alerted = alerted;
+        aiCtx.targetSilent = targetSilent;
+        aiCtx.targetFireZone = targetFireZone;
+        aiCtx.targetInVehicle = targetInVehicle;
+        aiCtx.ignorePlayer = ignorePlayer;
+        aiCtx.fireZones = fireZones;
+        aiCtx.zoneSpeedMult = zoneSpeedMult;
+        aiCtx.visionRange = zVisionRange;
+        z.updateActiveBehavior(dt, aiCtx);
       } else {
         z.canSeeTarget = false;
       }
@@ -1076,5 +1127,17 @@ export class ZombieManager {
         z.updatePose(dt, freezeAI);
       }
     }
+
+    if (hasDisposedDead) {
+      let write = 0;
+      for (let i = 0; i < this.zombies.length; i++) {
+        const z = this.zombies[i];
+        if (!z._disposed) {
+          this.zombies[write++] = z;
+        }
+      }
+      this.zombies.length = write;
+    }
+    this._currentCallbacks = null;
   }
 }

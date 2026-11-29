@@ -55,6 +55,19 @@ export class BottleSystem {
     this.aimGroup.visible = false;
     this.scene.add(this.aimGroup);
 
+    // Paylaşılan ses/uyarı alanı geometrileri (her kırılmada yeni BufferGeometry oluşturup sızdırmamak için!)
+    const sr = BOTTLE.SOUND_RADIUS;
+    this._soundOuterGeo = new THREE.RingGeometry(Math.max(0.1, sr - 0.22), sr, 40);
+    this._soundOuterGeo.rotateX(-Math.PI / 2);
+    this._soundPulseGeo = new THREE.RingGeometry(0.7, 1.0, 32);
+    this._soundPulseGeo.rotateX(-Math.PI / 2);
+    this._soundCenterGeo = new THREE.CircleGeometry(0.75, 16);
+    this._soundCenterGeo.rotateX(-Math.PI / 2);
+
+    this._tmpStart = new THREE.Vector3();
+    this._tmpClamped = new THREE.Vector3();
+    this._arcScratch = { start: this._tmpStart, horizDist: 0, arcHeight: 0 };
+
     // Atış yayı önizlemesi (kesikli çizgi) — throwBottle ile birebir aynı parabol
     const arcGeo = new THREE.BufferGeometry();
     arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24 * 3), 3));
@@ -73,10 +86,12 @@ export class BottleSystem {
 
   /** Şişenin start → target arasındaki yay parametreleri (uçuş & önizleme ortak). */
   _arcParams(originPos, target) {
-    const start = new THREE.Vector3(originPos.x, originPos.y + 1.35, originPos.z);
-    const horizDist = Math.hypot(target.x - start.x, target.z - start.z);
+    this._tmpStart.set(originPos.x, originPos.y + 1.35, originPos.z);
+    const horizDist = Math.hypot(target.x - this._tmpStart.x, target.z - this._tmpStart.z);
     const arcHeight = BOTTLE.THROW_ARC_HEIGHT * THREE.MathUtils.clamp(horizDist / 10, 0.35, 1.25);
-    return { start, horizDist, arcHeight };
+    this._arcScratch.horizDist = horizDist;
+    this._arcScratch.arcHeight = arcHeight;
+    return this._arcScratch;
   }
 
   _getTerrainHeight(x, z) {
@@ -86,7 +101,6 @@ export class BottleSystem {
   _createBottleMesh() {
     const group = new THREE.Group();
     const body = new THREE.Mesh(this._bodyGeo, this._glassMat);
-    body.castShadow = true;
     const neck = new THREE.Mesh(this._neckGeo, this._glassMat);
     neck.position.y = 0.23;
     const cork = new THREE.Mesh(this._corkGeo, this._corkMat);
@@ -110,7 +124,7 @@ export class BottleSystem {
       tz = originPos.z + (dz / dist) * maxR;
     }
     const ty = this._getTerrainHeight(tx, tz);
-    return new THREE.Vector3(tx, ty, tz);
+    return this._tmpClamped.set(tx, ty, tz);
   }
 
   /**
@@ -164,8 +178,8 @@ export class BottleSystem {
 
     this.projectiles.push({
       mesh,
-      start,
-      target: clampedTarget,
+      start: start.clone(),
+      target: clampedTarget.clone(),
       dirX,
       dirZ,
       elapsed: 0,
@@ -187,9 +201,7 @@ export class BottleSystem {
       transparent: true,
       opacity: 0.72,
     });
-    const outerGeo = new THREE.RingGeometry(Math.max(0.1, radius - 0.22), radius, 48);
-    outerGeo.rotateX(-Math.PI / 2);
-    const outerRing = new THREE.Mesh(outerGeo, outerMat);
+    const outerRing = new THREE.Mesh(this._soundOuterGeo, outerMat);
 
     const pulseMat = new THREE.MeshBasicMaterial({
       color: 0xf59e0b,
@@ -197,9 +209,7 @@ export class BottleSystem {
       transparent: true,
       opacity: 0.45,
     });
-    const pulseGeo = new THREE.RingGeometry(0.7, 1.0, 36);
-    pulseGeo.rotateX(-Math.PI / 2);
-    const pulseRing = new THREE.Mesh(pulseGeo, pulseMat);
+    const pulseRing = new THREE.Mesh(this._soundPulseGeo, pulseMat);
 
     const centerMat = new THREE.MeshBasicMaterial({
       color: 0xfde047,
@@ -207,9 +217,7 @@ export class BottleSystem {
       transparent: true,
       opacity: 0.45,
     });
-    const centerGeo = new THREE.CircleGeometry(0.75, 16);
-    centerGeo.rotateX(-Math.PI / 2);
-    const centerDot = new THREE.Mesh(centerGeo, centerMat);
+    const centerDot = new THREE.Mesh(this._soundCenterGeo, centerMat);
 
     group.add(outerRing, pulseRing, centerDot);
     group.position.set(pos.x, pos.y + 0.09, pos.z);
@@ -307,8 +315,6 @@ export class BottleSystem {
       sz.timer -= dt;
       if (sz.timer <= 0) {
         this.scene.remove(sz.group);
-        sz.outerRing.geometry.dispose();
-        sz.pulseRing.geometry.dispose();
         sz.outerMat.dispose();
         sz.pulseMat.dispose();
         sz.centerMat.dispose();
@@ -338,13 +344,33 @@ export class BottleSystem {
 
     for (const sz of this.soundZones) {
       this.scene.remove(sz.group);
-      sz.outerRing.geometry.dispose();
-      sz.pulseRing.geometry.dispose();
       sz.outerMat.dispose();
       sz.pulseMat.dispose();
       sz.centerMat.dispose();
     }
     this.soundZones = [];
     this.aimGroup.visible = false;
+    this.aimArc.visible = false;
+  }
+
+  dispose() {
+    this.clearAll();
+    if (this.scene) {
+      this.scene.remove(this.aimGroup, this.aimArc);
+    }
+    this._bodyGeo.dispose();
+    this._neckGeo.dispose();
+    this._corkGeo.dispose();
+    this._glassMat.dispose();
+    this._corkMat.dispose();
+    this._aimRing.geometry.dispose();
+    this._aimFill.geometry.dispose();
+    this._aimRingMat.dispose();
+    this._aimFillMat.dispose();
+    this.aimArc.geometry.dispose();
+    this._aimArcMat.dispose();
+    this._soundOuterGeo.dispose();
+    this._soundPulseGeo.dispose();
+    this._soundCenterGeo.dispose();
   }
 }

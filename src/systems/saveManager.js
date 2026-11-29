@@ -34,6 +34,7 @@ export function createDefaultSaveState() {
     version: 1,
     difficulty: 'normal',
     graphicsQuality: 'medium',
+    baseUnlocked: false,
     baseLevel: 1,
     materials: createEmptyMaterials(DEFAULT_STARTER_MATERIALS),
     unlockedVehicles: ['pickup'],
@@ -104,6 +105,13 @@ function sanitizeSaveState(raw) {
   const validLevels = new Set(LEVELS.map((l) => l.id));
   if (Array.isArray(raw.completedLevels)) {
     base.completedLevels = Array.from(new Set(raw.completedLevels.filter((id) => validLevels.has(id))));
+  }
+
+  // Base is discovered & unlocked at the end of Level 1 (preserve explicit flag or derive from Level 1 completion)
+  if (typeof raw.baseUnlocked === 'boolean') {
+    base.baseUnlocked = raw.baseUnlocked || base.completedLevels.includes('level_1');
+  } else {
+    base.baseUnlocked = base.completedLevels.includes('level_1');
   }
 
   if (validLevels.has(raw.selectedLevelId) && getLevelStatus(raw.selectedLevelId, base).unlocked) {
@@ -284,6 +292,7 @@ export class SaveManager {
 
     let banked = createEmptyMaterials();
     let bonusReward = createEmptyMaterials();
+    let newlyUnlockedBase = false;
     const cleanNames = Array.isArray(rescuedNames)
       ? rescuedNames.filter((n) => typeof n === 'string' && n.trim().length > 0)
       : [];
@@ -292,6 +301,10 @@ export class SaveManager {
       const isFirstClear = !this.state.completedLevels.includes(levelId);
       if (isFirstClear) {
         this.state.completedLevels.push(levelId);
+      }
+      if (levelId === 'level_1' && !this.state.baseUnlocked) {
+        this.state.baseUnlocked = true;
+        newlyUnlockedBase = true;
       }
       bonusReward = createEmptyMaterials(completionReward);
       const totalGain = addMaterials(runLoot, bonusReward);
@@ -344,6 +357,6 @@ export class SaveManager {
     }
 
     this.save();
-    return { banked, bonusReward, state: this.state };
+    return { banked, bonusReward, newlyUnlockedBase, state: this.state };
   }
 }

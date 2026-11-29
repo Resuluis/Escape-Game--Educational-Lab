@@ -572,11 +572,11 @@ export class SoundFX {
     try {
       const decoded = await this.ctx.decodeAudioData(raw.slice(0));
       this._sampleBuffers.set(key, decoded);
-      this._rawSamples.delete(key);
       this._onSampleDecoded(key);
     } catch {
       this._sampleFailed.add(key);
     } finally {
+      this._rawSamples.delete(key);
       this._sampleDecoding.delete(key);
     }
   }
@@ -807,6 +807,10 @@ export class SoundFX {
     this._bgmWanted = !!active;
     this._bgmDucked = !!ducked;
 
+    if (this._bgmStopTimeout) {
+      clearTimeout(this._bgmStopTimeout);
+      this._bgmStopTimeout = null;
+    }
     if (this._bgmWanted) {
       if (this.ctx) {
         this._decodeSample('bgm');
@@ -823,9 +827,11 @@ export class SoundFX {
     if (this._bgmSrc) {
       const oldSrc = this._bgmSrc;
       this._bgmSrc = null;
-      setTimeout(() => {
+      this._bgmStopTimeout = setTimeout(() => {
+        this._bgmStopTimeout = null;
         try {
           oldSrc.stop();
+          oldSrc.disconnect();
         } catch {
           // already stopped
         }
@@ -900,6 +906,12 @@ export class SoundFX {
         if (trackPreview) this._activePreviewSources.add(handle);
         src.onended = () => {
           this._activePreviewSources.delete(handle);
+          try {
+            src.disconnect();
+            g.disconnect();
+          } catch {
+            // ignore
+          }
           if (onEnd) onEnd();
         };
         return handle;
@@ -1286,7 +1298,9 @@ export class SoundFX {
     lfo.start(now);
 
     this._windSource = src;
+    this._windFilter = filter;
     this._windLfo = lfo;
+    this._windLfoGain = lfoGain;
     this._windGain = g;
   }
 
@@ -1299,11 +1313,19 @@ export class SoundFX {
         this._windGain.gain.setTargetAtTime(0.0001, now, 0.08);
       }
       const src = this._windSource;
+      const filter = this._windFilter;
       const lfo = this._windLfo;
+      const lfoGain = this._windLfoGain;
+      const gain = this._windGain;
       setTimeout(() => {
         try {
           src.stop();
           lfo.stop();
+          src.disconnect();
+          filter?.disconnect();
+          lfo.disconnect();
+          lfoGain?.disconnect();
+          gain?.disconnect();
         } catch {
           // already stopped
         }
@@ -1312,7 +1334,9 @@ export class SoundFX {
       // ignore
     }
     this._windSource = null;
+    this._windFilter = null;
     this._windLfo = null;
+    this._windLfoGain = null;
     this._windGain = null;
   }
 
@@ -1906,5 +1930,12 @@ export class SoundFX {
     this._beep({ type: 'triangle', f0: 440, f1: 554.37, duration: 0.13, gain: 0.11 });
     this._beep({ type: 'triangle', f0: 554.37, f1: 659.25, duration: 0.14, gain: 0.11, delay: 0.11 });
     this._beep({ type: 'sine', f0: 659.25, f1: 880, duration: 0.22, gain: 0.12, delay: 0.22 });
+  }
+
+  playSplashEnter() {
+    // Subtle "lub-dub" Last Pulse heartbeat + warm confirm chime
+    this._beep({ type: 'sine', f0: 92, f1: 52, duration: 0.14, gain: 0.16, delay: 0 });
+    this._beep({ type: 'sine', f0: 112, f1: 58, duration: 0.16, gain: 0.14, delay: 0.15 });
+    this._beep({ type: 'triangle', f0: 330, f1: 493.88, duration: 0.26, gain: 0.08, delay: 0.16 });
   }
 }

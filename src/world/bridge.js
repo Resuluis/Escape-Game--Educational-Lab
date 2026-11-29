@@ -7,6 +7,7 @@ import {
   getTerrainHeight,
   setBridgeLowered,
 } from './terrain.js';
+import { disposeObject3D } from '../utils/dispose.js';
 
 export class RiverAndBridge {
   constructor(scene, colliders) {
@@ -375,37 +376,37 @@ export class RiverAndBridge {
   update(dt, time, particles, sound) {
     this.waterTime += dt;
 
-    // 1. Water surface wave & current ripples
-    const pos = this.waterMesh.geometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i);
-      const vz = pos.getZ(i);
-      const wave =
-        Math.sin(vx * 0.35 + this.waterTime * 2.8) * 0.08 +
-        Math.cos(vz * 0.65 - this.waterTime * 2.1) * 0.06;
-      pos.setY(i, this.waterBaseY[i] + wave);
-    }
-    this.waterMesh.geometry.computeVertexNormals();
-    this.waterMesh.geometry.attributes.position.needsUpdate = true;
-
-    // 2. Beacon idle bobbing & rotating
-    if (this.valveBeacon) {
-      if (this.isLowered) {
-        this.valveBeacon.visible = false;
-      } else {
-        this.valveBeacon.visible = true;
-        this.valveBeacon.position.y = 2.35 + Math.sin(time * 3.5) * 0.12;
-        this.valveBeacon.rotation.y += dt * 2.2;
+    // Skip visual-only water/beacon/light updates when river chunk is frustum-culled!
+    if (this.group.visible) {
+      // 1. Water surface wave & current ripples (flatShading uses screen-space dFdx/dFdy normals,
+      //    so computeVertexNormals() is completely unnecessary!)
+      const pos = this.waterMesh.geometry.attributes.position;
+      const baseY = this.waterBaseY;
+      const t1 = this.waterTime * 2.8;
+      const t2 = this.waterTime * 2.1;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vz = pos.getZ(i);
+        const wave =
+          Math.sin(vx * 0.35 + t1) * 0.08 +
+          Math.cos(vz * 0.65 - t2) * 0.06;
+        pos.setY(i, baseY[i] + wave);
       }
-    }
+      pos.needsUpdate = true;
 
-    // 3. Warning light blinking while bridge is raised
-    if (this.warningLightMat) {
-      if (this.isLowered) {
-        this.warningLightMat.emissive.setHex(0x10b981); // Solid safe green when open!
-        this.warningLightMat.color.setHex(0x10b981);
-        this.warningLightMat.emissiveIntensity = 1.0;
-      } else {
+      // 2. Beacon idle bobbing & rotating
+      if (this.valveBeacon) {
+        if (this.isLowered) {
+          this.valveBeacon.visible = false;
+        } else {
+          this.valveBeacon.visible = true;
+          this.valveBeacon.position.y = 2.35 + Math.sin(time * 3.5) * 0.12;
+          this.valveBeacon.rotation.y += dt * 2.2;
+        }
+      }
+
+      // 3. Warning light blinking while bridge is raised
+      if (this.warningLightMat && !this.isLowered) {
         const blink = Math.sin(time * 7) > 0 ? 1.8 : 0.2;
         this.warningLightMat.emissiveIntensity = blink;
       }
@@ -427,6 +428,13 @@ export class RiverAndBridge {
         this.isLowering = false;
         this.isLowered = true;
         this.valveSpinSpeed = 0;
+
+        if (this.valveBeacon) this.valveBeacon.visible = false;
+        if (this.warningLightMat) {
+          this.warningLightMat.color.setHex(0x10b981);
+          this.warningLightMat.emissive.setHex(0x10b981);
+          this.warningLightMat.emissiveIntensity = 1.0;
+        }
 
         // Bridge officially lowered: update terrain height logic!
         setBridgeLowered(true);
@@ -454,9 +462,15 @@ export class RiverAndBridge {
   }
 
   dispose() {
-    if (this.group && this.group.parent) {
-      this.group.parent.remove(this.group);
+    if (this.group) {
+      if (this.group.parent) {
+        this.group.parent.remove(this.group);
+      }
+      disposeObject3D(this.group);
     }
+    this.waterBaseY = null;
+    this.onBridgeSettled = null;
+    this.colliders = null;
     setBridgeLowered(false);
   }
 }

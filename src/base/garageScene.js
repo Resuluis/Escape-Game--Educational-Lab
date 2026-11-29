@@ -9,6 +9,17 @@ import {
   createCampfire,
   createWoodenFence,
 } from '../world/props.js';
+import { clearAndDisposeGroup, disposeObject3D } from '../utils/dispose.js';
+
+const EMPTY_PERKS = new Set();
+const IDLE_DRIVE_INPUT = Object.freeze({
+  forward: false,
+  backward: false,
+  left: false,
+  right: false,
+  sprint: false,
+  drift: false,
+});
 
 export const BASE_BOUNDS = {
   MIN_X: -22,
@@ -260,9 +271,7 @@ export class GarageBaseScene {
   }
 
   _clearStructure() {
-    while (this.structureGroup.children.length > 0) {
-      this.structureGroup.remove(this.structureGroup.children[0]);
-    }
+    clearAndDisposeGroup(this.structureGroup);
     this._structureColliders = [];
     this._flickerBulbs = [];
     this._rotatingBeacons = [];
@@ -276,7 +285,10 @@ export class GarageBaseScene {
   }
 
   rebuildBaseStage(level = 1) {
-    this.baseLevel = Math.max(1, Math.min(4, Math.floor(level)));
+    const targetLv = Math.max(1, Math.min(4, Math.floor(level)));
+    if (this._builtLevel === targetLv && this.structureGroup.children.length > 0) return;
+    this.baseLevel = targetLv;
+    this._builtLevel = targetLv;
     this._clearStructure();
 
     const g = this.structureGroup;
@@ -747,11 +759,9 @@ export class GarageBaseScene {
   updatePlayable(dt, camera, cameraRig, input, inVehicle) {
     this._tickAmbient(dt);
 
-    const driveInput = inVehicle
-      ? input
-      : { forward: false, backward: false, left: false, right: false, sprint: false, drift: false };
+    const driveInput = inVehicle ? input : IDLE_DRIVE_INPUT;
 
-    this.vehicle.update(dt, driveInput, inVehicle, this.colliders, new Set(), 0, this.elapsed, null);
+    this.vehicle.update(dt, driveInput, inVehicle, this.colliders, EMPTY_PERKS, 0, this.elapsed, null);
     // Keep battery topped off in safe home base yard
     this.vehicle.battery = this.vehicle.maxBattery;
     this.vehicle.hull = this.vehicle.maxHull;
@@ -759,7 +769,7 @@ export class GarageBaseScene {
     if (!inVehicle) {
       this.player.group.visible = true;
       if (this.player.headGroup) this.player.headGroup.visible = cameraRig.mode !== 'fp';
-      this.player.update(dt, input, cameraRig.mode, this.colliders, this.vehicle, new Set());
+      this.player.update(dt, input, cameraRig.mode, this.colliders, this.vehicle, EMPTY_PERKS);
       if (cameraRig.mode === 'fp') {
         cameraRig.updateHeadLookFromInput(dt, input);
       }
@@ -792,13 +802,17 @@ export class GarageBaseScene {
     if (viewState.cockpitPreview) {
       cameraRig.updateHeadLookFromInput(dt, input);
       const pose = this.vehicle.getCockpitPose(cameraRig.headYaw, cameraRig.headPitch);
-      camera.fov = 64;
-      camera.updateProjectionMatrix();
+      if (camera.fov !== 64) {
+        camera.fov = 64;
+        camera.updateProjectionMatrix();
+      }
       camera.position.copy(pose.eye);
       camera.lookAt(pose.look);
     } else if (viewState.wideOverview) {
-      camera.fov = 52;
-      camera.updateProjectionMatrix();
+      if (camera.fov !== 52) {
+        camera.fov = 52;
+        camera.updateProjectionMatrix();
+      }
       const sway = Math.sin(this.elapsed * 0.35) * 1.4;
       camera.position.set(8.5 + sway, 6.2, 13.5);
       camera.lookAt(-1.2, 1.8, -2.2);
@@ -806,8 +820,10 @@ export class GarageBaseScene {
       if (viewState.turntable && !viewState.dragging) {
         viewState.orbitYaw += dt * 0.42;
       }
-      camera.fov = 50;
-      camera.updateProjectionMatrix();
+      if (camera.fov !== 50) {
+        camera.fov = 50;
+        camera.updateProjectionMatrix();
+      }
       const horiz = Math.cos(viewState.orbitPitch) * viewState.orbitDist;
       const vert = Math.sin(viewState.orbitPitch) * viewState.orbitDist;
       const yaw = this.vehicle.yaw + viewState.orbitYaw;
@@ -825,6 +841,9 @@ export class GarageBaseScene {
   }
 
   dispose() {
+    this.particles?.dispose?.();
+    this.player?.dispose?.();
     this.vehicle?.dispose?.();
+    disposeObject3D(this.scene);
   }
 }

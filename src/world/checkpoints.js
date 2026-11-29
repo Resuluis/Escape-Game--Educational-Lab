@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CHECKPOINT_GATES, CHECKPOINT_RESTRICTIONS_ENABLED } from '../config.js';
 import { getRoadCenterX, getRoadYaw, getTerrainHeight } from './terrain.js';
+import { disposeObject3D } from '../utils/dispose.js';
 
 function createBarrierStripeTexture() {
   const canvas = document.createElement('canvas');
@@ -68,6 +69,18 @@ export class CheckpointGateManager {
     const hazardMat = new THREE.MeshStandardMaterial({ map: this._stripeTex, roughness: 0.55, flatShading: true });
     const boothMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.78, flatShading: true });
 
+    const baseGeo = new THREE.BoxGeometry(1.5, 1.3, 1.8);
+    const pillarGeo = new THREE.BoxGeometry(0.55, 5.4, 0.55);
+    const beamGeo = new THREE.BoxGeometry(13.2, 0.52, 0.55);
+    const signGeo = new THREE.PlaneGeometry(7.2, 1.7);
+    const lampGeo = new THREE.OctahedronGeometry(0.32, 0);
+    const boothGeo = new THREE.BoxGeometry(2.4, 2.6, 2.2);
+    const roofGeo = new THREE.BoxGeometry(2.8, 0.22, 2.6);
+    const armGeo = new THREE.BoxGeometry(11.4, 0.24, 0.2);
+    const blockGeo = new THREE.BoxGeometry(2.6, 1.15, 0.9);
+    this._sharedMats = [concreteMat, steelMat, hazardMat, boothMat];
+    this._sharedGeos = [baseGeo, pillarGeo, beamGeo, signGeo, lampGeo, boothGeo, roofGeo, armGeo, blockGeo];
+
     CHECKPOINT_GATES.forEach((cfg) => {
       const roadX = getRoadCenterX(cfg.z);
       const roadY = getTerrainHeight(roadX, cfg.z);
@@ -79,18 +92,18 @@ export class CheckpointGateManager {
 
       // Sağ ve sol ağır beton/çelik kapı kuleleri
       [-6.2, 6.2].forEach((px) => {
-        const base = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.3, 1.8), concreteMat);
+        const base = new THREE.Mesh(baseGeo, concreteMat);
         base.position.set(px, 0.65, 0);
         base.castShadow = true;
         base.receiveShadow = true;
-        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 5.4, 0.55), steelMat);
+        const pillar = new THREE.Mesh(pillarGeo, steelMat);
         pillar.position.set(px, 2.7, 0);
         pillar.castShadow = true;
         group.add(base, pillar);
       });
 
       // Üst köprü kirişi
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.52, 0.55), steelMat);
+      const beam = new THREE.Mesh(beamGeo, steelMat);
       beam.position.set(0, 5.25, 0);
       beam.castShadow = true;
       group.add(beam);
@@ -112,9 +125,9 @@ export class CheckpointGateManager {
         roughness: 0.6,
         flatShading: true,
       });
-      const signFront = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.7), signMat);
+      const signFront = new THREE.Mesh(signGeo, signMat);
       signFront.position.set(0, 5.25, 0.32);
-      const signBack = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.7), signMat);
+      const signBack = new THREE.Mesh(signGeo, signMat);
       signBack.position.set(0, 5.25, -0.32);
       signBack.rotation.y = Math.PI;
       group.add(signFront, signBack);
@@ -127,16 +140,16 @@ export class CheckpointGateManager {
         flatShading: true,
       });
       [-4.6, 4.6].forEach((bx) => {
-        const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), beaconMat);
+        const lamp = new THREE.Mesh(lampGeo, beaconMat);
         lamp.position.set(bx, 5.75, 0);
         group.add(lamp);
       });
 
       // Sağ tarafta küçük kontrol kulübesi
-      const booth = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.6, 2.2), boothMat);
+      const booth = new THREE.Mesh(boothGeo, boothMat);
       booth.position.set(8.4, 1.3, 0.2);
       booth.castShadow = true;
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.22, 2.6), steelMat);
+      const roof = new THREE.Mesh(roofGeo, steelMat);
       roof.position.set(8.4, 2.7, 0.2);
       group.add(booth, roof);
 
@@ -148,7 +161,7 @@ export class CheckpointGateManager {
         // Kaldırılabilir kırmızı-beyaz şeritli bariyer kolu (sol direkten döner)
         armPivot = new THREE.Group();
         armPivot.position.set(-5.7, 1.25, 0);
-        const armBar = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.24, 0.2), hazardMat);
+        const armBar = new THREE.Mesh(armGeo, hazardMat);
         armBar.position.set(5.7, 0, 0);
         armBar.castShadow = true;
         armPivot.add(armBar);
@@ -158,7 +171,7 @@ export class CheckpointGateManager {
         const cosY = Math.cos(yaw);
         const sinY = Math.sin(yaw);
         [-12.5, -9.2, 11.4, 14.8].forEach((lx) => {
-          const block = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.15, 0.9), concreteMat);
+          const block = new THREE.Mesh(blockGeo, concreteMat);
           block.position.set(lx, 0.58, 0);
           block.castShadow = true;
           group.add(block);
@@ -184,6 +197,7 @@ export class CheckpointGateManager {
         cfg,
         group,
         roadX,
+        roadY,
         z: cfg.z,
         armPivot,
         beaconMat,
@@ -241,11 +255,17 @@ export class CheckpointGateManager {
       // Bariyer kolu animasyonu
       if (g.armPivot) {
         const targetAngle = g.unlocked ? 1.32 : 0;
-        g.armPivot.rotation.z = THREE.MathUtils.lerp(g.armPivot.rotation.z, targetAngle, Math.min(1, dt * 4.5));
+        if (Math.abs(g.armPivot.rotation.z - targetAngle) > 0.002) {
+          g.armPivot.rotation.z = THREE.MathUtils.lerp(g.armPivot.rotation.z, targetAngle, Math.min(1, dt * 4.5));
+        } else {
+          g.armPivot.rotation.z = targetAngle;
+        }
       }
-      g.beaconMat.emissiveIntensity = g.unlocked
-        ? 1.8 + Math.sin(time * 4) * 0.4
-        : 1.5 + Math.abs(Math.sin(time * 7)) * 1.4;
+      if (g.group.visible && Math.abs(activePos.z - g.z) < 140) {
+        g.beaconMat.emissiveIntensity = g.unlocked
+          ? 1.8 + Math.sin(time * 4) * 0.4
+          : 1.5 + Math.abs(Math.sin(time * 7)) * 1.4;
+      }
 
       // Oyuncu kilidi açık kapıyı geçtiğinde gerçek Checkpoint kaydı al!
       if (g.unlocked && !g.saved && activePos.z <= g.z - 2.0) {
@@ -255,6 +275,32 @@ export class CheckpointGateManager {
         }
       }
     }
+  }
+
+  dispose() {
+    for (let i = 0; i < this.gates.length; i++) {
+      const g = this.gates[i];
+      if (g.group && g.group.parent) {
+        g.group.parent.remove(g.group);
+      }
+      if (g.signTexLocked) g.signTexLocked.dispose();
+      if (g.signTexOpen) g.signTexOpen.dispose();
+      if (g.signMat) g.signMat.dispose();
+      if (g.beaconMat) g.beaconMat.dispose();
+    }
+    if (this._sharedGeos) {
+      for (let i = 0; i < this._sharedGeos.length; i++) this._sharedGeos[i].dispose();
+      this._sharedGeos = [];
+    }
+    if (this._sharedMats) {
+      for (let i = 0; i < this._sharedMats.length; i++) this._sharedMats[i].dispose();
+      this._sharedMats = [];
+    }
+    if (this._stripeTex) {
+      this._stripeTex.dispose();
+      this._stripeTex = null;
+    }
+    this.gates = [];
   }
 
   /**

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getRoadCenterX, getTerrainHeight, isInWaterFeature } from '../world/terrain.js';
 import { createStylizedDogMesh } from './characterMeshes.js';
+import { disposeObject3D } from '../utils/dispose.js';
 
 const DOG_NAMES = ['Pamuk', 'Karabaş', 'Zeytin', 'Pati', 'Rüzgâr', 'Çakıl', 'Fındık', 'Cesur'];
 
@@ -18,12 +19,7 @@ export class PetDogManager {
   }
 
   _spawnStrays() {
-    this.strays.forEach((s) => this.scene.remove(s.group));
-    if (this.activePet && this.activePet.group) {
-      this.scene.remove(this.activePet.group);
-    }
-    this.strays = [];
-    this.activePet = null;
+    this.dispose();
 
     const pool = [...DOG_NAMES].sort(() => Math.random() - 0.5);
 
@@ -239,10 +235,16 @@ export class PetDogManager {
 
     // Yakın zombilerin köpeğe karşı saldırısı — zamanla canı azalır ve ölebilir!
     if (zombieManager && pet.hurtCooldown <= 0) {
-      for (const z of zombieManager.zombies) {
+      const zList = zombieManager.zombies;
+      for (let i = 0; i < zList.length; i++) {
+        const z = zList[i];
         if (z.state === 'dead' || z.state === 'ko' || z.state === 'stunned') continue;
-        const dzDist = Math.hypot(z.pos.x - pet.pos.x, z.pos.z - pet.pos.z);
-        if (dzDist <= z.radius + 1.15) {
+        const maxR = z.radius + 1.15;
+        const dx = z.pos.x - pet.pos.x;
+        if (Math.abs(dx) > maxR) continue;
+        const dz = z.pos.z - pet.pos.z;
+        if (Math.abs(dz) > maxR) continue;
+        if (dx * dx + dz * dz <= maxR * maxR) {
           const dmg = z.type === 'behemoth' ? 22 : z.type === 'zombie_dog' ? 14 : z.type === 'pyro' ? 15 : 10;
           pet.hp = Math.max(0, pet.hp - dmg);
           pet.hurtCooldown = 1.35;
@@ -266,5 +268,21 @@ export class PetDogManager {
 
     // Hasar flaşı görsel geri bildirimi
     pet.dogMesh.scale.setScalar(pet.hurtFlash > 0 ? 1.09 : 1.0);
+  }
+
+  dispose() {
+    for (let i = 0; i < this.strays.length; i++) {
+      const s = this.strays[i];
+      if (s.group) {
+        this.scene.remove(s.group);
+        disposeObject3D(s.group);
+      }
+    }
+    if (this.activePet && this.activePet.group) {
+      this.scene.remove(this.activePet.group);
+      disposeObject3D(this.activePet.group);
+    }
+    this.strays = [];
+    this.activePet = null;
   }
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markShared, markSharedMap } from '../utils/dispose.js';
 
 /**
  * Stilize Düşük Poligonlu (Low-Poly) Karakter Geometri Kitaplığı
@@ -34,7 +35,7 @@ function createSculptedHeadGeo(radius = 0.24, stretchY = 1.1, stretchZ = 1.0, de
   return geo;
 }
 
-const SHARED_GEO = {
+const SHARED_GEO = markSharedMap({
   humanHead: createSculptedHeadGeo(0.245, 1.12, 1.02, 0),
   zombieHead: createSculptedHeadGeo(0.26, 1.14, 1.04, 1.7),
   eyeBall: new THREE.IcosahedronGeometry(0.052, 1),
@@ -79,37 +80,71 @@ const SHARED_GEO = {
     g.translate(0, -0.54, 0);
     return g;
   })(),
+  zombieBrow: new THREE.CylinderGeometry(0.22, 0.22, 0.06, 6),
+  zombieJaw: new THREE.CylinderGeometry(0.15, 0.11, 0.14, 6),
+  zombieMouth: new THREE.CylinderGeometry(0.08, 0.06, 0.11, 6),
+  crawlerHump: new THREE.IcosahedronGeometry(0.3, 1),
+  howlerSac: new THREE.IcosahedronGeometry(0.22, 1),
+  dogTorso: new THREE.CylinderGeometry(0.21, 0.17, 0.84, 8),
+  dogSpine: new THREE.ConeGeometry(0.065, 0.22, 5),
+  dogLeg: new THREE.CylinderGeometry(0.065, 0.05, 0.44, 6),
+  dogSkull: new THREE.IcosahedronGeometry(0.2, 1),
+  dogSnout: new THREE.ConeGeometry(0.11, 0.28, 6),
+  dogEar: new THREE.ConeGeometry(0.06, 0.2, 5),
+  dogTail: new THREE.ConeGeometry(0.05, 0.34, 5),
   stunStar: new THREE.OctahedronGeometry(0.12, 0),
-};
+});
 
-const MAT_EYE_DARK = new THREE.MeshBasicMaterial({ color: 0x111827 });
-const MAT_EYE_WHITE = new THREE.MeshBasicMaterial({ color: 0xffffff });
-const MAT_PUPIL = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-const MAT_MOUTH = new THREE.MeshBasicMaterial({ color: 0x1e293b });
-const MAT_STUN_STAR = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-const MAT_BOOT = new THREE.MeshStandardMaterial({ color: 0x26211d, roughness: 0.9, flatShading: true });
-const MAT_BELT = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75, flatShading: true });
-const MAT_BUCKLE = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.45, metalness: 0.45, flatShading: true });
-const MAT_METAL = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.38, metalness: 0.62, flatShading: true });
-const MAT_PACK = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.68, flatShading: true });
-const MAT_CYAN_GLOW = new THREE.MeshStandardMaterial({
+const MAT_EYE_DARK = markShared(new THREE.MeshBasicMaterial({ color: 0x111827 }));
+const MAT_EYE_WHITE = markShared(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+const MAT_PUPIL = markShared(new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+const MAT_MOUTH = markShared(new THREE.MeshBasicMaterial({ color: 0x1e293b }));
+const MAT_STUN_STAR = markShared(new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+const MAT_BOOT = markShared(new THREE.MeshStandardMaterial({ color: 0x26211d, roughness: 0.9, flatShading: true }));
+const MAT_BELT = markShared(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75, flatShading: true }));
+const MAT_BUCKLE = markShared(new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.45, metalness: 0.45, flatShading: true }));
+const MAT_METAL = markShared(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.38, metalness: 0.62, flatShading: true }));
+const MAT_PACK = markShared(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.68, flatShading: true }));
+const MAT_CYAN_GLOW = markShared(new THREE.MeshStandardMaterial({
   color: 0x38f2ff,
   emissive: 0x22d3ee,
   emissiveIntensity: 1.35,
   flatShading: true,
-});
-const MAT_GREEN_GLOW = new THREE.MeshStandardMaterial({
+}));
+const MAT_GREEN_GLOW = markShared(new THREE.MeshStandardMaterial({
   color: 0x4ade80,
   emissive: 0x22c55e,
   emissiveIntensity: 1.3,
   flatShading: true,
-});
-const MAT_AMBER_GLOW = new THREE.MeshStandardMaterial({
+}));
+const MAT_AMBER_GLOW = markShared(new THREE.MeshStandardMaterial({
   color: 0xfde047,
   emissive: 0xf59e0b,
   emissiveIntensity: 1.35,
   flatShading: true,
-});
+}));
+
+const _SHARED_STD_MAT_CACHE = new Map();
+const _SHARED_BASIC_MAT_CACHE = new Map();
+
+function getSharedFlatMat(hex, roughness = 0.82, metalness = 0) {
+  const key = `${hex}_${roughness}_${metalness}`;
+  let m = _SHARED_STD_MAT_CACHE.get(key);
+  if (!m) {
+    m = markShared(new THREE.MeshStandardMaterial({ color: hex, roughness, metalness, flatShading: true }));
+    _SHARED_STD_MAT_CACHE.set(key, m);
+  }
+  return m;
+}
+
+function getSharedBasicMat(hex) {
+  let m = _SHARED_BASIC_MAT_CACHE.get(hex);
+  if (!m) {
+    m = markShared(new THREE.MeshBasicMaterial({ color: hex }));
+    _SHARED_BASIC_MAT_CACHE.set(hex, m);
+  }
+  return m;
+}
 
 function matFlat(hex, roughness = 0.76, metalness = 0) {
   return new THREE.MeshStandardMaterial({ color: hex, roughness, metalness, flatShading: true });
@@ -714,7 +749,7 @@ export function createPlayerMeshParts() {
   headGroup.add(skull, nose, eyeL, pupL, eyeR, pupR, hairBack, cap);
   group.add(headGroup);
 
-  return { group, legL, legR, armL, armR, torso, headGroup, jacketMat, packLightMat };
+  return { group, legL, legR, armL, armR, torso, headGroup, jacketMat, packLightMat, pupL, pupR };
 }
 
 /**
@@ -1210,16 +1245,14 @@ export function createZombieMeshParts(variant, standPivotY = 0.9) {
 
   const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.76, flatShading: true });
   const shirtMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.82, flatShading: true });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: pantsHex, roughness: 0.86, flatShading: true });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: variant.eye });
+  const pantsMat = getSharedFlatMat(pantsHex, 0.86, 0);
+  const eyeMat = getSharedBasicMat(variant.eye);
 
   const makeZombieLeg = (x) => {
     const leg = new THREE.Group();
     leg.position.set(x, 0.62 - standPivotY, 0);
     const thigh = new THREE.Mesh(SHARED_GEO.zombieLeg, pantsMat);
-    thigh.castShadow = true;
     const foot = new THREE.Mesh(SHARED_GEO.zombieFoot, MAT_BOOT);
-    foot.castShadow = true;
     leg.add(thigh, foot);
     return leg;
   };
@@ -1237,7 +1270,6 @@ export function createZombieMeshParts(variant, standPivotY = 0.9) {
     arm.rotation.x = Math.PI * 0.44;
     const shoulder = new THREE.Mesh(SHARED_GEO.shoulderJoint, shirtMat);
     const limb = new THREE.Mesh(SHARED_GEO.zombieArm, skinMat);
-    limb.castShadow = true;
     const claw = new THREE.Mesh(SHARED_GEO.hand, skinMat);
     claw.position.y = -0.52;
     claw.scale.set(0.95, 1.25, 0.95);
@@ -1253,11 +1285,11 @@ export function createZombieMeshParts(variant, standPivotY = 0.9) {
   skull.castShadow = true;
 
   // Belirgin kaş çıkıntısı ve açık çene
-  const brow = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 6), skinMat);
+  const brow = new THREE.Mesh(SHARED_GEO.zombieBrow, skinMat);
   brow.scale.set(1.0, 1.0, 0.6);
   brow.position.set(0, 0.11, -0.17);
 
-  const jaw = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.11, 0.14, 6), skinMat);
+  const jaw = new THREE.Mesh(SHARED_GEO.zombieJaw, skinMat);
   jaw.position.set(0, -0.2, -0.06);
 
   const eyeL = new THREE.Mesh(SHARED_GEO.eyeBall, eyeMat);
@@ -1271,7 +1303,7 @@ export function createZombieMeshParts(variant, standPivotY = 0.9) {
   const pupR = new THREE.Mesh(SHARED_GEO.pupil, MAT_PUPIL);
   pupR.position.set(0.11, 0.04, -0.262);
 
-  const mouth = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.11, 6), MAT_MOUTH);
+  const mouth = new THREE.Mesh(SHARED_GEO.zombieMouth, MAT_MOUTH);
   mouth.rotation.x = Math.PI / 2;
   mouth.position.set(0, -0.14, -0.21);
 
@@ -1293,8 +1325,8 @@ export function createZombieMeshParts(variant, standPivotY = 0.9) {
   if (variant.accessory === 'hunch') {
     // Crawler: Belirgin kambur sırt tümseği & pençeli uzun kollar
     const hump = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.3, 1),
-      new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.85, flatShading: true })
+      SHARED_GEO.crawlerHump,
+      getSharedFlatMat(0x3f6212, 0.85, 0)
     );
     hump.position.set(0, 1.15 - standPivotY, 0.16);
     hump.scale.set(1.08, 0.88, 1.12);
@@ -1307,7 +1339,7 @@ export function createZombieMeshParts(variant, standPivotY = 0.9) {
       emissiveIntensity: 1.1,
       flatShading: true,
     });
-    const sac = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 1), throatMat);
+    const sac = new THREE.Mesh(SHARED_GEO.howlerSac, throatMat);
     sac.position.set(0, 1.24 - standPivotY, -0.16);
     sac.scale.set(1.08, 0.86, 0.96);
     pivot.add(sac);
@@ -1476,6 +1508,8 @@ export function createZombieMeshParts(variant, standPivotY = 0.9) {
     armL,
     armR,
     head,
+    jaw,
+    mouth,
     stunStars,
     skinMat,
     shirtMat,
@@ -1506,18 +1540,18 @@ export function createZombieDogMeshParts(variant, standPivotY = 0.46) {
     roughness: 0.85,
     flatShading: true,
   });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: variant.eye || 0xfacc15 });
-  const spikeMat = matFlat(0x991b1b, 0.7);
+  const eyeMat = getSharedBasicMat(variant.eye || 0xfacc15);
+  const spikeMat = getSharedFlatMat(0x991b1b, 0.7, 0);
 
   // Low-slung mutated hound torso
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.17, 0.84, 8), skinMat);
+  const torso = new THREE.Mesh(SHARED_GEO.dogTorso, skinMat);
   torso.rotation.x = Math.PI / 2;
   torso.position.set(0, 0.04, 0);
   torso.castShadow = true;
 
   // Jagged dorsal infection spines along back
   for (let i = 0; i < 3; i++) {
-    const sp = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.22, 5), spikeMat);
+    const sp = new THREE.Mesh(SHARED_GEO.dogSpine, spikeMat);
     sp.position.set(0, 0.24, -0.22 + i * 0.22);
     sp.rotation.x = 0.25;
     pivot.add(sp);
@@ -1527,9 +1561,8 @@ export function createZombieDogMeshParts(variant, standPivotY = 0.46) {
   const makeHoundLeg = (x, z) => {
     const leg = new THREE.Group();
     leg.position.set(x, -0.02, z);
-    const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.05, 0.44, 6), shirtMat);
+    const limb = new THREE.Mesh(SHARED_GEO.dogLeg, shirtMat);
     limb.position.y = -0.22;
-    limb.castShadow = true;
     leg.add(limb);
     return leg;
   };
@@ -1541,9 +1574,9 @@ export function createZombieDogMeshParts(variant, standPivotY = 0.46) {
   // Snarling infected hound head facing -Z
   const head = new THREE.Group();
   head.position.set(0, 0.18, -0.48);
-  const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), skinMat);
+  const skull = new THREE.Mesh(SHARED_GEO.dogSkull, skinMat);
   skull.castShadow = true;
-  const snout = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 6), skinMat);
+  const snout = new THREE.Mesh(SHARED_GEO.dogSnout, skinMat);
   snout.rotation.x = -Math.PI / 2;
   snout.position.set(0, -0.04, -0.2);
   const eyeL = new THREE.Mesh(SHARED_GEO.eyeBall, eyeMat);
@@ -1551,7 +1584,7 @@ export function createZombieDogMeshParts(variant, standPivotY = 0.46) {
   eyeL.position.set(-0.09, 0.05, -0.16);
   const eyeR = eyeL.clone();
   eyeR.position.x = 0.09;
-  const earL = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 5), shirtMat);
+  const earL = new THREE.Mesh(SHARED_GEO.dogEar, shirtMat);
   earL.position.set(-0.14, 0.16, 0.02);
   earL.rotation.z = 0.35;
   const earR = earL.clone();
@@ -1569,7 +1602,7 @@ export function createZombieDogMeshParts(variant, standPivotY = 0.46) {
   stunStars.visible = false;
   head.add(skull, snout, eyeL, eyeR, earL, earR, stunStars);
 
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.34, 5), shirtMat);
+  const tail = new THREE.Mesh(SHARED_GEO.dogTail, shirtMat);
   tail.position.set(0, 0.12, 0.48);
   tail.rotation.x = 0.72;
 

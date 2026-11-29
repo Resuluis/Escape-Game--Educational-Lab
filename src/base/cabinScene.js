@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { PlayerCharacter } from '../entities/player.js';
 import { createScientistMeshParts } from '../entities/characterMeshes.js';
 import { ParticleSystem } from '../systems/particles.js';
+import { clearAndDisposeGroup, disposeObject3D } from '../utils/dispose.js';
+
+const EMPTY_PERKS = new Set();
 
 export const CABIN_BOUNDS = {
   MIN_X: -5.1,
@@ -62,7 +65,8 @@ export class CabinInteriorScene {
 
     this.roomLight = new THREE.PointLight(0xffcf87, 2.2, 22, 1.3);
     this.roomLight.position.set(0, 3.2, -0.4);
-    this.roomLight.castShadow = true;
+    // Avoid 6 cubemap shadow passes/frame on PointLight inside small static interior!
+    this.roomLight.castShadow = false;
     this.scene.add(this.roomLight);
 
     this.benchLight = new THREE.PointLight(0x38bdf8, 0.6, 12, 1.5);
@@ -94,13 +98,14 @@ export class CabinInteriorScene {
   }
 
   _clearGroup(grp) {
-    while (grp.children.length > 0) {
-      grp.remove(grp.children[0]);
-    }
+    clearAndDisposeGroup(grp);
   }
 
   rebuildStage(level = 1) {
-    this.baseLevel = Math.max(1, Math.min(4, Math.floor(level)));
+    const targetLv = Math.max(1, Math.min(4, Math.floor(level)));
+    if (this._builtLevel === targetLv && this.roomGroup.children.length > 0) return;
+    this.baseLevel = targetLv;
+    this._builtLevel = targetLv;
     const lv = this.baseLevel;
 
     this._clearGroup(this.roomGroup);
@@ -458,7 +463,7 @@ export class CabinInteriorScene {
    */
   updatePlayable(dt, camera, cameraRig, input) {
     this._tickInterior(dt, this.player.position);
-    this.player.update(dt, input, cameraRig.mode, this.colliders, null, new Set());
+    this.player.update(dt, input, cameraRig.mode, this.colliders, null, EMPTY_PERKS);
 
     const isFp = cameraRig.mode === 'fp';
     // Toggle ceiling & south-wall cutaway cleanly so 3P never collides behind ceiling
@@ -476,13 +481,19 @@ export class CabinInteriorScene {
     } else {
       const px = this.player.position.x;
       const pz = this.player.position.z;
-      const desiredEye = new THREE.Vector3(px * 0.55, 6.75, Math.min(8.6, pz + 6.45));
-      const desiredLook = new THREE.Vector3(px * 0.72, 1.05, Math.max(-3.0, pz - 1.55));
-      camera.fov = 52;
-      camera.near = 0.2;
-      camera.updateProjectionMatrix();
-      camera.position.lerp(desiredEye, Math.min(1, dt * 7.5));
-      camera.lookAt(desiredLook);
+      if (!this._camEye) {
+        this._camEye = new THREE.Vector3();
+        this._camLook = new THREE.Vector3();
+      }
+      this._camEye.set(px * 0.55, 6.75, Math.min(8.6, pz + 6.45));
+      this._camLook.set(px * 0.72, 1.05, Math.max(-3.0, pz - 1.55));
+      if (camera.fov !== 52 || camera.near !== 0.2) {
+        camera.fov = 52;
+        camera.near = 0.2;
+        camera.updateProjectionMatrix();
+      }
+      camera.position.lerp(this._camEye, Math.min(1, dt * 7.5));
+      camera.lookAt(this._camLook);
     }
   }
 
@@ -496,18 +507,30 @@ export class CabinInteriorScene {
     this.player.group.visible = false;
 
     const sway = Math.sin(this.elapsed * 0.45) * 0.28;
-    const eye = new THREE.Vector3(1.65 + sway, 2.25, 1.25);
-    const look = new THREE.Vector3(0.05, 1.38, -2.55);
-    camera.fov = 48;
-    camera.near = 0.2;
-    camera.updateProjectionMatrix();
-    camera.position.lerp(eye, Math.min(1, dt * 6));
-    camera.lookAt(look);
+    if (!this._camEye) {
+      this._camEye = new THREE.Vector3();
+      this._camLook = new THREE.Vector3();
+    }
+    this._camEye.set(1.65 + sway, 2.25, 1.25);
+    this._camLook.set(0.05, 1.38, -2.55);
+    if (camera.fov !== 48 || camera.near !== 0.2) {
+      camera.fov = 48;
+      camera.near = 0.2;
+      camera.updateProjectionMatrix();
+    }
+    camera.position.lerp(this._camEye, Math.min(1, dt * 6));
+    camera.lookAt(this._camLook);
   }
 
   spawnUpgradeCelebration() {
     const origin = new THREE.Vector3(0, 1.4, -1.8);
     this.particles.spawnBurst(origin, 0x38bdf8, 16);
     this.particles.spawnBurst(origin.clone().add(new THREE.Vector3(0, 0.4, 0)), 0xfacc15, 14);
+  }
+
+  dispose() {
+    this.particles?.dispose?.();
+    this.player?.dispose?.();
+    disposeObject3D(this.scene);
   }
 }

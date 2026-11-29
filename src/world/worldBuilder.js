@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CHECKPOINT_GATES, WORLD, ENCOUNTERS, TRADER_OUTPOSTS } from '../config.js';
+import { disposeObject3D } from '../utils/dispose.js';
 import {
   TERRAIN_ZONES,
   RIVER_CONFIG,
@@ -736,6 +737,10 @@ export function buildWorld(scene, options = {}) {
 
       tree.position.set(x, y - 0.18, tz);
       tree.rotation.y = rand() * Math.PI * 2;
+      // Only cast shadows for roadside/mid-range trees within directional shadow frustum reach
+      if (distFromEdge > 28) {
+        tree.castShadow = false;
+      }
       addToChunk(tree, tz);
 
       const treeRecord = {
@@ -1325,7 +1330,19 @@ export function cullWorldByCamera(world, camera, options = null) {
     _tmpSphere.radius = 125;
     options.bridge.group.visible = _frustum.intersectsSphere(_tmpSphere);
   }
+
+  if (options && options.checkpoints && options.checkpoints.gates) {
+    const gates = options.checkpoints.gates;
+    for (let i = 0; i < gates.length; i++) {
+      const g = gates[i];
+      _tmpSphere.center.set(g.roadX, g.roadY || 0, g.z);
+      _tmpSphere.radius = 22;
+      g.group.visible = _frustum.intersectsSphere(_tmpSphere);
+    }
+  }
 }
+
+const _tmpTreeQuat = new THREE.Quaternion();
 
 export function updateWorldProps(world, dt, elapsed) {
   if (!world) return;
@@ -1373,10 +1390,12 @@ export function updateWorldProps(world, dt, elapsed) {
     for (let i = 0; i < world.waterfalls.length; i++) {
       const wf = world.waterfalls[i];
       if (wf.chunk && !wf.chunk.group.visible) continue;
-      wf.foamStreaks.forEach((fs) => {
+      const streaks = wf.foamStreaks;
+      for (let j = 0; j < streaks.length; j++) {
+        const fs = streaks[j];
         const cyc = (elapsed * 0.95 + fs.phase) % 1;
         fs.mesh.position.y = (0.5 - cyc) * fs.height;
-      });
+      }
       if (wf.plungeFoam) {
         const pulse = 0.88 + Math.sin(elapsed * 6.5 + wf.phase) * 0.16;
         wf.plungeFoam.scale.setScalar(pulse);
@@ -1393,8 +1412,8 @@ export function updateTrees(trees, dt) {
       t.fallTimer = Math.min(1.0, t.fallTimer + dt * 2.2);
       const progress = Math.sin(t.fallTimer * Math.PI * 0.5);
       const angle = progress * 1.48;
-      const rot = new THREE.Quaternion().setFromAxisAngle(t.fallAxis, angle);
-      t.mesh.quaternion.multiplyQuaternions(rot, t.initialRot);
+      _tmpTreeQuat.setFromAxisAngle(t.fallAxis, angle);
+      t.mesh.quaternion.multiplyQuaternions(_tmpTreeQuat, t.initialRot);
       t.mesh.position.y = t.initialY - progress * 0.32;
     }
   }
@@ -1424,26 +1443,22 @@ export function resetTrees(trees, colliders) {
 export function disposeWorld(scene, world) {
   if (!world || !world.worldGroup) return;
   scene.remove(world.worldGroup);
-  world.worldGroup.traverse((obj) => {
-    if (obj.geometry) obj.geometry.dispose();
-  });
+  disposeObject3D(world.worldGroup);
 }
 
 function addChunkedInstancedFoliage(chunks, rand) {
   const grassGeo = new THREE.ConeGeometry(0.14, 0.72, 3);
   grassGeo.translate(0, 0.36, 0);
-  const grassMat = new THREE.MeshStandardMaterial({
+  const grassMat = new THREE.MeshLambertMaterial({
     color: 0x9ec934,
-    roughness: 0.85,
     flatShading: true,
   });
 
   const flowerGeo = new THREE.ConeGeometry(0.24, 0.12, 6);
   flowerGeo.rotateX(Math.PI);
   flowerGeo.translate(0, 0.56, 0);
-  const flowerMat = new THREE.MeshStandardMaterial({
+  const flowerMat = new THREE.MeshLambertMaterial({
     color: 0xffffff,
-    roughness: 0.7,
     flatShading: true,
   });
 

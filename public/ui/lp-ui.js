@@ -21,10 +21,52 @@
   ];
 
   const BITE_MS = 2800;
+  const SPLASH_EXIT_MS = 540;
   let typeTimer = null;
   let loadRaf = null;
+  let loadHideTimer = null;
+  let loadResolve = null;
+  let biteCloseTimer = null;
+  let biteEndTimer = null;
+  let splashDismissed = false;
+  let initialized = false;
 
   const UI = {
+    isSplashActive() {
+      const splash = $('#lp-splash');
+      return Boolean(splash && !splash.classList.contains('hidden') && !splashDismissed);
+    },
+
+    dismissSplash(onDone) {
+      const splash = $('#lp-splash');
+      const start = $('#start-overlay');
+      if (splashDismissed) {
+        if (typeof onDone === 'function') onDone();
+        return;
+      }
+      splashDismissed = true;
+
+      if (start) {
+        start.classList.remove('is-behind-splash');
+        start.removeAttribute('aria-hidden');
+        if (!start.classList.contains('hidden')) {
+          UI.setMenuPanel('play');
+        }
+      }
+
+      if (!splash || splash.classList.contains('hidden')) {
+        if (typeof onDone === 'function') onDone();
+        return;
+      }
+
+      splash.classList.add('is-exiting');
+      setTimeout(() => {
+        splash.classList.add('hidden');
+        splash.classList.remove('is-exiting');
+        if (typeof onDone === 'function') onDone();
+      }, SPLASH_EXIT_MS);
+    },
+
     setMenuPanel(name) {
       $$('[data-lp-panel]').forEach((b) => b.classList.toggle('is-active', b.dataset.lpPanel === name));
       $$('.lp-panel').forEach((p) => p.classList.toggle('is-active', p.dataset.panel === name));
@@ -73,7 +115,19 @@
         if (typeof onMidpoint === 'function') onMidpoint();
         return Promise.resolve();
       }
-      if (loadRaf) cancelAnimationFrame(loadRaf);
+      if (loadRaf) {
+        cancelAnimationFrame(loadRaf);
+        loadRaf = null;
+      }
+      if (loadHideTimer) {
+        clearTimeout(loadHideTimer);
+        loadHideTimer = null;
+      }
+      if (loadResolve) {
+        const prev = loadResolve;
+        loadResolve = null;
+        prev();
+      }
 
       const tipEl = $('#lp-load-tip', root);
       if (tipEl) {
@@ -86,6 +140,7 @@
       let didMid = false;
 
       return new Promise((resolve) => {
+        loadResolve = resolve;
         const tick = (now) => {
           const t = Math.min(1, (now - start) / Math.max(200, durationMs));
           // Smooth ease-out curve
@@ -99,8 +154,10 @@
             loadRaf = requestAnimationFrame(tick);
           } else {
             loadRaf = null;
-            setTimeout(() => {
+            loadHideTimer = setTimeout(() => {
+              loadHideTimer = null;
               root.classList.add('hidden');
+              if (loadResolve === resolve) loadResolve = null;
               resolve();
             }, 140);
           }
@@ -116,16 +173,30 @@
         if (typeof onClosed === 'function') onClosed();
         return Promise.resolve();
       }
+      if (biteCloseTimer) {
+        clearTimeout(biteCloseTimer);
+        biteCloseTimer = null;
+      }
+      if (biteEndTimer) {
+        clearTimeout(biteEndTimer);
+        biteEndTimer = null;
+      }
       el.classList.remove('is-playing');
       void el.offsetWidth;
       el.classList.add('is-playing');
-      if (typeof onClosed === 'function') setTimeout(onClosed, BITE_MS * 0.48);
-      return new Promise((resolve) =>
-        setTimeout(() => {
+      if (typeof onClosed === 'function') {
+        biteCloseTimer = setTimeout(() => {
+          biteCloseTimer = null;
+          onClosed();
+        }, BITE_MS * 0.48);
+      }
+      return new Promise((resolve) => {
+        biteEndTimer = setTimeout(() => {
+          biteEndTimer = null;
           el.classList.remove('is-playing');
           resolve();
-        }, BITE_MS)
-      );
+        }, BITE_MS);
+      });
     },
 
     /** Duraklatma yeniden başlatma onay kutusunu sıfırla */
@@ -140,6 +211,8 @@
     },
 
     init() {
+      if (initialized) return;
+      initialized = true;
       $$('[data-lp-panel]').forEach((btn) => {
         const go = () => UI.setMenuPanel(btn.dataset.lpPanel);
         btn.addEventListener('mouseenter', go);
@@ -184,7 +257,13 @@
       }
 
       UI.setLoading(0);
-      if ($('#start-overlay') && !$('#start-overlay').classList.contains('hidden')) {
+      if (UI.isSplashActive()) {
+        const start = $('#start-overlay');
+        if (start) {
+          start.classList.add('is-behind-splash');
+          start.setAttribute('aria-hidden', 'true');
+        }
+      } else if ($('#start-overlay') && !$('#start-overlay').classList.contains('hidden')) {
         UI.setMenuPanel('play');
       }
     },
