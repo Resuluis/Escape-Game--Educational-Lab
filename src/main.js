@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { WORLD, VEHICLE, VEHICLE_MODELS, VEHICLE_UPGRADES, VEHICLE_PART_META, PLAYER, HORDE, ZONES, BOTTLE, FIRE_RING, ZOMBIE_AI } from './config.js';
+import { WORLD, VEHICLE, VEHICLE_MODELS, VEHICLE_UPGRADES, VEHICLE_PART_META, PLAYER, HORDE, ZONES, BOTTLE, FIRE_RING, ZOMBIE_AI, getLevelConfig } from './config.js';
 import { SoundFX } from './audio.js';
 import { icon } from './ui/icons.js';
-import { buildWorld, updateTrees, resetTrees } from './world/worldBuilder.js';
+import { buildWorld, updateWorldProps, cullWorldByCamera, disposeWorld } from './world/worldBuilder.js';
 import { RiverAndBridge } from './world/bridge.js';
-import { RIVER_CONFIG, getDistanceToRoad, getTrailHalfWidth, getTerrainHeight } from './world/terrain.js';
+import { RIVER_CONFIG, getDistanceToRoad, getTrailHalfWidth, getTerrainHeight, getRoadCenterX, getRoadYaw } from './world/terrain.js';
 import { EscapeVehicle, createDetachedPartMesh } from './entities/vehicle.js';
 import { createSurvivorMeshParts } from './entities/characterMeshes.js';
 import { PlayerCharacter } from './entities/player.js';
@@ -17,6 +17,7 @@ import { TireTrackManager } from './systems/tireTracks.js';
 import { CameraRig } from './systems/cameraRig.js';
 import { FpMouseLook } from './systems/fpMouseLook.js';
 import { MinimapRadar } from './systems/minimap.js';
+import { TimeOfDaySystem, TIME_PRESETS, pickLevelTimeOfDay } from './systems/timeOfDay.js';
 import { IntroCinematic } from './systems/introCinematic.js';
 import {
   SkillLoadoutManager,
@@ -51,10 +52,14 @@ class VadiKacisiGame {
 
     // Scene & Atmosphere matching moodboard daylight haze
     this.scene = new THREE.Scene();
-    this.skyColor = new THREE.Color(ZONES[0].skyColor);
-    this.fogColor = new THREE.Color(ZONES[0].fogColor);
+    this.level = 1;
+    this.levelSeed = Math.floor(Math.random() * 0x7fffffff);
+    this.levelTimePreset = pickLevelTimeOfDay(this.level, this.levelSeed, null);
+    this.timeOfDay = new TimeOfDaySystem(this.levelTimePreset.t);
+    this.skyColor = this.timeOfDay.state.skyColor.clone();
+    this.fogColor = this.timeOfDay.state.fogColor.clone();
     this.scene.background = this.skyColor.clone();
-    this.scene.fog = new THREE.Fog(this.fogColor.getHex(), 68, 225);
+    this.scene.fog = new THREE.Fog(this.fogColor.getHex(), this.timeOfDay.state.fogNear, this.timeOfDay.state.fogFar);
 
     // Camera
     this.camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.2, 420);
@@ -79,12 +84,11 @@ class VadiKacisiGame {
     this.scene.add(this.sunLight.target);
 
     // Build Valley World + River & Drawbridge
-    this.world = buildWorld(this.scene);
+    this.world = buildWorld(this.scene, { level: this.level, seed: this.levelSeed });
     this.bridge = new RiverAndBridge(this.scene, this.world.colliders);
     this.particles = new ParticleSystem(this.scene);
     this.tireTracks = new TireTrackManager(this.scene);
     this.radar = new MinimapRadar(document.getElementById('minimap'));
-
     // Selected Garage configuration (persisted across runs)
     this.selectedModelId = 'pickup';
     this.selectedUpgrades = {
@@ -109,7 +113,8 @@ class VadiKacisiGame {
     this._attachVehicleCallbacks();
     this.player = new PlayerCharacter(this.scene);
     this.survivors = new SurvivorManager(this.scene, this.world.colliders);
-    this.zombies = new ZombieManager(this.scene, this.world.colliders);
+    this.zombies = new ZombieManager(this.scene, this.world.colliders, { autoSpawn: false });
+    this.zombies.spawnValleyZombies(this.world.colliders, { level: this.level, seed: this.levelSeed ^ 0x517cc1b7 });
     this.bottles = new BottleSystem(this.scene);
     this.fireRings = new FireRingSystem(this.scene);
     this._spawnOutpostFireRing();
@@ -173,10 +178,10 @@ class VadiKacisiGame {
     this.trackTimer = 0;
     this.chimneyTimer = 0;
     this.zombieVoiceTimer = 1.8;
+    this.waterfallMistTimer = 0;
+    this._propWarnCooldown = 0;
     this.currentZoneId = ZONES[0].id;
     this.currentZoneName = ZONES[0].name;
-
-    // Progression & Inventory
     this.reputation = 50;
     this.passengers = []; // { name, roleIcon, perk }
     this.perks = new Set();
@@ -209,6 +214,7 @@ class VadiKacisiGame {
       this._syncTitleKeyGrid();
     });
     this._bindEvents();
+    this._applyTimeLightingState(this.timeOfDay.state, 1.0);
 
     this.clock = new THREE.Clock();
     this._loop();
@@ -295,6 +301,12 @@ class VadiKacisiGame {
       pillSurface: document.getElementById('pill-surface'),
       partDamageStrip: document.getElementById('part-damage-strip'),
 
+      valLevel: document.getElementById('val-level'),
+      valFriction: document.getElementById('val-friction'),
+      valTimeClock: document.getElementById('val-time-clock'),
+      valTimePhase: document.getElementById('val-time-phase'),
+      timePlate: document.querySelector('.time-plate'),
+      pauseTimeBtns: Array.from(document.querySelectorAll('#pause-time-group .time-btn')),
       valRep: document.getElementById('val-rep'),
       btnCam: document.getElementById('btn-cam'),
       icoCam: document.getElementById('ico-cam'),
@@ -352,6 +364,7 @@ class VadiKacisiGame {
       esRank: document.getElementById('es-rank'),
       esTime: document.getElementById('es-time'),
       endLogList: document.getElementById('end-log-list'),
+      btnNextLevel: document.getElementById('btn-next-level'),
     };
   }
 
@@ -396,6 +409,8 @@ class VadiKacisiGame {
     document.getElementById('ico-pause-restart').innerHTML = icon('restart', 16);
     const pauseIntroIco = document.getElementById('ico-pause-intro');
     if (pauseIntroIco) pauseIntroIco.innerHTML = icon('play', 16);
+    const nextLvlIco = document.getElementById('ico-next-level');
+    if (nextLvlIco) nextLvlIco.innerHTML = icon('play', 16);
     document.getElementById('ico-restart').innerHTML = icon('restart', 16);
     document.getElementById('ico-end-garage').innerHTML = icon('garage', 16);
     document.getElementById('ico-garage-title').innerHTML = icon('garage', 20);
@@ -586,6 +601,9 @@ class VadiKacisiGame {
     const btnStartSkills = document.getElementById('btn-start-skills');
     if (btnStartSkills) btnStartSkills.addEventListener('click', () => this.openSkillsModal('title'));
     document.getElementById('btn-start-garage').addEventListener('click', () => this.openGarage('title'));
+    if (this.ui.btnNextLevel) {
+      this.ui.btnNextLevel.addEventListener('click', () => this.startNextLevel());
+    }
     document.getElementById('btn-restart').addEventListener('click', () => this.restartGame());
     document.getElementById('btn-end-garage').addEventListener('click', () => this.openGarage('ended'));
     this.ui.btnPause.addEventListener('click', () => this.togglePause());
@@ -631,6 +649,19 @@ class VadiKacisiGame {
         this.sound.setEngineMode('synth');
         this._syncPauseAudioUI();
         this.showToast('Motor sesi: Prosedürel EV Synth', 'audio');
+      });
+    }
+    if (this.ui.pauseTimeBtns && this.ui.pauseTimeBtns.length > 0) {
+      this.ui.pauseTimeBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const preset = this.timeOfDay.setPreset(btn.dataset.tod);
+          if (!preset) return;
+          this.levelTimePreset = preset;
+          this._applyTimeLightingState(this.timeOfDay.state, 1.0);
+          this._syncPauseTimeUI();
+          this._updateHUD(this.inVehicle ? this.vehicle.position : this.player.position);
+          this.showToast(`Günün Zamanı: ${preset.label} (${this.timeOfDay.state.clockStr})`, 'sun');
+        });
       });
     }
     this.ui.btnToggleCar.addEventListener('click', () => this.toggleVehicle());
@@ -1171,9 +1202,13 @@ class VadiKacisiGame {
     this._updateHUD(this.inVehicle ? this.vehicle.position : this.player.position);
 
     if (!this._introReturnToRun) {
-      // Carry forward gentle getaway momentum seamlessly out of the cinematic!
       this.vehicle.speed = 7.5;
-      this.showToast(`${this.vehicle.spec.name} yolda! Tahliye Tepesi 1160m ileride.`, 'car');
+      const lvCfg = getLevelConfig(this.level);
+      const tod = this.timeOfDay.state;
+      this.showToast(
+        `Seviye ${this.level} başladı! (${tod.label} · ${tod.clockStr} · Sürtünme x${lvCfg.frictionMult.toFixed(2)})`,
+        'car'
+      );
     } else {
       this.showToast('Kaçışa devam ediliyor.', 'car');
     }
@@ -1190,6 +1225,7 @@ class VadiKacisiGame {
       this.ui.pauseZone.textContent = `Bölge: ${this.currentZoneName}`;
       this._renderPauseCrew();
       this._syncPauseAudioUI();
+      this._syncPauseTimeUI();
       this.ui.pauseOverlay.classList.remove('hidden');
       this._syncPauseButton();
     } else if (this.state === 'paused') {
@@ -1232,6 +1268,15 @@ class VadiKacisiGame {
       this.ui.btnEngSample.classList.toggle('active', isSample);
       this.ui.btnEngSynth.classList.toggle('active', !isSample);
     }
+  }
+
+  _syncPauseTimeUI() {
+    if (!this.ui.pauseTimeBtns) return;
+    const curLabel = this.timeOfDay.state.label;
+    this.ui.pauseTimeBtns.forEach((btn) => {
+      const p = TIME_PRESETS.find((t) => t.id === btn.dataset.tod);
+      btn.classList.toggle('active', !!p && p.label === curLabel);
+    });
   }
 
   _renderSeatPips(animateNewCount = 0) {
@@ -1459,9 +1504,21 @@ class VadiKacisiGame {
     };
   }
 
-  restartGame() {
-    this.sound.unlock();
-    this._clearInput();
+  _rebuildLevelWorld({ level, seed, keepProgress = false }) {
+    this.level = Math.max(1, Math.floor(level));
+    this.levelSeed = seed !== undefined ? seed : Math.floor(Math.random() * 0x7fffffff);
+
+    if (this.bridge) this.bridge.dispose();
+    disposeWorld(this.scene, this.world);
+    this.world = buildWorld(this.scene, { level: this.level, seed: this.levelSeed });
+    this.bridge = new RiverAndBridge(this.scene, this.world.colliders);
+
+    const prevInv = keepProgress ? { ...this.inventory } : { battery: 1, scrap: 1, medkit: 1 };
+    const prevRep = keepProgress ? this.reputation : 50;
+    const prevHealth = keepProgress ? Math.min(PLAYER.MAX_HEALTH, Math.max(45, this.player.health + 35)) : PLAYER.MAX_HEALTH;
+    const prevHullRatio = keepProgress ? Math.min(1, Math.max(0.55, this.vehicle.hull / this.vehicle.maxHull + 0.35)) : 1;
+    const prevBatRatio = keepProgress ? Math.min(1, Math.max(0.65, this.vehicle.battery / this.vehicle.maxBattery + 0.45)) : 1;
+    const prevNitro = keepProgress ? Math.max(35, this.vehicle.nitro) : 25;
 
     this.scene.remove(this.vehicle.group);
     this.vehicle = new EscapeVehicle(this.scene, null, {
@@ -1469,35 +1526,25 @@ class VadiKacisiGame {
       upgrades: this.selectedUpgrades,
       paintHex: this.selectedPaintHex,
     });
+    this.vehicle.setPose(getRoadCenterX(WORLD.START_Z), WORLD.START_Z, getRoadYaw(WORLD.START_Z));
+    this.vehicle.hull = Math.round(this.vehicle.maxHull * prevHullRatio);
+    this.vehicle.battery = Math.round(this.vehicle.maxBattery * prevBatRatio);
+    this.vehicle.nitro = prevNitro;
     this._attachVehicleCallbacks();
 
     this.player.resetState();
+    this.player.health = prevHealth;
     this.player.hideInVehicle();
     this.bottles.clearAll();
     this.fireRings.clearAll();
     this._spawnOutpostFireRing();
-
-    resetTrees(this.world.destructibleTrees, this.world.colliders);
-    this.bridge.reset();
     this.tireTracks.clear();
 
-    this.world.pickups.forEach((p) => {
-      p.collected = false;
-      p.mesh.visible = true;
+    this.survivors.spawnAll(true);
+    this.zombies.spawnValleyZombies(this.world.colliders, {
+      level: this.level,
+      seed: (this.levelSeed ^ 0x517cc1b7) >>> 0,
     });
-    if (this.world.evStations) {
-      this.world.evStations.forEach((st) => {
-        st.used = false;
-        if (st.neonMat) {
-          st.neonMat.color.setHex(0x38f2ff);
-          st.neonMat.emissive.setHex(0x1bd4f5);
-          st.neonMat.emissiveIntensity = 1.6;
-        }
-      });
-    }
-
-    this.survivors.spawnAll(false);
-    this.zombies.spawnValleyZombies(this.world.colliders);
     this._mountShoutCallouts();
 
     this._clearDetachedParts();
@@ -1519,12 +1566,17 @@ class VadiKacisiGame {
     this.hordeZ = HORDE.START_Z;
     this.runTime = 0;
     this.zombieVoiceTimer = 1.8;
+    this.waterfallMistTimer = 0;
+    this._propWarnCooldown = 0;
     this.currentZoneId = ZONES[0].id;
+    this.levelTimePreset = pickLevelTimeOfDay(this.level, this.levelSeed, this.levelTimePreset ? this.levelTimePreset.id : null);
+    this.timeOfDay.setTime01(this.levelTimePreset.t);
+    this._applyTimeLightingState(this.timeOfDay.state, 1.0);
     this.currentZoneName = ZONES[0].name;
-    this.reputation = 50;
+    this.reputation = prevRep;
     this.passengers = [];
     this.perks.clear();
-    this.inventory = { battery: 1, scrap: 1, medkit: 1 };
+    this.inventory = prevInv;
     this.decisionLog = [];
     this.cameraRig.initialized = false;
 
@@ -1539,9 +1591,35 @@ class VadiKacisiGame {
     this._lastInVehicleUI = null;
     this._syncPauseButton();
     this._renderSeatPips();
-    this.showToast(`Yeni kaçış başladı (${this.vehicle.spec.name}).`, 'restart');
   }
 
+  restartGame() {
+    this.sound.unlock();
+    this._clearInput();
+    this._rebuildLevelWorld({
+      level: 1,
+      seed: Math.floor(Math.random() * 0x7fffffff),
+      keepProgress: false,
+    });
+    this.showToast(`Yeni rastgele vadi (Seviye 1 · ${this.vehicle.spec.name}) hazır!`, 'restart');
+  }
+
+  startNextLevel() {
+    this.sound.unlock();
+    this._clearInput();
+    const nextLv = this.level + 1;
+    this._rebuildLevelWorld({
+      level: nextLv,
+      seed: Math.floor(Math.random() * 0x7fffffff),
+      keepProgress: true,
+    });
+    const lvCfg = getLevelConfig(nextLv);
+    const tod = this.timeOfDay.state;
+    this.showToast(
+      `Seviye ${nextLv} başladı! ${tod.label} (${tod.clockStr}) · Sürtünme x${lvCfg.frictionMult.toFixed(2)}`,
+      'outpost'
+    );
+  }
   toggleCamera() {
     const mode = this.cameraRig.toggleMode();
     this.vehicle.setDriverVisible(this.inVehicle && mode !== 'fp');
@@ -1940,10 +2018,11 @@ class VadiKacisiGame {
 
   _spawnOutpostFireRing() {
     if (!this.world || !this.world.goalPos || !this.fireRings) return;
+    const gateZ = this.world.militaryBase ? this.world.militaryBase.gateZ + 4 : this.world.goalPos.z + 10;
     this.fireRings.createRing({
       x: this.world.goalPos.x,
-      z: this.world.goalPos.z - 5,
-      radius: FIRE_RING.RADIUS + 2.0,
+      z: gateZ,
+      radius: FIRE_RING.RADIUS + 2.5,
       permanent: true,
       isMapZone: true,
     });
@@ -2139,6 +2218,16 @@ class VadiKacisiGame {
     return null;
   }
 
+  _findNearbyGasStation(pos) {
+    if (!this.world.gasStations) return null;
+    for (const gs of this.world.gasStations) {
+      if (gs.used) continue;
+      const dist = Math.hypot(pos.x - gs.x, pos.z - gs.z);
+      if (dist <= gs.interactRadius) return gs;
+    }
+    return null;
+  }
+
   tryVehicleRepairContext() {
     if (this.state !== 'playing') return;
     if (this.inVehicle) {
@@ -2235,7 +2324,25 @@ class VadiKacisiGame {
       return;
     }
 
-    // 3. On-foot priority: carrying fallen part, picking up fallen part, or flipping overturned vehicle
+    // 2b. Classic Gas Station salvage (+1 Tamir Kiti, +35% Nitro & +25% Batarya)
+    const gasStation = this._findNearbyGasStation(focusPos);
+    if (gasStation) {
+      gasStation.used = true;
+      if (gasStation.neonMat) {
+        gasStation.neonMat.color.setHex(0x4b5563);
+        gasStation.neonMat.emissive.setHex(0x1f2937);
+        gasStation.neonMat.emissiveIntensity = 0.2;
+      }
+      this.inventory.scrap += 1;
+      this.vehicle.addNitro(35);
+      this.vehicle.battery = Math.min(this.vehicle.maxBattery, this.vehicle.battery + 25);
+      this.sound.playPickup();
+      const fxPos = new THREE.Vector3(gasStation.x, gasStation.y + 1.5, gasStation.z);
+      this.particles.spawnBurst(fxPos, 0xfacc15, 12);
+      this.spawnComicPopup(fxPos, '+1 TAMİR · +35 NİTRO', '#facc15');
+      this.showToast('Benzinlikten yakıt katkısı ve tamir kiti toplandı!', 'scrap');
+      return;
+    }
     if (!this.inVehicle && this._tryVehiclePartInteraction(false)) return;
 
     // 4. Survivor shelter encounter interaction
@@ -2753,9 +2860,15 @@ class VadiKacisiGame {
     else if (this.reputation >= 60) rank = 'Dengeli Lider';
     else if (this.reputation < 35) rank = 'Soğukkanlı Kaçak';
 
-    this.ui.endBadge.textContent = won ? 'TAHLİYE TAMAMLANDI' : 'KAÇIŞ KESİLDİ';
-    this.ui.endTitle.textContent = won ? "Tahliye Tepesi'ne Ulaştın" : 'Sürü Seni Durdurdu';
+    this.ui.endBadge.textContent = won ? `SEVİYE ${this.level} TAMAMLANDI` : `SEVİYE ${this.level} · KAÇIŞ KESİLDİ`;
+    this.ui.endTitle.textContent = won ? "Askeri Üs'e Ulaştın" : 'Sürü Seni Durdurdu';
     this.ui.endSubtitle.textContent = reason;
+
+    if (this.ui.btnNextLevel) {
+      this.ui.btnNextLevel.classList.toggle('hidden', !won);
+      const span = this.ui.btnNextLevel.querySelector('span:last-child');
+      if (span) span.textContent = `SONRAKİ SEVİYE (SEVİYE ${this.level + 1})`;
+    }
 
     this.ui.esRescued.textContent = `${this.passengers.length}`;
     this.ui.esRep.textContent = `${this.reputation}`;
@@ -2775,6 +2888,23 @@ class VadiKacisiGame {
     this.ui.endOverlay.classList.remove('hidden');
   }
 
+  _applyTimeLightingState(tod, blendRate = 1.0) {
+    this.skyColor.lerp(tod.skyColor, blendRate);
+    this.fogColor.lerp(tod.fogColor, blendRate);
+    this.scene.background.copy(this.skyColor);
+    this.scene.fog.color.copy(this.fogColor);
+    this.scene.fog.near = tod.fogNear;
+    this.scene.fog.far = tod.fogFar;
+    this.hemiLight.color.copy(tod.hemiSky);
+    this.hemiLight.groundColor.copy(tod.hemiGround);
+    this.hemiLight.intensity = tod.hemiIntensity;
+    this.sunLight.color.copy(tod.sunColor);
+    this.sunLight.intensity = tod.sunIntensity;
+    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.08, 1.2, tod.darkness * 0.85);
+    if (this.vehicle) this.vehicle.setEnvironmentTime(tod.darkness, tod.solarEfficiency, this.inVehicle);
+    if (this.player) this.player.setEnvironmentTime(tod.darkness);
+  }
+
   _updateZoneAtmosphere(dt, z) {
     const zone = ZONES.find((zn) => z <= zn.fromZ && z > zn.toZ) || ZONES[ZONES.length - 1];
     if (zone.id !== this.currentZoneId) {
@@ -2782,10 +2912,29 @@ class VadiKacisiGame {
       this.currentZoneName = zone.name;
       this.showToast(`Yeni Bölge: ${zone.name} — ${zone.subtitle}`, 'ranger');
     }
-    this.skyColor.lerp(new THREE.Color(zone.skyColor), Math.min(1, dt * 1.4));
-    this.fogColor.lerp(new THREE.Color(zone.fogColor), Math.min(1, dt * 1.4));
+    const tod = this.timeOfDay.update(dt);
+    const zoneTint = zone.id === 'horde-pass' ? (1 - tod.darkness * 0.72) * 0.22 : 0;
+    const targetSky = tod.skyColor.clone();
+    const targetFog = tod.fogColor.clone();
+    if (zoneTint > 0.01) {
+      targetSky.lerp(new THREE.Color(zone.skyColor), zoneTint);
+      targetFog.lerp(new THREE.Color(zone.fogColor), zoneTint);
+    }
+    const rate = Math.min(1, dt * 3.0);
+    this.skyColor.lerp(targetSky, rate);
+    this.fogColor.lerp(targetFog, rate);
     this.scene.background.copy(this.skyColor);
     this.scene.fog.color.copy(this.fogColor);
+    this.scene.fog.near = tod.fogNear;
+    this.scene.fog.far = tod.fogFar;
+    this.hemiLight.color.copy(tod.hemiSky);
+    this.hemiLight.groundColor.copy(tod.hemiGround);
+    this.hemiLight.intensity = tod.hemiIntensity;
+    this.sunLight.color.copy(tod.sunColor);
+    this.sunLight.intensity = tod.sunIntensity;
+    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.08, 1.2, tod.darkness * 0.85);
+    this.vehicle.setEnvironmentTime(tod.darkness, tod.solarEfficiency, this.inVehicle && !this.doorAnim);
+    this.player.setEnvironmentTime(tod.darkness);
     return zone;
   }
 
@@ -3056,9 +3205,23 @@ class VadiKacisiGame {
       this.ui.pillSurface.textContent = `${surfName} x${this.player.currentTerrainMult.toFixed(2)}`;
       this.ui.pillSurface.className = `foot-pill ${this.player.currentTerrainMult < 0.8 ? 'is-alert' : ''}`;
     }
+    const lvCfg = getLevelConfig(this.level);
+    if (this.ui.valLevel) this.ui.valLevel.textContent = `SEVİYE ${this.level}`;
+    if (this.ui.valFriction) this.ui.valFriction.textContent = `x${lvCfg.frictionMult.toFixed(2)}`;
+    if (this.ui.valTimeClock && this.ui.valTimePhase) {
+      const tod = this.timeOfDay.state;
+      this.ui.valTimeClock.textContent = tod.clockStr;
+      this.ui.valTimePhase.textContent = tod.label;
+      if (this.ui.timePlate) {
+        this.ui.timePlate.classList.toggle('is-night', tod.darkness >= 0.65);
+        this.ui.timePlate.classList.toggle('is-sunset', tod.darkness >= 0.25 && tod.darkness < 0.65);
+      }
+    }
+
     // Top-right Reputation
     this.ui.valRep.textContent = `${this.reputation}`;
-    const distToGoal = Math.max(0, Math.round(focusPos.z - WORLD.GOAL_Z));
+    const goalTargetZ = this.world?.militaryBase?.enterZ ?? WORLD.GOAL_Z;
+    const distToGoal = Math.max(0, Math.round(focusPos.z - goalTargetZ));
     this.ui.goalDist.textContent = `${distToGoal}m`;
     const hordeGap = Math.max(0, Math.round(this.hordeZ - focusPos.z));
     this.ui.hordeDist.textContent = `${hordeGap}m`;
@@ -3069,6 +3232,7 @@ class VadiKacisiGame {
 
     const nearEnc = this.survivors.findNearbyEncounter(focusPos, 17);
     const nearEV = this._findNearbyEVStation(focusPos);
+    const nearGas = this._findNearbyGasStation(focusPos);
     const nearPart = !this.inVehicle && !this.carryingPart
       ? this.detachedParts.find(
           (dp) => Math.hypot(this.player.position.x - dp.pos.x, this.player.position.z - dp.pos.z) < 3.6
@@ -3093,6 +3257,9 @@ class VadiKacisiGame {
     } else if (nearEV) {
       this.ui.contextPrompt.innerHTML = `${icon('battery', 16)}<span>EV Dolum İstasyonu — [F] Hızlı Şarj (+%${nearEV.chargeAmount})</span>`;
       this.ui.contextPrompt.classList.remove('hidden');
+    } else if (nearGas) {
+      this.ui.contextPrompt.innerHTML = `${icon('scrap', 16)}<span>Benzinlik — [F] Acil Yakıt &amp; Tamir Kiti Al</span>`;
+      this.ui.contextPrompt.classList.remove('hidden');
     } else if (nearEnc) {
       this.ui.contextPrompt.innerHTML = `${icon(nearEnc.cfg.roleIcon, 16)}<span>${nearEnc.cfg.name} sesleniyor — [F] Konuş veya yaklaş</span>`;
       this.ui.contextPrompt.classList.remove('hidden');
@@ -3114,16 +3281,18 @@ class VadiKacisiGame {
 
     this.elapsedTime += dt;
 
-    this.world.animatedFlames.forEach((fl, i) => {
+    for (let i = 0; i < this.world.animatedFlames.length; i++) {
+      const fl = this.world.animatedFlames[i];
+      if (fl.parent && fl.parent.parent && !fl.parent.parent.visible) continue;
       fl.scale.y = 0.85 + Math.sin(this.elapsedTime * 11 + i) * 0.22;
       fl.rotation.y += dt * 2.5;
-    });
-    this.world.pickups.forEach((p, i) => {
-      if (p.collected) return;
+    }
+    for (let i = 0; i < this.world.pickups.length; i++) {
+      const p = this.world.pickups[i];
+      if (p.collected || (p.mesh.parent && !p.mesh.parent.visible)) continue;
       p.mesh.position.y = p.baseY + Math.sin(this.elapsedTime * 2.8 + i) * 0.16;
       p.mesh.rotation.y += dt * 1.1;
-    });
-    this.survivors.update(dt, this.elapsedTime);
+    }
     this.bridge.update(dt, this.elapsedTime, this.particles, this.sound);
 
     const focusPos = this.inVehicle ? this.vehicle.position : this.player.position;
@@ -3276,6 +3445,8 @@ class VadiKacisiGame {
         this.cameraRig.updateHeadLookFromInput(dt, this.input);
       }
 
+      const levelCfg = getLevelConfig(this.level);
+      if (this._propWarnCooldown > 0) this._propWarnCooldown = Math.max(0, this._propWarnCooldown - dt);
       const driveInput =
         this.inVehicle && !this.doorAnim
           ? {
@@ -3305,6 +3476,32 @@ class VadiKacisiGame {
         this.passengers.length,
         this.elapsedTime,
         {
+          onPropBreak: (prop, smashed, reason) => {
+            if (smashed) {
+              this.sound.playCarCrash(0.65);
+              this.sound.playBonk();
+              this.cameraRig.shake(0.32, 0.16);
+              this.particles.spawnBurst(prop.mesh.position, prop.debrisColor || 0xfacc15, 10);
+              const tagMap = {
+                wreck_car: 'HURDA UÇTU!',
+                spike_barricade: 'BARİKAT PARÇALANDI!',
+                chained_gate: 'ZİNCİR KOPTU!',
+                log_blockade: 'KÜTÜK PARÇALANDI!',
+                boulder: 'KAYA DAĞILDI!',
+                oil_barrels: 'VARİLLER UÇTU!',
+                crate_barricade: 'SANDIKLAR KIRILDI!',
+              };
+              this.spawnComicPopup(prop.mesh.position, tagMap[prop.kind] || 'PARÇALANDI!', '#facc15');
+            } else {
+              this.sound.playCarCrash(0.5);
+              this.cameraRig.shake(0.26, 0.14);
+              if (reason && this._propWarnCooldown <= 0) {
+                this._propWarnCooldown = 1.4;
+                this.spawnComicPopup(prop.mesh.position, 'YÜKSELTME LAZIM!', '#f28b7c');
+                this.showToast(reason, 'wrench');
+              }
+            }
+          },
           onCrashImpact: (impactSpd, zone) => {
             this.sound.playCarCrash(THREE.MathUtils.clamp(impactSpd / 14, 0.55, 1.25));
             this.cameraRig.shake(0.5, 0.22);
@@ -3314,7 +3511,6 @@ class VadiKacisiGame {
             const intensity = THREE.MathUtils.clamp(impactSpd / 16, 0.45, 1.2);
             this.sound.playCarCrash(intensity);
             this.cameraRig.shake(0.26 * intensity, 0.14);
-            // High-speed valley crashes deal directional part damage (balanced so light bumps stay fun)
             if (impactSpd > 10.5) {
               this._applyImpactPartDamage(impactSpd * 0.85, zone);
             }
@@ -3358,9 +3554,9 @@ class VadiKacisiGame {
             this.spawnComicPopup(this.vehicle.position, 'ARAÇ DÜZELDİ!', '#a7de63');
             this.showToast('Araç tekerleklerine oturdu! Ekip geri bindi.', 'flip');
           },
-        }
+        },
+        levelCfg.frictionMult
       );
-
       if (this.vehicle.flipAnim && this.flipHelpers.length > 0) {
         const pump = Math.sin(this.elapsedTime * 12) * 0.24;
         this.flipHelpers.forEach((h) => {
@@ -3401,9 +3597,17 @@ class VadiKacisiGame {
       });
       this.fireRings.update(dt, this.elapsedTime, this.particles);
 
-      updateTrees(this.world.destructibleTrees, dt);
+      updateWorldProps(this.world, dt, this.elapsedTime);
+      this.waterfallMistTimer -= dt;
+      if (this.waterfallMistTimer <= 0 && this.world.waterfalls) {
+        this.waterfallMistTimer = 0.18;
+        for (const wf of this.world.waterfalls) {
+          if (Math.abs(wf.pos.z - focusPos.z) < 95) {
+            this.particles.spawnWaterSplash(wf.pos, 2);
+          }
+        }
+      }
       this.tireTracks.update(dt, this.vehicle);
-
       if (this.inVehicle && this.vehicle.nitroActive) {
         this.nitroFlameTimer -= dt;
         if (this.nitroFlameTimer <= 0) {
@@ -3502,7 +3706,7 @@ class VadiKacisiGame {
       }
 
       const progress = THREE.MathUtils.clamp((WORLD.START_Z - focusPos.z) / (WORLD.START_Z - WORLD.GOAL_Z), 0, 1);
-      const hordeSpeed = HORDE.BASE_SPEED + progress * HORDE.SPEED_PER_PROGRESS;
+      const hordeSpeed = (HORDE.BASE_SPEED + progress * HORDE.SPEED_PER_PROGRESS) * levelCfg.hordeSpeedMult;
       this.hordeZ -= hordeSpeed * dt;
       if (this.hordeZ - focusPos.z > HORDE.MAX_CATCHUP_GAP) {
         this.hordeZ = focusPos.z + HORDE.MAX_CATCHUP_GAP;
@@ -3515,7 +3719,7 @@ class VadiKacisiGame {
         this.vehicle,
         this.world.colliders,
         this.hordeZ,
-        zone.zombieSpeedMult,
+        zone.zombieSpeedMult * levelCfg.zombieSpeedMult,
         {
           onHowlerScream: (howler, howlRadius, alertedCount) => {
             this.sound.playHowlerScream();
@@ -3705,11 +3909,15 @@ class VadiKacisiGame {
       const effMaxSpd = this.vehicle.getEffectiveStats().maxSpeed;
       this.sound.updateEngine((this.vehicle.speed / effMaxSpd) * (this.vehicle.nitroActive ? 1.25 : 1), this.inVehicle && !this.vehicle.broken, true);
 
-      // Win / Loss Checks: Vehicle breakdown forces you on foot — ONLY player health <= 0 ends the run!
-      if (focusPos.z <= WORLD.GOAL_Z + 3) {
+      // Win / Loss Checks: Player must enter inside the Military Base gates to finish the level!
+      const mb = this.world.militaryBase;
+      const insideMilBase = mb
+        ? focusPos.z <= mb.enterZ && focusPos.z >= mb.minZ && Math.abs(focusPos.x - mb.centerX) <= mb.halfW
+        : focusPos.z <= WORLD.GOAL_Z - 2;
+      if (insideMilBase) {
         const finishNote = this.inVehicle
-          ? `Tahliye kapısından pickup'ınla başarıyla geçtin. ${this.passengers.length} yolcuyu güvenli bölgeye ulaştırdın.`
-          : `Son etabı yaya tamamlayarak Tahliye Tepesi'ne ulaştın! ${this.passengers.length > 0 ? `Tahliye ekibi gerideki ${this.passengers.length} yolcun için kurtarma aracı çıkardı.` : ''}`;
+          ? `Askeri üs kapısından aracınla içeri girdin. ${this.passengers.length} yolcuyu güvenli karargaha ulaştırdın.`
+          : `Son etabı yaya tamamlayarak Askeri Üs karargahına giriş yaptın! ${this.passengers.length > 0 ? `Tahliye ekibi gerideki ${this.passengers.length} yolcun için kurtarma aracı çıkardı.` : ''}`;
         this.endGame(true, finishNote);
       } else if (this.player.health <= 0) {
         this.endGame(
@@ -3730,6 +3938,8 @@ class VadiKacisiGame {
         scoutBonus: this.perks.has('scout'),
         bridge: this.bridge,
         evStations: this.world.evStations,
+        gasStations: this.world.gasStations,
+        secondaryBridges: this.world.secondaryBridges,
       });
     } else {
       this.sound.updateEngine(0, false, false);
@@ -3740,10 +3950,14 @@ class VadiKacisiGame {
 
     this.particles.update(dt);
 
-    this.sunLight.position.set(focusPos.x + 42, focusPos.y + 68, focusPos.z + 36);
+    const tod = this.timeOfDay.state;
+    this.sunLight.position.set(
+      focusPos.x + tod.sunDirX * 85,
+      focusPos.y + tod.sunDirY * 85,
+      focusPos.z + tod.sunDirZ * 85
+    );
     this.sunLight.target.position.set(focusPos.x, focusPos.y, focusPos.z - 14);
     this.sunLight.target.updateMatrixWorld();
-
     if (this.state === 'title') {
       const angle = Math.sin(this.elapsedTime * 0.28) * 0.55;
       this.camera.position.set(
@@ -3781,7 +3995,16 @@ class VadiKacisiGame {
     const mirrorFps =
       (this.state === 'playing' && this.inVehicle && this.cameraRig.mode === 'fp') ||
       (this.state === 'garage' && this.garageCockpitPreview);
-    this.vehicle.updateMirrors(this.renderer, this.scene, mirrorFps);
+    const cullOpts = {
+      encounters: this.survivors.encounters,
+      zombies: this.zombies.zombies,
+      bridge: this.bridge,
+    };
+    if (mirrorFps) {
+      cullWorldByCamera(this.world, this.camera, { ...cullOpts, mirrorRearZ: this.vehicle.position.z });
+      this.vehicle.updateMirrors(this.renderer, this.scene, true);
+    }
+    cullWorldByCamera(this.world, this.camera, cullOpts);
     this.renderer.render(this.scene, this.camera);
   }
 }

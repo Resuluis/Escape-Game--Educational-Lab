@@ -5,16 +5,31 @@ export const WORLD = {
   GOAL_Z: -1160,         // Safe Outpost (Tahliye Tepesi) location
   START_Z: -10,
   ROAD_HALF_WIDTH: 4.8,  // Narrow organic rural forest trail (patika)
-  VALLEY_HALF_WIDTH: 110, // Expanded valley specification from map team
-  MAX_X_OFFSET: 52,      // Clamped inside playable canyon floor (terrain walls rise beyond ~25m)
+  VALLEY_HALF_WIDTH: 190, // Wide scenic valley floor with foothills & side trails
+  MAX_X_OFFSET: 105,     // Clamped inside widened valley floor
 };
 
-// Three parallel path types that merge at the river bridge
-export const PATH_TYPES = {
-  CLIFF: { label: 'Uçurum Kenarı', xOffset: -32, halfW: 3.5, speedMult: 1.15, danger: true },
-  MAIN: { label: 'Ana Patika', xOffset: 0, halfW: 4.8, speedMult: 1.00, danger: false },
-  FOREST: { label: 'Dar Orman Yolu', xOffset: +28, halfW: 3.0, speedMult: 0.80, danger: false },
+// Side trail & main trail archetypes
+export const SIDE_TRAIL_TYPES = {
+  foothill: { label: 'Dağ Eteği Patikası', speedMult: 0.94, danger: true },
+  forest: { label: 'Orman Yan Patikası', speedMult: 0.86, danger: false },
+  service: { label: 'Bozuk Servis Yolu', speedMult: 0.90, danger: true },
 };
+
+// Progressive difficulty & friction scaling across procedural levels
+export function getLevelConfig(level = 1) {
+  const lv = Math.max(1, Math.floor(level));
+  const step = lv - 1;
+  return {
+    level: lv,
+    frictionMult: Math.min(1.75, 1.0 + step * 0.14),       // Surface drag / rolling friction multiplier
+    slopeAmp: Math.min(1.7, 1.0 + step * 0.14),            // Hill & dip vertical relief scale
+    hazardDensity: Math.min(2.1, 1.0 + step * 0.22),       // Mud, pothole & broken road frequency
+    obstacleDensity: Math.min(2.2, 1.0 + step * 0.24),     // Destructible & upgrade-gated obstacles
+    zombieSpeedMult: Math.min(1.45, 1.0 + step * 0.08),    // Zombie movement speed scaling
+    hordeSpeedMult: Math.min(1.55, 1.0 + step * 0.10),     // Pursuing horde pressure scaling
+  };
+}
 
 export const VEHICLE = {
   MAX_SPEED: 25.0,

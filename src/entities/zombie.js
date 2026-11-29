@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { ENCOUNTERS, FIRE_RING, WORLD, ZOMBIE_AI } from '../config.js';
-import { getRoadCenterX, getTerrainHeight, getTrailHalfWidth, RIVER_CONFIG } from '../world/terrain.js';
+import {
+  getRoadCenterX,
+  getTerrainHeight,
+  getTrailHalfWidth,
+  RIVER_CONFIG,
+  getLevelEncounterConfigs,
+  getSideTrails,
+  getSideTrailPoint,
+  isInWaterFeature,
+} from '../world/terrain.js';
 import { testCircleVsVehicleOBB } from './vehicle.js';
 import {
   BaseZombie,
@@ -105,26 +114,32 @@ export class ZombieManager {
     return count;
   }
 
-  spawnValleyZombies(worldColliders = []) {
+  spawnValleyZombies(worldColliders = [], options = {}) {
     this.clearAll();
 
-    let seed = 918273;
+    const level = Math.max(1, Math.floor(options.level || 1));
+    let seed = (options.seed !== undefined ? options.seed : 918273) >>> 0 || 918273;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     };
 
+    const levelEncs = getLevelEncounterConfigs();
+    const encList = levelEncs && levelEncs.length > 0 ? levelEncs.map((ec) => ec.cfg) : ENCOUNTERS;
+
     const nearEncounter = (x, z) => {
-      for (const enc of ENCOUNTERS) {
+      for (const enc of encList) {
         const ex = this._getRoadCenterX(enc.z) + enc.sideOffset;
         if ((x - ex) ** 2 + (z - enc.z) ** 2 < 9.5 * 9.5) return true;
       }
       return false;
     };
 
+    const extraChance = Math.min(0.45, (level - 1) * 0.12);
     for (let z = -56; z > WORLD.GOAL_Z + 44; z -= 18) {
       const progress = Math.min(1, Math.abs(z) / Math.abs(WORLD.GOAL_Z));
-      const count = progress < 0.33 ? 1 : progress < 0.7 ? (rand() < 0.65 ? 2 : 1) : 2 + (rand() < 0.5 ? 1 : 0);
+      let count = progress < 0.33 ? 1 : progress < 0.7 ? (rand() < 0.65 ? 2 : 1) : 2 + (rand() < 0.5 ? 1 : 0);
+      if (rand() < extraChance) count += 1;
 
       for (let i = 0; i < count; i++) {
         const zz = z + (rand() - 0.5) * 14;
@@ -140,19 +155,33 @@ export class ZombieManager {
         }
 
         if (nearEncounter(x, zz)) continue;
-        if (Math.abs(zz - RIVER_CONFIG.Z) < RIVER_CONFIG.HALF_WIDTH + 3.0) continue;
+        if (isInWaterFeature(x, zz, 2.8)) continue;
 
         let typeId = ['crawler', 'casual', 'worker', 'office'][Math.floor(rand() * 4)];
-        if (progress > 0.2 && rand() < 0.22) typeId = 'howler';
-        else if (progress > 0.28 && rand() < 0.26) typeId = 'runner';
-        if (progress > 0.52 && rand() < 0.2) typeId = 'behemoth';
-        else if (progress > 0.6 && rand() < 0.18) typeId = 'bruiser';
+        if (progress > 0.16 && rand() < 0.22 + extraChance * 0.25) typeId = 'howler';
+        else if (progress > 0.24 && rand() < 0.26 + extraChance * 0.3) typeId = 'runner';
+        if (progress > 0.45 && rand() < 0.2 + extraChance * 0.25) typeId = 'behemoth';
+        else if (progress > 0.55 && rand() < 0.18 + extraChance * 0.2) typeId = 'bruiser';
 
         this._addZombie(x, zz, typeId, false, rand() * Math.PI * 2, worldColliders);
       }
     }
 
-    ENCOUNTERS.forEach((enc, idx) => {
+    // Side trail patrols & ambushes
+    const sideTrails = getSideTrails();
+    for (const st of sideTrails) {
+      const ambushCount = 2 + Math.min(2, level - 1);
+      for (let k = 0; k < ambushCount; k++) {
+        const sz = st.zStart - (st.zStart - st.zEnd) * (0.25 + k * 0.24);
+        const pt = getSideTrailPoint(st, sz);
+        const sx = pt.worldX + (rand() - 0.5) * st.halfW;
+        if (isInWaterFeature(sx, sz, 2.5)) continue;
+        const typeId = k === 0 ? 'runner' : k === 1 ? 'howler' : level >= 2 ? 'behemoth' : 'crawler';
+        this._addZombie(sx, sz, typeId, false, rand() * Math.PI * 2, worldColliders);
+      }
+    }
+
+    encList.forEach((enc, idx) => {
       const ex = this._getRoadCenterX(enc.z) + enc.sideOffset;
       const dirToRoad = enc.sideOffset > 0 ? -1 : 1;
       const guards = enc.shelterType === 'tree' || enc.shelterType === 'watchtower' ? 3 : 2;
@@ -161,11 +190,11 @@ export class ZombieManager {
         const angle = (g / guards) * Math.PI * 1.4 - 0.7;
         const gx = ex + dirToRoad * (3.6 + Math.cos(angle) * 2.1);
         const gz = enc.z + Math.sin(angle) * 3.3;
+        if (isInWaterFeature(gx, gz, 2.0)) continue;
         const typeId = guardPool[(idx + g) % guardPool.length];
         this._addZombie(gx, gz, typeId, false, rand() * Math.PI * 2, worldColliders);
       }
     });
-
     for (let i = 0; i < 10; i++) {
       const zz = 32 + (i % 4) * 5.2;
       const x = this._getRoadCenterX(zz) + (i - 4.5) * 2.8;

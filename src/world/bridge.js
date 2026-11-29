@@ -27,9 +27,10 @@ export class RiverAndBridge {
     const northRoadX = getRoadCenterX(northZ);
     const southBankY = getTerrainHeight(southRoadX, southZ);
     const northBankY = getTerrainHeight(northRoadX, northZ);
+    const bankY = (southBankY + northBankY) * 0.5;
 
-    this.bridgeDeckY = southBankY + 0.15;
-    this.waterY = Math.min(southBankY, northBankY) + RIVER_CONFIG.WATER_Y_OFFSET;
+    this.bridgeDeckY = bankY + 0.12;
+    this.waterY = bankY + RIVER_CONFIG.WATER_Y_OFFSET;
 
     const bridgeSpan = RIVER_CONFIG.HALF_WIDTH * 2 + 1.2;
     const deckLen = bridgeSpan - 0.6;
@@ -69,9 +70,9 @@ export class RiverAndBridge {
 
   _buildRiver() {
     // 1. Full-width river water surface stretching from left canyon wall to right canyon wall
-    const waterW = 220; // Spans across entire valley floor
-    const waterL = RIVER_CONFIG.HALF_WIDTH * 2 + 3.0; // 21m long along Z
-    const segX = 44;
+    const waterW = 190; // Spans cleanly inside left/right valley canyon walls
+    const waterL = RIVER_CONFIG.HALF_WIDTH * 2 + 1.5; // Fits snugly inside carved riverbed banks
+    const segX = 48;
     const segZ = 12;
 
     const waterGeo = new THREE.PlaneGeometry(waterW, waterL, segX, segZ);
@@ -150,19 +151,18 @@ export class RiverAndBridge {
     const bridgeW = this.halfW * 2 + 0.6; // ~9.1m width
     const northRise = Math.sin(this.loweredAngle) * deckLen;
 
-    // 1. South & North Abutment Pillars (Stone/Concrete bases on both riverbanks)
-    const abutmentGeo = new THREE.BoxGeometry(bridgeW + 1.6, 4.4, 3.4);
+    // 1. South & North Abutment Pillars (kept cleanly below deck bottom to avoid Z-fighting!)
+    const abutmentGeo = new THREE.BoxGeometry(bridgeW + 1.4, 4.4, 3.2);
     const southAbutment = new THREE.Mesh(abutmentGeo, concreteMat);
-    southAbutment.position.set(0, -1.95, RIVER_CONFIG.HALF_WIDTH + 1.2);
+    southAbutment.position.set(0, -2.42, RIVER_CONFIG.HALF_WIDTH + 1.25);
     southAbutment.castShadow = true;
     southAbutment.receiveShadow = true;
 
     const northAbutment = new THREE.Mesh(abutmentGeo, concreteMat);
-    northAbutment.position.set(0, -1.95 + northRise, -RIVER_CONFIG.HALF_WIDTH - 1.2);
+    northAbutment.position.set(0, -2.42 + northRise, -RIVER_CONFIG.HALF_WIDTH - 1.25);
     northAbutment.castShadow = true;
     northAbutment.receiveShadow = true;
     this.bridgeGroup.add(southAbutment, northAbutment);
-
     // Side support pylons on south riverbank
     [-bridgeW * 0.5 - 0.45, bridgeW * 0.5 + 0.45].forEach((px) => {
       const tower = new THREE.Mesh(new THREE.BoxGeometry(0.7, 5.8, 0.7), steelMat);
@@ -451,5 +451,12 @@ export class RiverAndBridge {
         }
       }
     }
+  }
+
+  dispose() {
+    if (this.group && this.group.parent) {
+      this.group.parent.remove(this.group);
+    }
+    setBridgeLowered(false);
   }
 }

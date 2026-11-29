@@ -110,14 +110,37 @@ function createProvingGroundEnv() {
     return target.set(hL - hR, 2 * e, hD - hU).normalize();
   };
 
-  const getRampImpulse = (x, z, speed, airY) => {
-    if (airY > 0.2 || Math.abs(speed) < 9.5) return null;
+  const getRampSurfaceState = (x, z) => {
     for (let i = 0; i < ramps.length; i++) {
       const r = ramps[i];
-      // Trigger launch near top lip of ramp
-      if (Math.abs(x - r.x) <= r.hw && z <= r.z - r.hl + 1.8 && z >= r.z - r.hl - 1.2) {
+      const dx = x - r.x;
+      const lzFwd = r.z + r.hl - z;
+      const length = r.hl * 2;
+      if (Math.abs(dx) <= r.hw + 0.35 && lzFwd >= -0.4 && lzFwd <= length + 2.2) {
+        const sideTwist = THREE.MathUtils.clamp(0.5 + (dx / r.hw) * 0.5 * Math.sign(r.rollDir || 1), 0.35, 1.35);
+        const lipH = r.maxH * sideTwist;
+        const planeY = (lzFwd / length) * lipH;
         return {
-          vy: Math.min(12.0, 6.2 + Math.abs(speed) * 0.26),
+          onRamp: lzFwd >= 0 && lzFwd <= length,
+          planeY,
+          slopeAngle: Math.atan2(lipH, length),
+          lzFwd,
+          length,
+        };
+      }
+    }
+    return null;
+  };
+
+  const getRampImpulse = (x, z, speed, airY) => {
+    if (airY > 0.35 || Math.abs(speed) < 9.0) return null;
+    for (let i = 0; i < ramps.length; i++) {
+      const r = ramps[i];
+      const lzFwd = r.z + r.hl - z;
+      const length = r.hl * 2;
+      if (Math.abs(x - r.x) <= r.hw + 0.35 && lzFwd >= length - 0.9 && lzFwd <= length + 1.5) {
+        return {
+          vy: Math.min(12.6, 6.8 + Math.abs(speed) * 0.26),
           rollVel: r.rollDir * (4.4 + Math.abs(speed) * 0.12),
           pitchVel: 1.4,
         };
@@ -189,6 +212,7 @@ function createProvingGroundEnv() {
     getTerrainHeight,
     getTerrainNormal,
     getRampImpulse,
+    getRampSurfaceState,
     getSurfaceInfo,
     clampBounds,
   };

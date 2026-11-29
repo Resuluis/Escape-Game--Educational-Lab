@@ -1,5 +1,17 @@
 import { WORLD } from '../config.js';
-import { getRoadCenterX, getTrailHalfWidth, TERRAIN_ZONES, RIVER_CONFIG } from '../world/terrain.js';
+import {
+  getRoadCenterX,
+  getTrailHalfWidth,
+  TERRAIN_ZONES,
+  RIVER_CONFIG,
+  getSideTrails,
+  getSideTrailPoint,
+  getRampRoutes,
+  getRampRoutePoint,
+  getStreams,
+  getStreamCenterZ,
+  getPonds,
+} from '../world/terrain.js';
 
 // Warm matte field-compass radar matching the sunlit low-poly forest aesthetic
 export class MinimapRadar {
@@ -8,7 +20,20 @@ export class MinimapRadar {
     this.ctx = canvas.getContext('2d');
   }
 
-  render({ focusPos, vehiclePos, inVehicle, zombies, encounters, pickups, hordeZ, scoutBonus, bridge, evStations }) {
+  render({
+    focusPos,
+    vehiclePos,
+    inVehicle,
+    zombies,
+    encounters,
+    pickups,
+    hordeZ,
+    scoutBonus,
+    bridge,
+    evStations,
+    gasStations,
+    secondaryBridges,
+  }) {
     const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
@@ -48,7 +73,108 @@ export class MinimapRadar {
       y: cy + (wz - focusPos.z) * scale,
     });
 
-    // Winding warm sand forest trail (patika)
+    // Ponds (scenic blue lakes off trail)
+    const ponds = getPonds();
+    for (let i = 0; i < ponds.length; i++) {
+      const p = ponds[i];
+      if (Math.abs(p.z - focusPos.z) > range * 1.3) continue;
+      const pt = toScreen(p.x, p.z);
+      ctx.fillStyle = 'rgba(47, 143, 176, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(pt.x, pt.y, Math.max(3, p.rx * scale), Math.max(3, p.rz * scale), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Secondary streams
+    const streams = getStreams();
+    for (let i = 0; i < streams.length; i++) {
+      const st = streams[i];
+      if (Math.abs(st.z - focusPos.z) > range * 1.3) continue;
+      ctx.strokeStyle = 'rgba(58, 166, 200, 0.75)';
+      ctx.lineWidth = Math.max(3, st.halfWidth * 1.4 * scale);
+      ctx.beginPath();
+      let started = false;
+      for (let ox = -52; ox <= 52; ox += 10) {
+        const wx = st.xCenter + ox;
+        const wz = getStreamCenterZ(st, wx);
+        const pt = toScreen(wx, wz);
+        if (!started) {
+          ctx.moveTo(pt.x, pt.y);
+          started = true;
+        } else {
+          ctx.lineTo(pt.x, pt.y);
+        }
+      }
+      ctx.stroke();
+    }
+
+    // Side Trails (Foothill / Forest / Service branches)
+    const sideTrails = getSideTrails();
+    for (let i = 0; i < sideTrails.length; i++) {
+      const st = sideTrails[i];
+      if (st.zStart < focusPos.z - range * 1.4 || st.zEnd > focusPos.z + range * 1.4) continue;
+      ctx.strokeStyle =
+        st.kind === 'foothill' ? '#a68256' : st.kind === 'service' ? '#8c8984' : '#96a868';
+      ctx.lineWidth = Math.max(2.2, st.halfW * 1.8 * scale);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      let started = false;
+      for (let wz = st.zStart; wz >= st.zEnd; wz -= 5) {
+        const p = getSideTrailPoint(st, wz);
+        const pt = toScreen(p.worldX, wz);
+        if (!started) {
+          ctx.moveTo(pt.x, pt.y);
+          started = true;
+        } else {
+          ctx.lineTo(pt.x, pt.y);
+        }
+      }
+      ctx.stroke();
+    }
+    // Elevated Ramp-Jump Sky Route (amber-gold dashed route + launch chevron)
+    const rampRoutes = getRampRoutes();
+    for (let i = 0; i < rampRoutes.length; i++) {
+      const rr = rampRoutes[i];
+      if (rr.zStart < focusPos.z - range * 1.4 || rr.zEnd > focusPos.z + range * 1.4) continue;
+      ctx.save();
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = Math.max(2.6, rr.halfW * 1.5 * scale);
+      ctx.lineCap = 'round';
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      let stLine = false;
+      for (let wz = rr.zStart; wz >= rr.zEnd; wz -= 5) {
+        const p = getRampRoutePoint(rr, wz);
+        if (p.inGap) {
+          stLine = false;
+          continue;
+        }
+        const pt = toScreen(p.worldX, wz);
+        if (!stLine) {
+          ctx.moveTo(pt.x, pt.y);
+          stLine = true;
+        } else {
+          ctx.lineTo(pt.x, pt.y);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // Launch ramp chevron marker
+      const lipPt = toScreen(rr.rampLipX, rr.zRampLip);
+      if (lipPt.y >= -10 && lipPt.y <= h + 10) {
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(lipPt.x, lipPt.y - 5);
+        ctx.lineTo(lipPt.x + 4, lipPt.y + 3);
+        ctx.lineTo(lipPt.x - 4, lipPt.y + 3);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+
+    // Winding warm sand main forest trail (patika)
     ctx.strokeStyle = '#c8b48e';
     ctx.lineWidth = Math.max(3.4, getTrailHalfWidth(focusPos.z) * 2 * scale);
     ctx.lineCap = 'round';
@@ -68,30 +194,48 @@ export class MinimapRadar {
     }
     ctx.stroke();
 
-    // Subtle dark-earth mud & rocky hazard markers along the patika
+    // Subtle dark-earth mud, rocky, pothole & broken road hazard markers
     for (const tz of TERRAIN_ZONES) {
       if (Math.abs(tz.z - focusPos.z) > range * 1.2) continue;
-      const rx = getRoadCenterX(tz.z) + (tz.lateralBias || 0);
+      const rx = tz.onSideTrail
+        ? getSideTrailPoint(tz.onSideTrail, tz.z).worldX + (tz.lateralBias || 0)
+        : getRoadCenterX(tz.z) + (tz.lateralBias || 0);
       const pt = toScreen(rx, tz.z);
-      ctx.fillStyle = tz.type === 'mud' ? 'rgba(92, 68, 44, 0.85)' : 'rgba(138, 134, 146, 0.72)';
+      ctx.fillStyle =
+        tz.type === 'mud'
+          ? 'rgba(92, 68, 44, 0.85)'
+          : tz.type === 'pothole'
+            ? 'rgba(42, 34, 28, 0.88)'
+            : 'rgba(138, 134, 146, 0.72)';
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, Math.max(2.6, (tz.length * 0.32) * scale), 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, Math.max(2.2, (tz.length * 0.28) * scale), 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // River channel across valley & drawbridge state indicator
+    // Main river channel across valley & drawbridge state indicator
     if (Math.abs(RIVER_CONFIG.Z - focusPos.z) < range * 1.4) {
       const rCenterPt = toScreen(focusPos.x, RIVER_CONFIG.Z);
       const rBandH = RIVER_CONFIG.HALF_WIDTH * 2 * scale;
       ctx.fillStyle = 'rgba(56, 152, 184, 0.72)';
       ctx.fillRect(0, rCenterPt.y - rBandH * 0.5, w, rBandH);
 
-      // Drawbridge deck indicator on the road (red = raised, green = lowered)
       const brPt = toScreen(getRoadCenterX(RIVER_CONFIG.Z), RIVER_CONFIG.Z);
       const isLowered = bridge ? bridge.isLowered : false;
       ctx.fillStyle = isLowered ? '#10b981' : '#ef4444';
       const bw = Math.max(8, getTrailHalfWidth(RIVER_CONFIG.Z) * 2 * scale);
       ctx.fillRect(brPt.x - bw * 0.5, rCenterPt.y - rBandH * 0.5, bw, rBandH);
+    }
+
+    // Secondary & Foothill Gorge Bridges
+    if (secondaryBridges && secondaryBridges.length > 0) {
+      ctx.fillStyle = '#d9a45b';
+      for (const sb of secondaryBridges) {
+        if (Math.abs(sb.z - focusPos.z) > range * 1.3) continue;
+        const pt = toScreen(sb.x, sb.z);
+        const bw = Math.max(4, sb.halfW * 2 * scale);
+        const bh = Math.max(5, sb.halfLen * 2 * scale);
+        ctx.fillRect(pt.x - bw * 0.5, pt.y - bh * 0.5, bw, bh);
+      }
     }
 
     // EV Charging Stations (cyan diamond pins when unused)
@@ -114,6 +258,20 @@ export class MinimapRadar {
       }
     }
 
+    // Classic Gas Stations (amber-red fuel pins when unused)
+    if (gasStations && gasStations.length > 0) {
+      for (const gs of gasStations) {
+        if (gs.used) continue;
+        const pt = toScreen(gs.x, gs.z);
+        if (pt.x < -8 || pt.x > w + 8 || pt.y < -8 || pt.y > h + 8) continue;
+        ctx.fillStyle = '#f59e0b';
+        ctx.strokeStyle = '#7c2d12';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(pt.x - 3.5, pt.y - 3.5, 7, 7);
+        ctx.strokeRect(pt.x - 3.5, pt.y - 3.5, 7, 7);
+      }
+    }
+
     // Pursuing horde danger wash
     const hordePt = toScreen(getRoadCenterX(hordeZ), hordeZ);
     if (hordePt.y > 0 && hordePt.y < h + 25) {
@@ -124,19 +282,18 @@ export class MinimapRadar {
       ctx.fillRect(0, hordePt.y - 12, w, 40);
     }
 
-    // Safe Outpost diamond beacon at top edge
-    const goalPt = toScreen(getRoadCenterX(WORLD.GOAL_Z), WORLD.GOAL_Z);
-    const gy = Math.max(10, goalPt.y);
-    ctx.fillStyle = '#89b83c';
-    ctx.beginPath();
-    ctx.moveTo(goalPt.x, gy - 5);
-    ctx.lineTo(goalPt.x + 5, gy);
-    ctx.lineTo(goalPt.x, gy + 5);
-    ctx.lineTo(goalPt.x - 5, gy);
-    ctx.closePath();
-    ctx.fill();
+    // Fortified Military Base compound beacon at end of level
+    const goalPt = toScreen(getRoadCenterX(WORLD.GOAL_Z), WORLD.GOAL_Z - 6);
+    const gy = Math.max(12, goalPt.y);
+    ctx.fillStyle = 'rgba(74, 222, 128, 0.35)';
+    ctx.strokeStyle = '#4ade80';
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(goalPt.x - 8, gy - 8, 16, 16);
+    ctx.strokeRect(goalPt.x - 8, gy - 8, 16, 16);
+    ctx.fillStyle = '#bbf7d0';
+    ctx.fillRect(goalPt.x - 2, gy - 2, 4, 4);
 
-    // Supply crates (crisp squares)
+    // Supply crates
     for (const p of pickups) {
       if (p.collected) continue;
       const pt = toScreen(p.x, p.z);
@@ -145,7 +302,7 @@ export class MinimapRadar {
       ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
     }
 
-    // Unresolved Survivor Encounters (warm amber rings)
+    // Unresolved Survivor Encounters
     for (const enc of encounters) {
       if (enc.resolved) continue;
       const pt = toScreen(enc.pos.x, enc.pos.z);
@@ -161,7 +318,7 @@ export class MinimapRadar {
       ctx.fill();
     }
 
-    // Zombies (skip defeated/KO'd)
+    // Zombies
     for (const z of zombies) {
       if (z.state === 'dead' || z.state === 'ko') continue;
       const pt = toScreen(z.pos.x, z.pos.z);
@@ -196,7 +353,6 @@ export class MinimapRadar {
 
     ctx.restore();
 
-    // Tactile matte ring bezel matching field-kit palette
     ctx.strokeStyle = '#ebe2cf';
     ctx.lineWidth = 3;
     ctx.beginPath();

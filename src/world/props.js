@@ -647,76 +647,236 @@ export function createSupplyPickup(type) {
   return group;
 }
 
-// 14. Tahliye Tepesi (Safe Outpost Archway & Refuge Camp at Goal Z)
-export function createSafeOutpost() {
+// 14. Fortified Military Base at Level End ("Askeri Üs") — drive/walk inside gates to finish level!
+export function createMilitaryBase() {
   const group = new THREE.Group();
 
-  // Twin archway pillars
-  const pillarGeo = new THREE.BoxGeometry(2.2, 8.8, 2.4);
-  const leftPillar = new THREE.Mesh(pillarGeo, MAT.solarMetal);
-  leftPillar.position.set(-9.5, 4.4, 0);
-  leftPillar.castShadow = true;
-  group.add(leftPillar);
+  const concMat = new THREE.MeshStandardMaterial({ color: 0x6c726c, roughness: 0.94, flatShading: true });
+  const darkSteel = new THREE.MeshStandardMaterial({ color: 0x2b333a, roughness: 0.72, metalness: 0.35, flatShading: true });
+  const milGreen = new THREE.MeshStandardMaterial({ color: 0x3b4d36, roughness: 0.88, flatShading: true });
+  const milRoof = new THREE.MeshStandardMaterial({ color: 0x4c5864, roughness: 0.78, metalness: 0.25, flatShading: true });
+  const sandbagMat = new THREE.MeshStandardMaterial({ color: 0xc2aa72, roughness: 0.95, flatShading: true });
+  const stripeRed = new THREE.MeshStandardMaterial({ color: 0xd9382d, roughness: 0.55, flatShading: true });
+  const stripeWhite = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.55, flatShading: true });
 
-  const rightPillar = new THREE.Mesh(pillarGeo, MAT.solarMetal);
-  rightPillar.position.set(9.5, 4.4, 0);
-  rightPillar.castShadow = true;
-  group.add(rightPillar);
+  // Wide Reinforced Base Asphalt/Concrete Courtyard Pad (local z: +14 down to -34)
+  const basePad = new THREE.Mesh(new THREE.BoxGeometry(40, 1.4, 48), MAT.solarMetal);
+  basePad.position.set(0, -0.66, -10);
+  basePad.receiveShadow = true;
+  group.add(basePad);
 
-  // Overhead gantry beam
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(22.2, 2.1, 2.8), MAT.droneWhite);
-  beam.position.set(0, 8.6, 0);
-  beam.castShadow = true;
-  group.add(beam);
+  // Fortified Gate Bastions & Open Checkpoint Entryway (z = +10, ±6.8m clear driveway!)
+  [-11.8, 11.8].forEach((bx) => {
+    const bastion = new THREE.Mesh(new THREE.BoxGeometry(9.6, 5.2, 4.2), concMat);
+    bastion.position.set(bx, 2.6, 10);
+    bastion.castShadow = true;
+    bastion.receiveShadow = true;
+    group.add(bastion);
 
-  const greenBanner = new THREE.Mesh(new THREE.BoxGeometry(16.5, 0.75, 2.95), MAT.neonGreen);
-  greenBanner.position.set(0, 8.6, 0);
-  group.add(greenBanner);
+    // Guard Watchtower rising above gate bastion
+    const towerPost = new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.4, 3.4), milGreen);
+    towerPost.position.set(bx, 7.2, 10);
+    towerPost.castShadow = true;
+    const towerRoof = new THREE.Mesh(new THREE.ConeGeometry(2.8, 1.4, 4), darkSteel);
+    towerRoof.rotation.y = Math.PI / 4;
+    towerRoof.position.set(bx, 10.1, 10);
+    const towerWindow = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.9, 3.55), MAT.neonAmber);
+    towerWindow.position.set(bx, 7.6, 10);
+    group.add(towerPost, towerRoof, towerWindow);
+  });
 
-  // Solar wings on roof
-  const wingL = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.18, 3.4), MAT.solarPanel);
-  wingL.position.set(-5.2, 9.9, 0);
-  wingL.rotation.x = 0.25;
-  group.add(wingL);
+  // Overhead Military Checkpoint Gantry Spanning Gate
+  const gantry = new THREE.Mesh(new THREE.BoxGeometry(22.4, 2.2, 2.6), darkSteel);
+  gantry.position.set(0, 7.6, 10);
+  gantry.castShadow = true;
+  const greenBanner = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.85, 2.75), MAT.neonGreen);
+  greenBanner.position.set(0, 7.6, 10);
+  group.add(gantry, greenBanner);
 
-  const wingR = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.18, 3.4), MAT.solarPanel);
-  wingR.position.set(5.2, 9.9, 0);
-  wingR.rotation.x = 0.25;
-  group.add(wingR);
+  // Raised Open Striped Barrier Arms at Checkpoint Gate
+  [-1, 1].forEach((side) => {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 4.8, 0.22), side < 0 ? stripeRed : stripeWhite);
+    arm.position.set(side * 6.8, 3.4, 11.4);
+    arm.rotation.z = side * -0.22;
+    group.add(arm);
+  });
 
-  // Glowing ground finish threshold strip
+  // Perimeter Concrete Hesco Blast Walls (Left, Right & Rear)
+  [-19.2, 19.2].forEach((wx) => {
+    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(1.8, 4.4, 44), concMat);
+    sideWall.position.set(wx, 2.2, -12);
+    sideWall.castShadow = true;
+    sideWall.receiveShadow = true;
+    group.add(sideWall);
+  });
+  const rearWall = new THREE.Mesh(new THREE.BoxGeometry(40, 4.8, 2.0), concMat);
+  rearWall.position.set(0, 2.4, -33.5);
+  rearWall.castShadow = true;
+  group.add(rearWall);
+
+  // Left Wing: Military Quonset Barracks + Sandbag Bunker
+  const barrack = new THREE.Mesh(new THREE.BoxGeometry(8.5, 3.8, 14.0), milGreen);
+  barrack.position.set(-12.5, 1.9, -11);
+  barrack.castShadow = true;
+  barrack.receiveShadow = true;
+  const barrackRoof = new THREE.Mesh(
+    new THREE.CylinderGeometry(4.4, 4.4, 14.4, 12, 1, false, 0, Math.PI),
+    milRoof
+  );
+  barrackRoof.rotation.x = Math.PI / 2;
+  barrackRoof.position.set(-12.5, 3.8, -11);
+  barrackRoof.castShadow = true;
+  group.add(barrack, barrackRoof);
+
+  // Right Wing: Command HQ Bunker + Tall Radar & Comms Mast
+  const hq = new THREE.Mesh(new THREE.BoxGeometry(9.2, 4.4, 11.5), concMat);
+  hq.position.set(12.2, 2.2, -12);
+  hq.castShadow = true;
+  hq.receiveShadow = true;
+  const hqTrim = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.55, 11.7), milGreen);
+  hqTrim.position.set(12.2, 4.5, -12);
+  const commsMast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 7.5, 6), darkSteel);
+  commsMast.position.set(12.2, 8.2, -12);
+  const dish = new THREE.Mesh(new THREE.ConeGeometry(1.5, 0.9, 10), stripeWhite);
+  dish.position.set(12.2, 11.5, -12);
+  dish.rotation.x = 0.65;
+  const mastBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), MAT.neonGreen);
+  mastBeacon.position.set(12.2, 12.2, -12);
+  group.add(hq, hqTrim, commsMast, dish, mastBeacon);
+
+  // Sandbag Checkpoints inside Gate
+  [-6.8, 6.8].forEach((sx) => {
+    for (let k = 0; k < 3; k++) {
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.6, 2.6), sandbagMat);
+      bag.position.set(sx + (sx < 0 ? -1.4 : 1.4), 0.3 + k * 0.55, 5.5);
+      bag.castShadow = true;
+      group.add(bag);
+    }
+  });
+
+  // Illuminated Helipad & Safe Courtyard Finish Zone INSIDE the base (z = -6 to -20)
+  const heliCircle = new THREE.Mesh(
+    new THREE.RingGeometry(4.8, 5.6, 24),
+    new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide })
+  );
+  heliCircle.rotation.x = -Math.PI / 2;
+  heliCircle.position.set(0, 0.08, -14);
+  const hBarL = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 4.6), MAT.neonAmber);
+  hBarL.rotation.x = -Math.PI / 2;
+  hBarL.position.set(-1.6, 0.09, -14);
+  const hBarR = hBarL.clone();
+  hBarR.position.x = 1.6;
+  const hBarC = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.9), MAT.neonAmber);
+  hBarC.rotation.x = -Math.PI / 2;
+  hBarC.position.set(0, 0.09, -14);
+  group.add(heliCircle, hBarL, hBarR, hBarC);
+
   const finishPad = new THREE.Mesh(
-    new THREE.PlaneGeometry(18, 12),
+    new THREE.PlaneGeometry(14, 16),
     new THREE.MeshBasicMaterial({
       color: 0x4ade80,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.22,
       side: THREE.DoubleSide,
     })
   );
   finishPad.rotation.x = -Math.PI / 2;
-  finishPad.position.set(0, 0.12, -3);
+  finishPad.position.set(0, 0.06, -4);
   group.add(finishPad);
 
-  // Welcoming tents & solar towers behind the gate
-  const t1 = createTent(false);
-  t1.position.set(-10.5, 0, -14);
-  t1.rotation.y = 0.6;
-  group.add(t1);
+  // Floodlight PointLights so the Military Base glows unmistakably at Night & Midnight!
+  const gateLight = new THREE.PointLight(0x86efac, 8.5, 42, 1.4);
+  gateLight.position.set(0, 6.2, 8.5);
+  const yardLight = new THREE.PointLight(0xfde68a, 7.5, 46, 1.4);
+  yardLight.position.set(0, 8.5, -14);
+  group.add(gateLight, yardLight);
 
-  const t2 = createTent(true);
-  t2.position.set(11.0, 0, -16);
-  t2.rotation.y = -0.5;
-  group.add(t2);
+  return group;
+}
+export const createSafeOutpost = createMilitaryBase;
 
-  const tower = createSolarTower();
-  tower.position.set(13.5, 0, -6);
-  group.add(tower);
+// 28. Elevated Alternate Route Stunt Launch Ramp + Landing Apron Markers
+export function createLaunchRampVisual(width = 8.6, length = 16.5, heightGain = 3.8) {
+  const group = new THREE.Group();
+  const slopeAngle = Math.atan2(heightGain, length);
+  const deckLen = Math.hypot(length, heightGain);
 
-  const fire = createCampfire();
-  fire.position.set(-7.5, 0, -10);
-  group.add(fire);
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65, metalness: 0.4, flatShading: true });
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0x8a5d3b, roughness: 0.85, flatShading: true });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.45, flatShading: true });
 
+  // Sloped timber & steel ramp deck extending forward toward -Z
+  const deckPivot = new THREE.Group();
+  deckPivot.rotation.x = slopeAngle;
+  group.add(deckPivot);
+
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.36, deckLen), deckMat);
+  deck.position.set(0, -0.18, -deckLen * 0.5);
+  deck.castShadow = true;
+  deck.receiveShadow = true;
+  deckPivot.add(deck);
+
+  // Bright warning chevron stripes along ramp surface
+  const stripeCount = 5;
+  for (let i = 0; i < stripeCount; i++) {
+    const z = -deckLen * (0.18 + i * 0.18);
+    const s = new THREE.Mesh(new THREE.BoxGeometry(width * 0.72, 0.05, 0.55), stripeMat);
+    s.position.set(0, 0.015, z);
+    deckPivot.add(s);
+  }
+
+  // Steel side guard rails along the launch ramp
+  [-width * 0.48, width * 0.48].forEach((rx) => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.55, deckLen), steelMat);
+    rail.position.set(rx, 0.25, -deckLen * 0.5);
+    rail.castShadow = true;
+    deckPivot.add(rail);
+  });
+
+  // Support trusses at the high end & midpoint
+  [0.55, 0.96].forEach((t) => {
+    const h = heightGain * t + 1.2;
+    const pz = -length * t;
+    [-width * 0.42, width * 0.42].forEach((px) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.38, h, 0.38), steelMat);
+      leg.position.set(px, h * 0.5 - 1.2, pz);
+      leg.castShadow = true;
+      group.add(leg);
+    });
+  });
+
+  // Twin illuminated launch lip beacons at top edge
+  [-width * 0.48, width * 0.48].forEach((bx) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 2.2, 6), steelMat);
+    post.position.set(bx, heightGain + 1.1, -length);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), MAT.neonAmber);
+    beacon.position.set(bx, heightGain + 2.35, -length);
+    group.add(post, beacon);
+  });
+
+  return group;
+}
+
+export function createLandingApronMarker(width = 10.6) {
+  const group = new THREE.Group();
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7, flatShading: true });
+  const glowMat = new THREE.MeshStandardMaterial({ color: 0x38f2ff, emissive: 0x0ea5e9, emissiveIntensity: 1.4, flatShading: true });
+
+  [-width * 0.5, width * 0.5].forEach((px) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 2.5, 6), postMat);
+    post.position.set(px, 1.25, 0);
+    const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), glowMat);
+    lamp.position.set(px, 2.7, 0);
+    group.add(post, lamp);
+  });
+
+  const strip = new THREE.Mesh(
+    new THREE.PlaneGeometry(width * 0.85, 1.1),
+    new THREE.MeshBasicMaterial({ color: 0x38f2ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+  );
+  strip.rotation.x = -Math.PI / 2;
+  strip.position.set(0, 0.08, -0.6);
+  group.add(strip);
   return group;
 }
 
@@ -1116,4 +1276,350 @@ export function createMudPuddle(rx = 2.4, rz = 4.6) {
   }
 
   return group;
+}
+
+// 18. Rusted Wrecked Car ("Hurda Araba" — pickup / sedan / van variants)
+export function createWreckedCar(variant = 0, paintHex = 0x8b4a32) {
+  const group = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: paintHex, roughness: 0.88, flatShading: true });
+  const rustMat = new THREE.MeshStandardMaterial({ color: 0x6b3a24, roughness: 0.96, flatShading: true });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x333940, roughness: 0.85, metalness: 0.25, flatShading: true });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e262e, roughness: 0.4, flatShading: true });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x191c20, roughness: 0.95, flatShading: true });
+
+  const len = variant === 2 ? 4.4 : 4.0;
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.62, len), bodyMat);
+  chassis.position.y = 0.58;
+  chassis.castShadow = true;
+  chassis.receiveShadow = true;
+  group.add(chassis);
+
+  // Rust hood / bent open hood
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.12, 1.25), rustMat);
+  hood.position.set(0, 0.96, -1.18);
+  hood.rotation.x = variant === 1 ? -0.32 : 0.08;
+  hood.rotation.z = variant === 0 ? 0.1 : -0.06;
+  group.add(hood);
+
+  // Cabin roof (crushed/tilted slightly)
+  const cabLen = variant === 2 ? 2.5 : variant === 0 ? 1.35 : 1.75;
+  const cabZ = variant === 2 ? 0.45 : variant === 0 ? -0.15 : 0.22;
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.68, cabLen), bodyMat);
+  cabin.position.set(0, 1.22, cabZ);
+  cabin.rotation.z = 0.05;
+  cabin.castShadow = true;
+  group.add(cabin);
+
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, cabLen + 0.06), glassMat);
+  windshield.position.set(0, 1.22, cabZ);
+  group.add(windshield);
+
+  // Missing / flat wheels (one missing on purpose for junk look!)
+  const wGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.34, 9);
+  [
+    [-0.96, 0.4, -1.2],
+    [0.96, 0.4, -1.2],
+    [-0.96, 0.38, 1.25],
+  ].forEach(([wx, wy, wz], idx) => {
+    const w = new THREE.Mesh(wGeo, tireMat);
+    w.rotation.z = Math.PI / 2 + (idx === 1 ? 0.22 : 0);
+    w.position.set(wx, wy, wz);
+    group.add(w);
+  });
+
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.24, 0.24), metalMat);
+  bumper.position.set(0, 0.42, -len * 0.5 - 0.08);
+  bumper.rotation.z = -0.1;
+  group.add(bumper);
+
+  return group;
+}
+
+// 19. Oil Barrel Cluster (destructible light prop)
+export function createOilBarrelCluster(count = 3) {
+  const group = new THREE.Group();
+  const colors = [0xd64c3b, 0x27948d, 0xe08d22, 0x4b5563];
+  const coords = [
+    [-0.45, 0.52, 0.15],
+    [0.45, 0.52, -0.15],
+    [0.0, 0.52, 0.62],
+    [-0.1, 1.48, 0.2],
+  ];
+  for (let i = 0; i < Math.min(count, coords.length); i++) {
+    const mat = new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.72, flatShading: true });
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.38, 1.02, 8), mat);
+    barrel.position.set(coords[i][0], coords[i][1], coords[i][2]);
+    barrel.castShadow = true;
+    barrel.receiveShadow = true;
+    group.add(barrel);
+  }
+  return group;
+}
+
+// 20. Wooden Crate & Pallet Barricade (destructible by any moving vehicle)
+export function createCrateBarricade() {
+  const group = new THREE.Group();
+  const c1 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 1.1), MAT.wood);
+  c1.position.set(-0.65, 0.45, 0);
+  c1.rotation.y = 0.2;
+  c1.castShadow = true;
+  const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.85, 0.95), MAT.woodLight);
+  c2.position.set(0.62, 0.42, 0.14);
+  c2.rotation.y = -0.25;
+  c2.castShadow = true;
+  const c3 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.75, 0.8), MAT.wood);
+  c3.position.set(0.05, 1.25, 0.05);
+  c3.rotation.y = 0.4;
+  c3.castShadow = true;
+  group.add(c1, c2, c3);
+  return group;
+}
+
+// 21. Heavy Spike & Hazard Barricade (Upgrade-gated: Snow Plow or Armored Doors!)
+export function createSpikeBarricade(width = 3.8) {
+  const group = new THREE.Group();
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.65, metalness: 0.4, flatShading: true });
+  const warnMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5, flatShading: true });
+
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(width, 0.38, 0.34), warnMat);
+  beam.position.y = 0.85;
+  beam.castShadow = true;
+  group.add(beam);
+
+  const baseBeam = new THREE.Mesh(new THREE.BoxGeometry(width * 0.95, 0.28, 0.42), steelMat);
+  baseBeam.position.y = 0.22;
+  baseBeam.castShadow = true;
+  group.add(baseBeam);
+
+  // Crossed heavy timber/steel spikes
+  for (let i = -1; i <= 1; i++) {
+    const x = i * (width * 0.32);
+    const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.45, 0.22), steelMat);
+    s1.position.set(x, 0.65, 0);
+    s1.rotation.x = 0.55;
+    s1.castShadow = true;
+    const s2 = s1.clone();
+    s2.rotation.x = -0.55;
+    group.add(s1, s2);
+  }
+  return group;
+}
+
+// 22. Chained Steel Gate Barrier (Upgrade-gated: Front Winch or Snow Plow!)
+export function createChainedGateBarrier(width = 4.6) {
+  const group = new THREE.Group();
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7, metalness: 0.35, flatShading: true });
+  const barMat = new THREE.MeshStandardMaterial({ color: 0xd9433b, roughness: 0.5, flatShading: true });
+
+  [-width * 0.46, width * 0.46].forEach((px) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.55, 6), postMat);
+    post.position.set(px, 0.78, 0);
+    post.castShadow = true;
+    group.add(post);
+  });
+  const gateBar = new THREE.Mesh(new THREE.BoxGeometry(width, 0.24, 0.24), barMat);
+  gateBar.position.y = 0.95;
+  gateBar.castShadow = true;
+  const chain = new THREE.Mesh(new THREE.BoxGeometry(width * 0.9, 0.1, 0.3), MAT.neonAmber);
+  chain.position.y = 0.95;
+  group.add(gateBar, chain);
+  return group;
+}
+
+// 23. Tire Stack & Water Tower (environmental color props)
+export function createTireStack() {
+  const group = new THREE.Group();
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.92, flatShading: true });
+  for (let i = 0; i < 4; i++) {
+    const t = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.17, 6, 10), tireMat);
+    t.rotation.x = Math.PI / 2;
+    t.position.set((i % 2) * 0.08, 0.18 + i * 0.31, (i % 2) * -0.05);
+    t.castShadow = true;
+    group.add(t);
+  }
+  return group;
+}
+
+export function createWaterTower() {
+  const group = new THREE.Group();
+  const legGeo = new THREE.BoxGeometry(0.24, 5.2, 0.24);
+  [
+    [-1.1, -1.1],
+    [1.1, -1.1],
+    [-1.1, 1.1],
+    [1.1, 1.1],
+  ].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(legGeo, MAT.trunk);
+    leg.position.set(lx, 2.5, lz);
+    leg.castShadow = true;
+    group.add(leg);
+  });
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 2.6, 10), MAT.woodLight);
+  tank.position.y = 6.2;
+  tank.castShadow = true;
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.95, 1.35, 10), MAT.rockPurple);
+  roof.position.y = 8.15;
+  roof.castShadow = true;
+  group.add(tank, roof);
+  return group;
+}
+
+// 24. Broken Road Asphalt Slabs & Pothole Warning Stones (trail degradation dressing)
+export function createBrokenRoadSlab(w = 2.4, d = 1.6) {
+  const group = new THREE.Group();
+  const slabMat = new THREE.MeshStandardMaterial({ color: 0x5c5b60, roughness: 0.95, flatShading: true });
+  const s1 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.55, 0.16, d * 0.6), slabMat);
+  s1.position.set(-w * 0.22, 0.06, -d * 0.15);
+  s1.rotation.set(0.14, 0.18, -0.12);
+  s1.receiveShadow = true;
+  const s2 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.45, 0.14, d * 0.52), slabMat);
+  s2.position.set(w * 0.26, 0.05, d * 0.18);
+  s2.rotation.set(-0.16, -0.22, 0.14);
+  s2.receiveShadow = true;
+  group.add(s1, s2);
+  return group;
+}
+
+// 25. Scenic Valley Pond Water Surface + Reeds & Shore Stones
+export function createPondVisual(rx, rz) {
+  const group = new THREE.Group();
+  const geo = new THREE.CircleGeometry(1, 20);
+  geo.rotateX(-Math.PI / 2);
+  geo.scale(rx * 0.94, 1, rz * 0.94);
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: 0x2f8fb0,
+    roughness: 0.16,
+    metalness: 0.35,
+    transparent: true,
+    opacity: 0.84,
+    flatShading: true,
+  });
+  const surface = new THREE.Mesh(geo, waterMat);
+  surface.receiveShadow = true;
+  group.add(surface);
+
+  // Shore reeds & smooth boulders around edge
+  const reedGeo = new THREE.ConeGeometry(0.09, 0.85, 4);
+  reedGeo.translate(0, 0.42, 0);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const px = Math.cos(a) * rx * 0.92;
+    const pz = Math.sin(a) * rz * 0.92;
+    const reed = new THREE.Mesh(reedGeo, MAT.reedGreen);
+    reed.position.set(px, -0.05, pz);
+    reed.rotation.set(Math.sin(i) * 0.15, a, Math.cos(i) * 0.15);
+    group.add(reed);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.4;
+    const stone = createBoulder(0.75 + (i % 3) * 0.25, i % 2 === 0);
+    stone.position.set(Math.cos(a) * rx * 0.96, 0.05, Math.sin(a) * rz * 0.96);
+    group.add(stone);
+  }
+  return { group, surface, waterMat };
+}
+
+// 26. Scenic Mountain Stream Surface
+export function createStreamVisual(lengthX = 72, widthZ = 9, meanderOffsetFn = null) {
+  const geo = new THREE.PlaneGeometry(lengthX, widthZ, 36, 6);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const baseY = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    if (meanderOffsetFn) {
+      const vx = pos.getX(i);
+      pos.setZ(i, pos.getZ(i) + meanderOffsetFn(vx));
+    }
+    baseY[i] = pos.getY(i);
+  }
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0x3aa6c8,
+    roughness: 0.18,
+    metalness: 0.3,
+    transparent: true,
+    opacity: 0.84,
+    flatShading: true,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return { mesh, baseY };
+}
+
+// 27. Cliffside Animated Waterfall (rock ledge + cascading water strips + plunge foam)
+export function createWaterfallVisual(width = 4.2, height = 20) {
+  const group = new THREE.Group();
+  const tilt = -0.26; // Top leans backward (-Z) into the valley cliff wall; bottom cascades forward (+Z) into pond
+  const topBackZ = -height * 0.5 * Math.sin(Math.abs(tilt));
+  const botFwdZ = height * 0.5 * Math.sin(Math.abs(tilt));
+
+  // Natural upper canyon spill notch & rocky overhang embedded in valley wall
+  const spillNotch = createCliffBlock(width * 1.9, 4.2, 4.4);
+  spillNotch.position.set(0, height - 0.4, topBackZ - 2.1);
+  group.add(spillNotch);
+
+  // Flanking canyon rock buttresses welded into the valley wall slope on both sides
+  for (let i = 0; i < 4; i++) {
+    const u = i / 3;
+    const y = THREE.MathUtils.lerp(1.2, height * 0.84, u);
+    const z = THREE.MathUtils.lerp(botFwdZ - 0.8, topBackZ - 1.6, u);
+    const s = 1.7 - u * 0.35;
+    const rockL = createBoulder(s, i % 2 === 0);
+    rockL.position.set(-width * 0.68, y, z);
+    const rockR = createBoulder(s * 0.94, i % 2 === 1);
+    rockR.position.set(width * 0.68, y, z);
+    group.add(rockL, rockR);
+  }
+
+  // Backing wet rock chute slightly behind water sheet so no air gap ever shows
+  const wetWall = new THREE.Mesh(
+    new THREE.BoxGeometry(width * 1.18, height + 1.4, 2.2),
+    MAT.rockSlate
+  );
+  wetWall.position.set(0, height * 0.5, -1.05);
+  wetWall.rotation.x = tilt;
+  wetWall.receiveShadow = true;
+  group.add(wetWall);
+
+  // Inclined cascading water sheet + animated white foam streaks
+  const fallGroup = new THREE.Group();
+  fallGroup.position.set(0, height * 0.5, 0.25);
+  fallGroup.rotation.x = tilt;
+  group.add(fallGroup);
+
+  const fallMat = new THREE.MeshStandardMaterial({
+    color: 0x4cc9f0,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.38,
+    roughness: 0.14,
+    transparent: true,
+    opacity: 0.85,
+    flatShading: true,
+  });
+  const fallMesh = new THREE.Mesh(new THREE.BoxGeometry(width, height + 0.6, 0.52), fallMat);
+  fallGroup.add(fallMesh);
+
+  const foamMat = new THREE.MeshBasicMaterial({
+    color: 0xe0f7ff,
+    transparent: true,
+    opacity: 0.82,
+  });
+  const foamStreaks = [];
+  for (let i = 0; i < 4; i++) {
+    const streak = new THREE.Mesh(new THREE.BoxGeometry(width * 0.18, height * 0.26, 0.24), foamMat);
+    streak.position.set((i - 1.5) * (width * 0.24), 0, 0.34);
+    fallGroup.add(streak);
+    foamStreaks.push({ mesh: streak, phase: i * 0.27, height });
+  }
+
+  // Plunge foam ring directly on the pond water surface at cliff toe
+  const plungeFoam = new THREE.Mesh(
+    new THREE.RingGeometry(width * 0.38, width * 0.95, 18),
+    new THREE.MeshBasicMaterial({ color: 0xe0f7ff, side: THREE.DoubleSide, transparent: true, opacity: 0.68 })
+  );
+  plungeFoam.rotation.x = -Math.PI / 2;
+  plungeFoam.position.set(0, 0.4, botFwdZ + 0.95);
+  group.add(plungeFoam);
+
+  return { group, fallMat, foamStreaks, plungeFoam };
 }

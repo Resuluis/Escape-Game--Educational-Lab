@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ENCOUNTERS } from '../config.js';
-import { getRoadCenterX, getTerrainHeight } from '../world/terrain.js';
+import { getRoadCenterX, getTerrainHeight, getLevelEncounterConfigs } from '../world/terrain.js';
 import { createStylizedDogMesh, createSurvivorMeshParts } from './characterMeshes.js';
 import {
   createHideoutTree,
@@ -33,11 +33,15 @@ export class SurvivorManager {
     this.encounters = [];
     this.smokeAnchors = [];
 
-    ENCOUNTERS.forEach((cfg, idx) => {
+    const levelEncs = getLevelEncounterConfigs();
+    const sourceList = levelEncs && levelEncs.length > 0
+      ? levelEncs.map((ec) => ec.cfg)
+      : ENCOUNTERS;
+
+    sourceList.forEach((cfg, idx) => {
       const group = new THREE.Group();
       const x = getRoadCenterX(cfg.z) + cfg.sideOffset;
       const y = getTerrainHeight(x, cfg.z);
-      // Local +Z of the shelter & survivor faces back toward the valley road!
       const facingYaw = cfg.sideOffset > 0 ? -Math.PI / 2 : Math.PI / 2;
 
       group.position.set(x, y, cfg.z);

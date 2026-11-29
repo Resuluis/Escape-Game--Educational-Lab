@@ -1,3 +1,4 @@
+import { getTerrainHeight } from '../world/terrain.js';
 import * as THREE from 'three';
 
 export class CameraRig {
@@ -103,16 +104,17 @@ export class CameraRig {
       const offsetZ = 14.8 + -fwdZ * 5.2;
       const height = 16.2 + Math.min(3.2, Math.abs(vehicle.speed) * 0.11);
 
+      const lookX = vehicle.position.x + fwdX * (5.2 + speedLook);
+      const lookZ = vehicle.position.z + fwdZ * (5.2 + speedLook) - 2.0;
+      const lookGroundY = vehicle._getTerrainHeight ? vehicle._getTerrainHeight(lookX, lookZ) : getTerrainHeight(lookX, lookZ);
+      const lookY = THREE.MathUtils.lerp(vehicle.position.y, lookGroundY, 0.55) + 1.0;
+
       desiredPos.set(
         vehicle.position.x + offsetX * 0.72,
         vehicle.position.y + height,
         vehicle.position.z + offsetZ
       );
-      desiredLook.set(
-        vehicle.position.x + fwdX * (5.2 + speedLook),
-        vehicle.position.y + 1.0,
-        vehicle.position.z + fwdZ * (5.2 + speedLook) - 2.0
-      );
+      desiredLook.set(lookX, lookY, lookZ);
     } else {
       desiredPos.set(player.position.x, player.position.y + 13.5, player.position.z + 11.8);
       desiredLook.set(player.position.x, player.position.y + 1.0, player.position.z - 2.2);
@@ -123,9 +125,9 @@ export class CameraRig {
       this.currentLook.copy(desiredLook);
       this.initialized = true;
     } else {
-      const lerpFactor = this.mode === 'fp' ? Math.min(1, dt * 18) : Math.min(1, dt * 6.2);
+      const lerpFactor = this.mode === 'fp' ? Math.min(1, dt * 18) : Math.min(1, dt * 7.8);
       this.currentPos.lerp(desiredPos, lerpFactor);
-      this.currentLook.lerp(desiredLook, Math.min(1, dt * 8.5));
+      this.currentLook.lerp(desiredLook, Math.min(1, dt * 10.5));
     }
 
     this.camera.position.copy(this.currentPos);
