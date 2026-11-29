@@ -63,6 +63,7 @@ export class PlayerCharacter {
     this.isSprinting = false;
     this.hitFlashTimer = 0;
     this.repairAnimActive = false;
+    this.pushAnimActive = false;
     this.repairAnimClock = 0;
     this.carriedPartMesh = null;
 
@@ -177,6 +178,22 @@ export class PlayerCharacter {
     this.armR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.58, 0.22), jacketMat);
     this.armR.position.set(0.42, 0.94, 0);
     this.armR.castShadow = true;
+
+    // 3D Cross Lug Wrench (Bijon Anahtarı) held in right hand during tire/part repair
+    this.wrenchGroup = new THREE.Group();
+    this.wrenchGroup.position.set(0, -0.28, -0.18);
+    const wrenchMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.35, metalness: 0.72, flatShading: true });
+    const wrenchGrip = new THREE.MeshStandardMaterial({ color: 0xd64c3b, roughness: 0.65, flatShading: true });
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.44), wrenchMat);
+    shaft.position.z = -0.14;
+    const crossBar = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.05, 0.05), wrenchMat);
+    crossBar.position.z = -0.02;
+    const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.1, 8), wrenchGrip);
+    socket.rotation.x = Math.PI / 2;
+    socket.position.z = -0.36;
+    this.wrenchGroup.add(shaft, crossBar, socket);
+    this.wrenchGroup.visible = false;
+    this.armR.add(this.wrenchGroup);
     this.group.add(this.armR);
 
     // Stylized chunky head with knitted beanie matching opening cinematic
@@ -251,7 +268,8 @@ export class PlayerCharacter {
     this.group.visible = false;
     this.isMoving = false;
     this.isSprinting = false;
-    this.repairAnimActive = false;
+    this.setRepairAnim(false);
+    this.setPushAnim(false);
     this.dashTimer = 0;
     this.stillTimer = 0;
     this.isSilent = false;
@@ -277,13 +295,30 @@ export class PlayerCharacter {
 
   setRepairAnim(active) {
     this.repairAnimActive = active;
+    if (this.wrenchGroup) this.wrenchGroup.visible = active;
     if (!active) {
       this.repairAnimClock = 0;
+      this.torso.position.y = 0.96;
       this.torso.rotation.x = 0;
+      this.headGroup.position.y = 1.54;
       this.headGroup.rotation.x = 0;
+      this.legL.position.y = 0.32;
+      this.legR.position.y = 0.32;
+      this.armL.position.y = 0.94;
+      this.armR.position.y = 0.94;
+      this.armR.rotation.z = 0;
     }
   }
 
+  setPushAnim(active) {
+    this.pushAnimActive = active;
+    if (!active) {
+      this.repairAnimClock = 0;
+      this.torso.rotation.x = 0;
+      this.armL.rotation.x = 0;
+      this.armR.rotation.x = 0;
+    }
+  }
   takeDamage(amount) {
     this.health = Math.max(0, this.health - amount);
     this.hitFlashTimer = 0.24;
@@ -670,13 +705,33 @@ export class PlayerCharacter {
     }
 
     if (this.repairAnimActive) {
-      this.repairAnimClock += 0.16;
-      this.legL.rotation.x = 0;
-      this.legR.rotation.x = 0;
-      this.torso.rotation.x = 0.36;
-      this.headGroup.rotation.x = 0.22;
-      this.armL.rotation.x = 0.72 + Math.sin(this.repairAnimClock * 1.4) * 0.18;
-      this.armR.rotation.x = 0.85 + Math.sin(this.repairAnimClock * 2.5) * 0.55;
+      this.repairAnimClock += 0.18;
+      // Deep kneel / crouch down toward wheel & tighten lug nuts with bijon anahtarı!
+      this.legL.position.y = 0.22;
+      this.legR.position.y = 0.25;
+      this.legL.rotation.x = -0.82;
+      this.legR.rotation.x = -0.58;
+      this.torso.position.y = 0.68;
+      this.torso.rotation.x = 0.56;
+      this.headGroup.position.y = 1.16;
+      this.headGroup.position.z = 0.18;
+      this.headGroup.rotation.x = 0.32;
+      this.armL.position.y = 0.72;
+      this.armR.position.y = 0.72;
+      this.armL.rotation.x = 0.85;
+      this.armR.rotation.x = 1.05 + Math.sin(this.repairAnimClock * 2.4) * 0.38;
+      this.armR.rotation.z = Math.sin(this.repairAnimClock * 2.4) * 0.42;
+      if (this.wrenchGroup) {
+        this.wrenchGroup.rotation.z = this.repairAnimClock * 2.6;
+      }
+    } else if (this.pushAnimActive) {
+      this.repairAnimClock += 0.2;
+      this.headGroup.rotation.x = 0;
+      this.legL.rotation.x = -0.35;
+      this.legR.rotation.x = 0.35;
+      this.torso.rotation.x = 0.52;
+      this.armL.rotation.x = 1.38 + Math.sin(this.repairAnimClock) * 0.22;
+      this.armR.rotation.x = 1.38 + Math.sin(this.repairAnimClock) * 0.22;
     } else if (this.dashTimer > 0) {
       this.headGroup.rotation.x = 0;
       this.torso.rotation.x = -0.32;
@@ -705,10 +760,12 @@ export class PlayerCharacter {
         this.armR.rotation.x = swing * armAmp;
       }
     }
-    this.headGroup.position.z = this.torso.rotation.x * 0.35;
-    this.headGroup.position.y = 1.54 + this.torso.rotation.x * 0.12;
+    if (!this.repairAnimActive) {
+      this.headGroup.position.z = this.torso.rotation.x * 0.35;
+      this.headGroup.position.y = 1.54 + this.torso.rotation.x * 0.12;
+    }
 
-    if (!this.repairAnimActive && !this.carriedPartMesh) {
+    if (!this.repairAnimActive && !this.pushAnimActive && !this.carriedPartMesh) {
       if (this.throwAnimTimer > 0) {
         this.armR.rotation.x = -Math.PI * 0.72 * (this.throwAnimTimer / 0.26);
       } else if (this.tauntTimer > PLAYER.TAUNT_DURATION - 0.55) {

@@ -997,4 +997,9 @@ export class SoundFX {
     this._beep({ type: 'sawtooth', f0: 880, f1: 420, duration: 0.34, gain: 0.11, delay: 0.22 });
     this.playNoiseBurst({ duration: 0.42, gain: 0.1, filterFreq: 1200, filterType: 'bandpass', delay: 0.05 });
   }
+
+  playWrenchTurn() {
+    this._beep({ type: 'square', f0: 780, f1: 1180, duration: 0.045, gain: 0.07 });
+    this._beep({ type: 'triangle', f0: 420, f1: 280, duration: 0.06, gain: 0.08, delay: 0.05 });
+  }
 }

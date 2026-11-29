@@ -45,6 +45,8 @@ class EscapeLabApp {
       down: false,
       sprint: false,
       drift: false,
+      fovIn: false,
+      fovOut: false,
     };
 
     this.fps = 60;
@@ -149,7 +151,7 @@ class EscapeLabApp {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
-      this._setInputKey(e.code, true);
+      this._setInputKey(e.code, true, e.key);
 
       if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) {
         if (this.activeDept && this.activeDept.reset) {
@@ -165,7 +167,7 @@ class EscapeLabApp {
     });
 
     window.addEventListener('keyup', (e) => {
-      this._setInputKey(e.code, false);
+      this._setInputKey(e.code, false, e.key);
     });
 
     window.addEventListener('blur', () => {
@@ -198,7 +200,7 @@ class EscapeLabApp {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
-  _setInputKey(code, pressed) {
+  _setInputKey(code, pressed, key = '') {
     if (code === 'KeyW') this.input.forward = pressed;
     if (code === 'KeyS') this.input.backward = pressed;
     if (code === 'KeyA') this.input.left = pressed;
@@ -221,6 +223,8 @@ class EscapeLabApp {
     if (code === 'KeyQ') this.input.down = pressed;
     if (code === 'ShiftLeft' || code === 'ShiftRight') this.input.sprint = pressed;
     if (code === 'Space') this.input.drift = pressed;
+    if (key === '+' || key === '=' || code === 'Equal' || code === 'NumpadAdd') this.input.fovIn = pressed;
+    if (key === '-' || key === '_' || code === 'Minus' || code === 'NumpadSubtract') this.input.fovOut = pressed;
   }
 
   _clearInput() {
@@ -236,6 +240,8 @@ class EscapeLabApp {
     this.input.down = false;
     this.input.sprint = false;
     this.input.drift = false;
+    this.input.fovIn = false;
+    this.input.fovOut = false;
   }
 
   switchDepartment(key) {

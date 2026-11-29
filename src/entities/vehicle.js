@@ -554,10 +554,16 @@ export class EscapeVehicle {
       this._mountPassengerMesh(coat, hat, i);
     }
   }
-
   setDriverVisible(visible) {
     this._driverVisible = visible;
     if (this.driverHead) this.driverHead.visible = visible;
+  }
+
+  setPassengersVisible(visible) {
+    this._passengersVisible = visible;
+    this.passengerMeshes.forEach((pm) => {
+      pm.visible = visible;
+    });
   }
 
   setHandsVisible(visible) {
@@ -622,8 +628,8 @@ export class EscapeVehicle {
     if (this.flipAnim) return;
     if (!this.isFlipped && Math.abs(this.rollAngle) < 0.4) return;
     const crew = Math.max(1, pusherCount);
-    // More people pushing = faster flip! 1 person: ~2.1s, 4 people: ~1.25s, 7+ people: ~0.75s
     const duration = THREE.MathUtils.clamp(2.2 - (crew - 1) * 0.24, 0.72, 2.2);
+    this.setPassengersVisible(false);
     this.flipAnim = {
       startRoll: this.rollAngle || Math.PI,
       t: 0,
@@ -631,6 +637,26 @@ export class EscapeVehicle {
       crew,
     };
     this.speed = 0;
+  }
+
+  getRollGroundClearance(rollAngle, pitchAngle = 0) {
+    let roofTopY = this.layout ? this.layout.roofY + 0.14 : 2.38;
+    if (this.isUpgradeActive('roofFuelRack')) roofTopY += 0.42;
+    else if (this.isUpgradeActive('roofLightBar') || this.isUpgradeActive('policeBeacon')) roofTopY += 0.24;
+    const hw = this.halfW * 0.96;
+    const hl = this.spec.halfL * 0.78;
+
+    const cp = Math.cos(pitchAngle);
+    const sp = Math.sin(pitchAngle);
+    const cr = Math.cos(rollAngle);
+    const sr = Math.sin(rollAngle);
+
+    const ryx = cp * sr;
+    const ryy = cp * cr;
+    const ryz = -sp;
+
+    const minLocalY = (ryy < 0 ? ryy * roofTopY : 0) - hw * Math.abs(ryx) - hl * Math.abs(ryz);
+    return Math.max(0, -minLocalY);
   }
 
   getRearWheelWorldPositions() {
@@ -2521,15 +2547,14 @@ export class EscapeVehicle {
     return localHood.applyMatrix4(this.bodyPivot.matrixWorld);
   }
 
-  getCockpitPose(headYaw = 0, headPitch = 0) {
+  getCockpitPose(headYaw = 0, headPitch = 0, seatShiftZ = 0) {
     const L = this.layout;
-    const localEye = new THREE.Vector3(L.driverX, L.floorY + 0.96, L.seatZ - 0.02);
+    const localEye = new THREE.Vector3(L.driverX, L.floorY + 0.96, L.seatZ - 0.02 + seatShiftZ);
     const cosP = Math.cos(headPitch);
     const dirX = -Math.sin(headYaw) * cosP;
     const dirY = Math.sin(headPitch);
     const dirZ = -Math.cos(headYaw) * cosP;
     const localLook = localEye.clone().add(new THREE.Vector3(dirX * 14, dirY * 14, dirZ * 14));
-
     // CRITICAL: update parent group.matrixWorld FIRST so camera never lags 1 frame behind moving vehicle!
     this.group.updateMatrixWorld(true);
     return {
@@ -2839,8 +2864,7 @@ export class EscapeVehicle {
     const hRR = wheelHeights[3];
     const avgWheelH = (hFL + hFR + hRL + hRR) * 0.25;
     const hCenter = this._getWheelSupportHeight(this.position.x, this.position.z, colliders);
-    const groundY = Math.max(avgWheelH, hCenter - 0.08);
-
+    const groundY = this.isFlipped || this.flipAnim ? Math.max(avgWheelH, hCenter) : Math.max(avgWheelH, hCenter - 0.08);
     // Natural launch off sharp hill crests when moving fast!
     const groundDrop = this.prevGroundY - groundY;
     if (this.airY <= 0.01 && groundDrop > 0.22 && Math.abs(this.speed) > 13) {
@@ -2863,6 +2887,7 @@ export class EscapeVehicle {
         this.airY = 0;
         this.isFlipped = false;
         this.flipAnim = null;
+        this.setPassengersVisible(true);
         if (callbacks && callbacks.onFlipComplete) callbacks.onFlipComplete();
       }
     } else if (this.airY > 0 || this.velY > 0.1) {
@@ -2915,9 +2940,6 @@ export class EscapeVehicle {
       }
     }
 
-    const flippedRaise = this.isFlipped && !this.flipAnim ? 1.55 : this.flipAnim ? 1.55 * (1 - Math.min(1, this.flipAnim.t / this.flipAnim.duration)) : 0;
-    const targetPosY = groundY + this.airY + flippedRaise;
-    this.position.y = this.airY > 0 || this.flipAnim ? targetPosY : THREE.MathUtils.lerp(this.position.y, targetPosY, Math.min(1, dt * 18));
     const avgFront = (hFL + hFR) * 0.5;
     const avgRear = (hRL + hRR) * 0.5;
     const avgLeft = (hFL + hRL) * 0.5;
@@ -2929,9 +2951,12 @@ export class EscapeVehicle {
     const groundRoll = this.airY > 0 || this.isFlipped || this.flipAnim ? this.rollAngle : -Math.atan2(avgLeft - avgRight, trackWidth) + this.rollAngle;
     const visualDriftRoll = this.driftAngle * -0.14;
 
+    const rollClearance = this.getRollGroundClearance(groundRoll, groundPitch);
+    const targetPosY = groundY + rollClearance + this.airY;
+    this.position.y = this.airY > 0 || this.flipAnim || rollClearance > 0.25 ? targetPosY : THREE.MathUtils.lerp(this.position.y, targetPosY, Math.min(1, dt * 18));
+
     this._tmpEuler.set(groundPitch, this.yaw, groundRoll + visualDriftRoll, 'YXZ');
     this._targetQuat.setFromEuler(this._tmpEuler);
-
     this.group.position.copy(this.position);
     if (this.airY > 0) {
       this.group.quaternion.copy(this._targetQuat);
