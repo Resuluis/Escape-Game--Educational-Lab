@@ -873,7 +873,7 @@ export class ZombieManager {
       z.mesh.position.copy(z.pos);
       z.mesh.rotation.set(0, z.yaw, 0);
 
-      if (z.state === 'idle' || z.state === 'chase' || z.state === 'howl' || z.state === 'investigate' || z.state === 'wait_fire') {
+      if (z.state === 'idle' || z.state === 'chase' || z.state === 'search' || z.state === 'howl' || z.state === 'investigate' || z.state === 'wait_fire') {
         z.updatePose(dt, freezeAI);
       }
     }

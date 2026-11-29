@@ -110,6 +110,8 @@ export const ZOMBIE_AI = {
   ALERT_AGGRO_DURATION: 6.5,      // Howler uluması sonrası diğer zombilerin takip süresi (sn)
   INVESTIGATE_ARRIVE_RADIUS: 1.4, // Şişe ses noktasına varış eşiği (m)
   INVESTIGATE_SPEED_MULT: 0.88,   // Şişe sesine yönelme hız çarpanı
+  LOSE_TRACK_TIME: 1.4,           // Algı kesildikten sonra son bilinen yöne devam süresi (sn)
+  SEARCH_TIME: 3.5,               // Son görülen noktaya varınca etrafa bakınma süresi (sn)
   PATROL_RADIUS: 4.2,             // Devriye / bekleme gezinme yarıçapı (m)
   PATROL_SPEED: 1.4,              // Devriye yürüyüş hızı (m/sn)
 };

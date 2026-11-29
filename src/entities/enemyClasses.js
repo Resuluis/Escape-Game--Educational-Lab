@@ -312,8 +312,15 @@ export class BaseZombie {
     this.hp = this.getMaxHp();
     this.maxHp = this.hp;
 
-    // Durumlar: idle | chase | howl | investigate | wait_fire | stagger | stunned | ko | dead
+    // Durumlar: idle | chase | search | howl | investigate | wait_fire | stagger | stunned | ko | dead
     this.state = 'idle';
+
+    // İz kaybetme & arama: oyuncuyu son algıladığı nokta
+    this.lastKnownX = x;
+    this.lastKnownZ = z;
+    this.loseTimer = 0; // Algı kesileli kaç sn oldu (chase içinde)
+    this.searchTimer = 0; // Son görülen noktada kalan bakınma süresi
+    this.searchArrived = false;
     this.vel = new THREE.Vector3();
     this.airY = 0;
     this.landed = false;
@@ -437,6 +444,24 @@ export class BaseZombie {
   onPerceivedTarget(_context) {
     this.state = 'chase';
     this.waitFireTimer = 0;
+    this.loseTimer = 0;
+    this.searchArrived = false;
+  }
+
+  /** Oyuncuyu kaybetti: son bilinen noktaya gidip bakınacak. */
+  _startSearch() {
+    this.state = 'search';
+    this.loseTimer = 0;
+    this.searchTimer = ZOMBIE_AI.SEARCH_TIME;
+    this.searchArrived = false;
+  }
+
+  /** Arama bitti: bulunduğu yerde avareliğe dön (haritanın öbür ucuna geri yürümesin). */
+  _giveUpSearch() {
+    this.state = 'idle';
+    this.searchArrived = false;
+    this.homeX = this.pos.x;
+    this.homeZ = this.pos.z;
   }
 
   /**
@@ -501,8 +526,22 @@ export class BaseZombie {
       findContainingFireZone,
     } = context;
 
+    // 0. Oyuncuyu algılıyorsa son bilinen konumunu güncelle (arama durumu için)
+    const perceiving = !ignorePlayer && (canSee || hearsPlayer || taunted || alerted);
+    if (perceiving) {
+      this.lastKnownX = targetPos.x;
+      this.lastKnownZ = targetPos.z;
+    }
+
     // 1. Durum geçişleri
-    if (this.state === 'investigate') {
+    if (this.state === 'search') {
+      // Arama: yeniden algılarsa takibe dön; bakınma süresi bitince vazgeç
+      if (!ignorePlayer && (taunted || alerted || ((canSee || hearsPlayer) && !targetFireZone))) {
+        this.onPerceivedTarget(context);
+      } else if (ignorePlayer || (this.searchArrived && this.searchTimer <= 0)) {
+        this._giveUpSearch();
+      }
+    } else if (this.state === 'investigate') {
       this.investigateTimer -= dt;
       if (!ignorePlayer && (taunted || alerted || (canSee && this.investigateHoldTimer <= 0 && !targetFireZone))) {
         this.investigateTimer = 0;
@@ -526,10 +565,14 @@ export class BaseZombie {
     } else if (this.state === 'chase') {
       if (ignorePlayer) {
         this.state = 'idle';
-      } else if (targetSilent && !canSee && !taunted && !alerted) {
-        this.state = 'idle';
-      } else if (!this.isHordePack && !canSee && !hearsPlayer && !taunted && !alerted && dist > visionRange + 12) {
-        this.state = 'idle';
+        this.loseTimer = 0;
+      } else if (!perceiving) {
+        // İz kaybettirme: oyuncu görünmüyor & duyulmuyor (ör. siper arkasında sessiz).
+        // Hemen bırakmaz: LOSE_TRACK_TIME boyunca son bilinen yöne gider, sonra orayı arar.
+        this.loseTimer += dt;
+        if (this.loseTimer >= ZOMBIE_AI.LOSE_TRACK_TIME) this._startSearch();
+      } else {
+        this.loseTimer = 0;
       }
     } else {
       // IDLE
@@ -563,9 +606,30 @@ export class BaseZombie {
         }
       } else {
         const spd = this.getSpeed(zoneSpeedMult) * (this.isHordePack ? 1.12 : 1.0);
-        if (dist > 0.35) {
-          moveWithFireAvoidance(this, targetPos.x, targetPos.z, spd, dt, fireZones);
+        // Algı kesildiyse oyuncunun gerçek yerine değil, son bilinen konuma git (hile yok)
+        const goalX = this.loseTimer > 0 ? this.lastKnownX : targetPos.x;
+        const goalZ = this.loseTimer > 0 ? this.lastKnownZ : targetPos.z;
+        if (Math.hypot(goalX - this.pos.x, goalZ - this.pos.z) > 0.35) {
+          moveWithFireAvoidance(this, goalX, goalZ, spd, dt, fireZones);
         }
+      }
+    } else if (this.state === 'search') {
+      if (!this.searchArrived) {
+        const sdist = Math.hypot(this.lastKnownX - this.pos.x, this.lastKnownZ - this.pos.z);
+        if (sdist > ZOMBIE_AI.INVESTIGATE_ARRIVE_RADIUS) {
+          const spd = this.getSpeed(zoneSpeedMult) * ZOMBIE_AI.INVESTIGATE_SPEED_MULT;
+          const bx = this.pos.x;
+          const bz = this.pos.z;
+          moveWithFireAvoidance(this, this.lastKnownX, this.lastKnownZ, spd, dt, fireZones);
+          // Ateş çemberi / engel yüzünden hiç ilerleyemiyorsa vardı say
+          if (Math.hypot(this.pos.x - bx, this.pos.z - bz) < 1e-4) this.searchArrived = true;
+        } else {
+          this.searchArrived = true;
+        }
+      } else {
+        // Vardı: etrafa bakın
+        this.searchTimer -= dt;
+        this.yaw += Math.sin(this.searchTimer * 2.6) * 1.6 * dt;
       }
     } else if (this.state === 'wait_fire') {
       this.rotateToward(Math.atan2(-dx, -dz), dt);
@@ -606,7 +670,7 @@ export class BaseZombie {
   }
 
   updatePose(dt, freezeAI) {
-    const isFast = this.state === 'chase' || this.state === 'investigate';
+    const isFast = this.state === 'chase' || this.state === 'investigate' || this.state === 'search';
     this.parts.pivot.position.y = STAND_PIVOT_Y;
     this.parts.pivot.rotation.set(0, 0, this.state === 'wait_fire' ? 0 : Math.sin(this.phase * 4.5) * 0.08);
     this.parts.armL.rotation.set(this.state === 'wait_fire' ? Math.PI * 0.55 : Math.PI * 0.44, 0, 0);
@@ -629,7 +693,7 @@ export class BaseZombie {
  */
 export class CrawlerZombie extends BaseZombie {
   updatePose(dt, freezeAI) {
-    const isFast = this.state === 'chase' || this.state === 'investigate';
+    const isFast = this.state === 'chase' || this.state === 'investigate' || this.state === 'search';
     this.parts.pivot.position.y = 0.72;
     // Belirgin kambur duruş (-0.36 radyan öne eğik)
     this.parts.pivot.rotation.set(-0.36, 0, Math.sin(this.phase * 5.2) * 0.1);
@@ -799,7 +863,7 @@ export class BehemothZombie extends BaseZombie {
   }
 
   updatePose(dt, freezeAI) {
-    const isFast = this.state === 'chase' || this.state === 'investigate';
+    const isFast = this.state === 'chase' || this.state === 'investigate' || this.state === 'search';
     this.parts.pivot.position.y = STAND_PIVOT_Y;
     this.parts.pivot.rotation.set(
       isFast ? -0.08 : 0,

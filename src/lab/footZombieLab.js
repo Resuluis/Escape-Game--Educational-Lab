@@ -1547,7 +1547,8 @@ export class FootZombieLab {
       idle: 'IDLE',
       chase: 'CHASE',
       howl: 'ULUYOR!',
-      investigate: 'ARAMA',
+      search: 'İZ ARIYOR',
+      investigate: 'SESE GİDİYOR',
       wait_fire: 'ATEŞ DIŞI',
       stagger: 'STAGGER',
       stunned: 'STUN',
@@ -1570,6 +1571,7 @@ export class FootZombieLab {
           z.state === 'chase' ||
           z.state === 'howl' ||
           z.state === 'investigate' ||
+          z.state === 'search' ||
           z.state === 'wait_fire';
         cone.visible = showCone;
         if (showCone) {
@@ -1582,6 +1584,9 @@ export class FootZombieLab {
           } else if (z.canSeeTarget || z.state === 'chase') {
             cone.material.color.setHex(0xef4444);
             cone.material.opacity = 0.2;
+          } else if (z.state === 'search') {
+            cone.material.color.setHex(0xa78bfa);
+            cone.material.opacity = 0.16;
           } else if (z.state === 'investigate') {
             cone.material.color.setHex(0x38bdf8);
             cone.material.opacity = 0.16;
@@ -1607,6 +1612,8 @@ export class FootZombieLab {
         let extra = '';
         if (z.state === 'stunned') extra = ` (${z.timer.toFixed(1)}s)`;
         else if (z.state === 'investigate') extra = ` (${z.investigateTimer.toFixed(1)}s)`;
+        else if (z.state === 'search') extra = z.searchArrived ? ` (${Math.max(0, z.searchTimer).toFixed(1)}s)` : '';
+        else if (z.state === 'chase' && z.loseTimer > 0) extra = ' (kaybediyor)';
         else if (z.state === 'wait_fire') extra = ` (${Math.max(0, FIRE_RING.WAIT_TIMEOUT - z.waitFireTimer).toFixed(1)}s)`;
         else if (z.maxHp > 1) extra = ` (${z.hp}/${z.maxHp})`;
         el.textContent = `${z.type.toUpperCase()} · ${stateLabelMap[z.state] || z.state.toUpperCase()}${extra}`;
@@ -1831,7 +1838,7 @@ export class FootZombieLab {
       let chase = 0;
       let stag = 0;
       for (const z of this.zombies.zombies) {
-        if (z.state === 'idle' || z.state === 'investigate') idle++;
+        if (z.state === 'idle' || z.state === 'investigate' || z.state === 'search') idle++;
         else if (z.state === 'chase' || z.state === 'howl' || z.state === 'wait_fire') chase++;
         else if (z.state === 'stagger' || z.state === 'stunned' || z.state === 'ko') stag++;
       }
