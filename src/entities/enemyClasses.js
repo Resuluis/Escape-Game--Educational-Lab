@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ENEMY_CLASSES, FIRE_RING, ZOMBIE_AI } from '../config.js';
+import { createZombieMeshParts } from './characterMeshes.js';
 
 // Tüm zombi varyant ve sınıf tanımları (3 ana taktik sınıf + vadi varyantları)
 export const ZOMBIE_VARIANTS = [
@@ -99,191 +100,8 @@ export const ZOMBIE_VARIANTS = [
 export const STAND_PIVOT_Y = 0.9;
 export const LYING_PIVOT_Y = 0.28;
 
-const GEO = {
-  leg: new THREE.BoxGeometry(0.24, 0.62, 0.24),
-  torso: new THREE.BoxGeometry(0.62, 0.72, 0.36),
-  arm: new THREE.BoxGeometry(0.2, 0.6, 0.2),
-  head: new THREE.BoxGeometry(0.56, 0.56, 0.52),
-  eye: new THREE.BoxGeometry(0.16, 0.16, 0.08),
-  pupil: new THREE.BoxGeometry(0.07, 0.07, 0.09),
-  mouth: new THREE.BoxGeometry(0.18, 0.16, 0.08),
-  stunStar: new THREE.OctahedronGeometry(0.12, 0),
-};
-
-const MAT_PUPIL = new THREE.MeshBasicMaterial({ color: 0x111827 });
-const MAT_MOUTH = new THREE.MeshBasicMaterial({ color: 0x1e293b });
-const MAT_STUN_STAR = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-
 function buildZombieMeshParts(variant) {
-  const group = new THREE.Group();
-  const pivot = new THREE.Group();
-  pivot.position.y = STAND_PIVOT_Y;
-  group.add(pivot);
-
-  const skinMat = new THREE.MeshStandardMaterial({ color: variant.skin, roughness: 0.75, flatShading: true });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: variant.shirt, roughness: 0.8, flatShading: true });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: variant.pants, roughness: 0.85, flatShading: true });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: variant.eye });
-
-  const legL = new THREE.Mesh(GEO.leg, pantsMat);
-  legL.position.set(-0.15, 0.31 - STAND_PIVOT_Y, 0);
-  legL.castShadow = true;
-  const legR = new THREE.Mesh(GEO.leg, pantsMat);
-  legR.position.set(0.15, 0.31 - STAND_PIVOT_Y, 0);
-  legR.castShadow = true;
-
-  const torso = new THREE.Mesh(GEO.torso, shirtMat);
-  torso.position.y = 0.96 - STAND_PIVOT_Y;
-  torso.castShadow = true;
-
-  const armL = new THREE.Mesh(GEO.arm, skinMat);
-  armL.position.set(-0.42, 1.12 - STAND_PIVOT_Y, -0.26);
-  armL.rotation.x = Math.PI * 0.44;
-  armL.castShadow = true;
-
-  const armR = new THREE.Mesh(GEO.arm, skinMat);
-  armR.position.set(0.42, 1.12 - STAND_PIVOT_Y, -0.26);
-  armR.rotation.x = Math.PI * 0.44;
-  armR.castShadow = true;
-
-  const head = new THREE.Group();
-  head.position.set(0, 1.58 - STAND_PIVOT_Y, -0.04);
-  const skull = new THREE.Mesh(GEO.head, skinMat);
-  skull.castShadow = true;
-  head.add(skull);
-
-  const eyeL = new THREE.Mesh(GEO.eye, eyeMat);
-  eyeL.position.set(-0.13, 0.08, -0.25);
-  const eyeR = new THREE.Mesh(GEO.eye, eyeMat);
-  eyeR.position.set(0.14, 0.06, -0.25);
-  eyeR.scale.setScalar(1.12);
-
-  const pupL = new THREE.Mesh(GEO.pupil, MAT_PUPIL);
-  pupL.position.set(-0.13, 0.08, -0.27);
-  const pupR = new THREE.Mesh(GEO.pupil, MAT_PUPIL);
-  pupR.position.set(0.15, 0.07, -0.27);
-
-  const mouth = new THREE.Mesh(GEO.mouth, MAT_MOUTH);
-  mouth.position.set(0, -0.14, -0.25);
-  head.add(eyeL, eyeR, pupL, pupR, mouth);
-
-  const stunStars = new THREE.Group();
-  stunStars.position.set(0, 0.56, 0);
-  for (let s = 0; s < 3; s++) {
-    const a = (s / 3) * Math.PI * 2;
-    const star = new THREE.Mesh(GEO.stunStar, MAT_STUN_STAR);
-    star.position.set(Math.cos(a) * 0.42, 0, Math.sin(a) * 0.42);
-    stunStars.add(star);
-  }
-  stunStars.visible = false;
-  head.add(stunStars);
-
-  let throatMat = null;
-
-  if (variant.accessory === 'hunch') {
-    // Crawler sırt kamburu
-    const hump = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.32, 0),
-      new THREE.MeshStandardMaterial({ color: 0x3f6212, flatShading: true })
-    );
-    hump.position.set(0, 1.15 - STAND_PIVOT_Y, 0.16);
-    hump.scale.set(1.1, 0.85, 1.1);
-    pivot.add(hump);
-  } else if (variant.accessory === 'howler_throat') {
-    // Howler parlayan boğaz / alarm kesesi ve geniş açık ağız
-    throatMat = new THREE.MeshStandardMaterial({
-      color: 0xf43f5e,
-      emissive: 0xe11d48,
-      emissiveIntensity: 1.1,
-      flatShading: true,
-    });
-    const sac = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), throatMat);
-    sac.position.set(0, 1.24 - STAND_PIVOT_Y, -0.18);
-    sac.scale.set(1.05, 0.8, 0.9);
-    pivot.add(sac);
-
-    torso.scale.set(0.84, 1.18, 0.85);
-    head.position.y = 1.72 - STAND_PIVOT_Y;
-    mouth.scale.set(1.4, 1.7, 1.0);
-  } else if (variant.accessory === 'behemoth_armor') {
-    // Behemoth ağır zırhlı omuzluklar ve mutant boynuz/miğfer plakası
-    const armorMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.6, flatShading: true });
-    const spikeMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5, flatShading: true });
-
-    torso.scale.set(1.36, 1.12, 1.32);
-    armL.scale.set(1.35, 1.1, 1.35);
-    armL.position.x = -0.56;
-    armR.scale.set(1.35, 1.1, 1.35);
-    armR.position.x = 0.56;
-
-    const padL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.48), armorMat);
-    padL.position.set(-0.56, 1.34 - STAND_PIVOT_Y, 0);
-    const padR = padL.clone();
-    padR.position.x = 0.56;
-
-    const crest = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.24, 0.62), armorMat);
-    crest.position.set(0, 0.28, 0);
-    const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 5), spikeMat);
-    hornL.position.set(-0.24, 0.44, -0.05);
-    hornL.rotation.z = 0.28;
-    const hornR = hornL.clone();
-    hornR.position.x = 0.24;
-    hornR.rotation.z = -0.28;
-
-    pivot.add(padL, padR);
-    head.add(crest, hornL, hornR);
-  } else if (variant.accessory === 'hardhat') {
-    const hat = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.36, 0.24, 7),
-      new THREE.MeshStandardMaterial({ color: 0xf97316, flatShading: true })
-    );
-    hat.position.y = 0.34;
-    const lamp = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.12, 0.12),
-      new THREE.MeshBasicMaterial({ color: 0xfef08a })
-    );
-    lamp.position.set(0, 0.34, -0.32);
-    head.add(hat, lamp);
-  } else if (variant.accessory === 'glasses_tie') {
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, flatShading: true });
-    const gL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.19, 0.08), frameMat);
-    gL.position.set(-0.14, 0.08, -0.28);
-    const gR = gL.clone();
-    gR.position.x = 0.14;
-    head.add(gL, gR);
-    const tie = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.44, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0x2563eb, flatShading: true })
-    );
-    tie.position.set(0, 0.98 - STAND_PIVOT_Y, -0.2);
-    pivot.add(tie);
-  } else if (variant.accessory === 'helmet') {
-    const helmet = new THREE.Mesh(
-      new THREE.BoxGeometry(0.68, 0.48, 0.64),
-      new THREE.MeshStandardMaterial({ color: 0xfb7185, flatShading: true })
-    );
-    helmet.position.y = 0.14;
-    head.add(helmet);
-  } else if (variant.accessory === 'cap') {
-    const cap = new THREE.Mesh(
-      new THREE.BoxGeometry(0.58, 0.18, 0.62),
-      new THREE.MeshStandardMaterial({ color: 0x334155, flatShading: true })
-    );
-    cap.position.set(0, 0.3, -0.05);
-    head.add(cap);
-  } else {
-    const hair = new THREE.Mesh(
-      new THREE.BoxGeometry(0.54, 0.14, 0.5),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, flatShading: true })
-    );
-    hair.position.y = 0.3;
-    head.add(hair);
-  }
-
-  pivot.add(legL, legR, torso, armL, armR, head);
-  group.scale.setScalar(variant.scale);
-
-  return { group, pivot, legL, legR, armL, armR, head, stunStars, skinMat, shirtMat, throatMat };
+  return createZombieMeshParts(variant, STAND_PIVOT_Y);
 }
 
 /**
@@ -822,8 +640,8 @@ export class HowlerZombie extends BaseZombie {
       this.parts.pivot.rotation.set(0.24, 0, Math.sin(this.phase * 18) * 0.05);
       this.parts.head.rotation.x = 0.56;
       this.parts.head.rotation.z = 0;
-      this.parts.armL.rotation.set(Math.PI * 0.18, 0, 0.85);
-      this.parts.armR.rotation.set(Math.PI * 0.18, 0, -0.85);
+      this.parts.armL.rotation.set(Math.PI * 0.18, 0, -0.85);
+      this.parts.armR.rotation.set(Math.PI * 0.18, 0, 0.85);
       this.parts.legL.rotation.x = 0;
       this.parts.legR.rotation.x = 0;
       if (this.parts.throatMat) {
@@ -870,8 +688,8 @@ export class BehemothZombie extends BaseZombie {
       0,
       this.state === 'wait_fire' ? 0 : Math.sin(this.phase * 2.5) * 0.11
     );
-    this.parts.armL.rotation.set(this.state === 'wait_fire' ? Math.PI * 0.55 : Math.PI * 0.38, 0, 0.18);
-    this.parts.armR.rotation.set(this.state === 'wait_fire' ? Math.PI * 0.55 : Math.PI * 0.38, 0, -0.18);
+    this.parts.armL.rotation.set(this.state === 'wait_fire' ? Math.PI * 0.55 : Math.PI * 0.38, 0, -0.18);
+    this.parts.armR.rotation.set(this.state === 'wait_fire' ? Math.PI * 0.55 : Math.PI * 0.38, 0, 0.18);
     this.parts.head.rotation.x = 0;
 
     if (!freezeAI) {

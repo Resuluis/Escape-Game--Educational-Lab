@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BOTTLE, FIRE_RING, PLAYER, TERRAIN_SPEED, WORLD } from '../config.js';
 import { getRoadCenterX, getSurfaceInfo, getTerrainHeight } from '../world/terrain.js';
 import { SpeedModifierSystem } from '../systems/speedModifier.js';
+import { createPlayerMeshParts } from './characterMeshes.js';
 import { testCircleVsVehicleOBB } from './vehicle.js';
 
 // (vx, vz) hızını (tx, tz) hedefine en fazla maxDelta kadar yaklaştırır — yönden bağımsız ivme
@@ -116,72 +117,29 @@ export class PlayerCharacter {
   }
 
   _buildMesh() {
-    const jacketMat = new THREE.MeshStandardMaterial({
-      color: 0xe84a43,
-      roughness: 0.72,
-      flatShading: true,
-    });
-    this.jacketMat = jacketMat;
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85, flatShading: true });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf7c59f, roughness: 0.8, flatShading: true });
-    const beanieMat = new THREE.MeshStandardMaterial({ color: 0xe2a032, roughness: 0.86, flatShading: true });
-    const creamMat = new THREE.MeshStandardMaterial({ color: 0xf3ead8, roughness: 0.86, flatShading: true });
-    const scarfMat = new THREE.MeshStandardMaterial({ color: 0x24787d, roughness: 0.85, flatShading: true });
-    const packMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65, flatShading: true });
-    const glowMat = new THREE.MeshStandardMaterial({
-      color: 0x38f2ff,
-      emissive: 0x22d3ee,
-      emissiveIntensity: 1.4,
-      flatShading: true,
-    });
-    this.packLightMat = glowMat;
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
+    const parts = createPlayerMeshParts();
+    while (parts.group.children.length > 0) {
+      this.group.add(parts.group.children[0]);
+    }
+    this.legL = parts.legL;
+    this.legR = parts.legR;
+    this.armL = parts.armL;
+    this.armR = parts.armR;
+    this.torso = parts.torso;
+    this.headGroup = parts.headGroup;
+    this.jacketMat = parts.jacketMat;
+    this.packLightMat = parts.packLightMat;
 
-    this.legL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.64, 0.26), pantsMat);
-    this.legL.position.set(-0.15, 0.32, 0);
-    this.legL.castShadow = true;
-    this.group.add(this.legL);
-
-    this.legR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.64, 0.26), pantsMat);
-    this.legR.position.set(0.15, 0.32, 0);
-    this.legR.castShadow = true;
-    this.group.add(this.legR);
-
-    // Torso (winter coat + cozy wrapped scarf matching opening cinematic!)
-    this.torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.68, 0.38), jacketMat);
-    this.torso.position.y = 0.96;
-    this.torso.castShadow = true;
-    this.group.add(this.torso);
-
-    const scarfWrap = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.44), scarfMat);
-    scarfWrap.position.y = 0.36;
-    this.torso.add(scarfWrap);
-    const scarfStripe = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.05, 0.46), creamMat);
-    scarfStripe.position.y = 0.36;
-    this.torso.add(scarfStripe);
-
-    // 2035 Explorer Backpack with glowing battery strip
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.54, 0.26), packMat);
-    pack.position.set(0, 1.0, 0.28);
-    pack.castShadow = true;
-    this.group.add(pack);
-
-    const packLight = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.08), glowMat);
-    packLight.position.set(0, 1.12, 0.42);
-    this.group.add(packLight);
-
-    this.armL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.58, 0.22), jacketMat);
-    this.armL.position.set(-0.42, 0.94, 0);
-    this.armL.castShadow = true;
-    this.group.add(this.armL);
-
-    this.armR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.58, 0.22), jacketMat);
-    this.armR.position.set(0.42, 0.94, 0);
-    this.armR.castShadow = true;
+    // Duruş & tamir animasyonları tüm uzuvları modelin kendi dinlenme konumuna göre kaydırır
+    this._headBaseY = this.headGroup.position.y;
+    this._headBaseZ = this.headGroup.position.z;
+    this._torsoBaseY = this.torso.position.y;
+    this._legBaseY = this.legL.position.y;
+    this._armBaseY = this.armL.position.y;
 
     // 3D Cross Lug Wrench (Bijon Anahtarı) held in right hand during tire/part repair
     this.wrenchGroup = new THREE.Group();
-    this.wrenchGroup.position.set(0, -0.28, -0.18);
+    this.wrenchGroup.position.set(0, -0.49, -0.06);
     const wrenchMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.35, metalness: 0.72, flatShading: true });
     const wrenchGrip = new THREE.MeshStandardMaterial({ color: 0xd64c3b, roughness: 0.65, flatShading: true });
     const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.44), wrenchMat);
@@ -194,27 +152,6 @@ export class PlayerCharacter {
     this.wrenchGroup.add(shaft, crossBar, socket);
     this.wrenchGroup.visible = false;
     this.armR.add(this.wrenchGroup);
-    this.group.add(this.armR);
-
-    // Stylized chunky head with knitted beanie matching opening cinematic
-    this.headGroup = new THREE.Group();
-    this.headGroup.position.y = 1.54;
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.48, 0.48), skinMat);
-    head.castShadow = true;
-    const beanieCuff = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.14, 0.55), beanieMat);
-    beanieCuff.position.y = 0.21;
-    const beanieStripe = new THREE.Mesh(new THREE.BoxGeometry(0.53, 0.07, 0.52), creamMat);
-    beanieStripe.position.y = 0.3;
-    const beanieTop = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 0.18, 7), beanieMat);
-    beanieTop.position.y = 0.4;
-    const beaniePom = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09, 0), creamMat);
-    beaniePom.position.y = 0.53;
-    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.06), eyeMat);
-    eyeL.position.set(-0.12, 0.04, -0.24);
-    const eyeR = eyeL.clone();
-    eyeR.position.x = 0.12;
-    this.headGroup.add(head, beanieCuff, beanieStripe, beanieTop, beaniePom, eyeL, eyeR);
-    this.group.add(this.headGroup);
   }
 
   resetState() {
@@ -298,14 +235,15 @@ export class PlayerCharacter {
     if (this.wrenchGroup) this.wrenchGroup.visible = active;
     if (!active) {
       this.repairAnimClock = 0;
-      this.torso.position.y = 0.96;
+      this.torso.position.y = this._torsoBaseY;
       this.torso.rotation.x = 0;
-      this.headGroup.position.y = 1.54;
+      this.headGroup.position.y = this._headBaseY;
+      this.headGroup.position.z = this._headBaseZ;
       this.headGroup.rotation.x = 0;
-      this.legL.position.y = 0.32;
-      this.legR.position.y = 0.32;
-      this.armL.position.y = 0.94;
-      this.armR.position.y = 0.94;
+      this.legL.position.y = this._legBaseY;
+      this.legR.position.y = this._legBaseY;
+      this.armL.position.y = this._armBaseY;
+      this.armR.position.y = this._armBaseY;
       this.armR.rotation.z = 0;
     }
   }
@@ -707,20 +645,20 @@ export class PlayerCharacter {
     if (this.repairAnimActive) {
       this.repairAnimClock += 0.18;
       // Deep kneel / crouch down toward wheel & tighten lug nuts with bijon anahtarı!
-      this.legL.position.y = 0.22;
-      this.legR.position.y = 0.25;
-      this.legL.rotation.x = -0.82;
+      this.legL.position.y = this._legBaseY - 0.16;
+      this.legR.position.y = this._legBaseY - 0.14;
+      this.legL.rotation.x = 0.85;
       this.legR.rotation.x = -0.58;
-      this.torso.position.y = 0.68;
-      this.torso.rotation.x = 0.56;
-      this.headGroup.position.y = 1.16;
-      this.headGroup.position.z = 0.18;
-      this.headGroup.rotation.x = 0.32;
-      this.armL.position.y = 0.72;
-      this.armR.position.y = 0.72;
-      this.armL.rotation.x = 0.85;
-      this.armR.rotation.x = 1.05 + Math.sin(this.repairAnimClock * 2.4) * 0.38;
-      this.armR.rotation.z = Math.sin(this.repairAnimClock * 2.4) * 0.42;
+      this.torso.position.y = this._torsoBaseY - 0.22;
+      this.torso.rotation.x = -0.42;
+      this.headGroup.position.y = this._headBaseY - 0.28;
+      this.headGroup.position.z = this._headBaseZ - 0.16;
+      this.headGroup.rotation.x = -0.25;
+      this.armL.position.y = this._armBaseY - 0.24;
+      this.armR.position.y = this._armBaseY - 0.24;
+      this.armL.rotation.x = 0.88;
+      this.armR.rotation.x = 1.08 + Math.sin(this.repairAnimClock * 2.4) * 0.34;
+      this.armR.rotation.z = Math.sin(this.repairAnimClock * 2.4) * 0.36;
       if (this.wrenchGroup) {
         this.wrenchGroup.rotation.z = this.repairAnimClock * 2.6;
       }
@@ -729,7 +667,7 @@ export class PlayerCharacter {
       this.headGroup.rotation.x = 0;
       this.legL.rotation.x = -0.35;
       this.legR.rotation.x = 0.35;
-      this.torso.rotation.x = 0.52;
+      this.torso.rotation.x = -0.36;
       this.armL.rotation.x = 1.38 + Math.sin(this.repairAnimClock) * 0.22;
       this.armR.rotation.x = 1.38 + Math.sin(this.repairAnimClock) * 0.22;
     } else if (this.dashTimer > 0) {
@@ -737,8 +675,8 @@ export class PlayerCharacter {
       this.torso.rotation.x = -0.32;
       this.legL.rotation.x = 0.55;
       this.legR.rotation.x = -0.65;
-      this.armL.rotation.x = 0.55;
-      this.armR.rotation.x = 0.55;
+      this.armL.rotation.x = -0.55;
+      this.armR.rotation.x = -0.55;
     } else {
       this.headGroup.rotation.x = 0;
       // Duruş: koşarken öne eğil, stamina tükenince kambur & nefes nefese
@@ -761,16 +699,16 @@ export class PlayerCharacter {
       }
     }
     if (!this.repairAnimActive) {
-      this.headGroup.position.z = this.torso.rotation.x * 0.35;
-      this.headGroup.position.y = 1.54 + this.torso.rotation.x * 0.12;
+      this.headGroup.position.z = this._headBaseZ + this.torso.rotation.x * 0.35;
+      this.headGroup.position.y = this._headBaseY + this.torso.rotation.x * 0.12;
     }
 
     if (!this.repairAnimActive && !this.pushAnimActive && !this.carriedPartMesh) {
       if (this.throwAnimTimer > 0) {
-        this.armR.rotation.x = -Math.PI * 0.72 * (this.throwAnimTimer / 0.26);
+        this.armR.rotation.x = Math.PI * 0.72 * (this.throwAnimTimer / 0.26);
       } else if (this.tauntTimer > PLAYER.TAUNT_DURATION - 0.55) {
-        this.armL.rotation.x = -2.2;
-        this.armR.rotation.x = -2.2;
+        this.armL.rotation.x = 2.2;
+        this.armR.rotation.x = 2.2;
       }
     }
 

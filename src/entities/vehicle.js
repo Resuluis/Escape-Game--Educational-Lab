@@ -7,6 +7,7 @@ import {
   getTerrainNormal,
   getSurfaceInfo,
 } from '../world/terrain.js';
+import { createVehicleDriverHead, createVehiclePassengerFigure } from './characterMeshes.js';
 
 export const VEHICLE_HALF_W = 1.18;
 export const VEHICLE_HALF_L = 2.68;
@@ -500,46 +501,28 @@ export class EscapeVehicle {
     if (idx >= this.passengerSlots.length) return;
     const slot = this.passengerSlots[idx];
 
-    const pGroup = new THREE.Group();
-    const torso = new THREE.Mesh(
-      new THREE.BoxGeometry(0.44, 0.46, 0.34),
-      new THREE.MeshStandardMaterial({ color: coatColor, flatShading: true })
-    );
-    torso.position.y = 0.22;
-    torso.castShadow = true;
+    const pGroup = createVehiclePassengerFigure(coatColor, hatColor);
+    pGroup.traverse((obj) => {
+      if (obj.isMesh) obj.castShadow = true;
+    });
 
-    const head = new THREE.Mesh(
-      new THREE.BoxGeometry(0.36, 0.36, 0.36),
-      new THREE.MeshStandardMaterial({ color: 0xf4c49c, flatShading: true })
-    );
-    head.position.y = 0.61;
-    head.castShadow = true;
+    // Group head + hat together so turning head naturally rotates the hat too
+    const headPivot = new THREE.Group();
+    const headMesh = pGroup.children[1];
+    const hatMesh = pGroup.children[2];
+    if (headMesh && hatMesh) {
+      headPivot.position.y = headMesh.position.y;
+      headMesh.position.y = 0;
+      hatMesh.position.y = 0;
+      headPivot.add(headMesh, hatMesh);
+      pGroup.add(headPivot);
+    }
 
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
-    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.04), eyeMat);
-    eyeL.position.set(-0.08, 0.64, -0.18);
-    const eyeR = eyeL.clone();
-    eyeR.position.x = 0.08;
-
-    const hat = new THREE.Mesh(
-      new THREE.BoxGeometry(0.4, 0.15, 0.4),
-      new THREE.MeshStandardMaterial({ color: hatColor, flatShading: true })
-    );
-    hat.position.y = 0.83;
-
-    const armMat = new THREE.MeshStandardMaterial({ color: coatColor, flatShading: true });
-    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.32, 0.14), armMat);
-    armL.position.set(-0.27, 0.22, -0.06);
-    armL.rotation.x = 0.45;
-    const armR = armL.clone();
-    armR.position.x = 0.27;
-
-    pGroup.add(torso, armL, armR, head, eyeL, eyeR, hat);
     pGroup.position.copy(slot);
     pGroup.userData = {
       baseY: slot.y,
       phase: idx * 1.4,
-      head,
+      head: headPivot,
       inCabin: !!slot.userData?.inCabin,
     };
     this.bodyPivot.add(pGroup);
@@ -1972,24 +1955,8 @@ export class EscapeVehicle {
       this.bodyPivot.add(cushion, back, headrest);
     });
 
-    // Driver visible through cabin glass when driving (with matching mustard knit beanie!)
-    this.driverHead = new THREE.Group();
-    const dHead = new THREE.Mesh(
-      new THREE.BoxGeometry(0.38, 0.38, 0.38),
-      new THREE.MeshStandardMaterial({ color: 0xf6c59f, flatShading: true })
-    );
-    dHead.position.y = 0.19;
-    const dCap = new THREE.Mesh(
-      new THREE.BoxGeometry(0.44, 0.17, 0.46),
-      new THREE.MeshStandardMaterial({ color: 0xe2a032, flatShading: true })
-    );
-    dCap.position.set(0, 0.43, -0.02);
-    const dPom = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.08, 0),
-      new THREE.MeshStandardMaterial({ color: 0xf3ead8, flatShading: true })
-    );
-    dPom.position.set(0, 0.56, 0);
-    this.driverHead.add(dHead, dCap, dPom);
+    // Stylized low-poly driver head positioned for the current vehicle's cabin seat
+    this.driverHead = createVehicleDriverHead();
     this.driverHead.position.set(L.driverX, L.floorY + 0.72, L.seatZ);
     this.bodyPivot.add(this.driverHead);
 
