@@ -38,9 +38,12 @@ export class PlayerCharacter {
     this.lookPitch = 0;
     this.aimWorldPos = null;
 
-    this.health = PLAYER.MAX_HEALTH;
+    this.maxHealth = PLAYER.MAX_HEALTH;
+    this.health = this.maxHealth;
     this.stamina = PLAYER.MAX_STAMINA;
     this.staminaExhausted = false;
+    this.difficultyDamageMult = 1.0;
+    this.staminaRegenMult = 1.0;
 
     // Kaçınma / Zıplama (Dash/Dodge) durumu
     this.dashTimer = 0;
@@ -197,7 +200,7 @@ export class PlayerCharacter {
   }
 
   resetState() {
-    this.health = PLAYER.MAX_HEALTH;
+    this.health = this.maxHealth || PLAYER.MAX_HEALTH;
     this.stamina = PLAYER.MAX_STAMINA;
     this.staminaExhausted = false;
     this.lookPitch = 0;
@@ -330,8 +333,10 @@ export class PlayerCharacter {
     return true;
   }
   takeDamage(amount) {
-    this.health = Math.max(0, this.health - amount);
+    const scaled = Math.max(1, Math.round(amount * (this.difficultyDamageMult ?? 1.0)));
+    this.health = Math.max(0, this.health - scaled);
     this.hitFlashTimer = 0.24;
+    return scaled;
   }
 
   setAimWorldPos(pos) {
@@ -488,7 +493,7 @@ export class PlayerCharacter {
       order: 2,
     });
 
-    const hpRatio = THREE.MathUtils.clamp(this.health / Math.max(1, PLAYER.MAX_HEALTH), 0, 1);
+    const hpRatio = THREE.MathUtils.clamp(this.health / Math.max(1, this.maxHealth || PLAYER.MAX_HEALTH), 0, 1);
     const minHpMult = THREE.MathUtils.clamp(PLAYER.MIN_HEALTH_SPEED_MULT, 0.2, 1.0);
     const healthMult = THREE.MathUtils.lerp(minHpMult, 1.0, hpRatio);
     this.currentHealthMult = healthMult;
@@ -547,12 +552,13 @@ export class PlayerCharacter {
     const conflictPenalty = !!(perks && perks.has('conflict_penalty'));
     const buffMult = conflictPenalty ? 0.55 : 1.0;
 
-    if (hasDoctor && this.health < PLAYER.MAX_HEALTH && this.health > 0) {
-      this.health = Math.min(PLAYER.MAX_HEALTH, this.health + 2.4 * buffMult * dt);
+    const maxHp = this.maxHealth || PLAYER.MAX_HEALTH;
+    if (hasDoctor && this.health < maxHp && this.health > 0) {
+      this.health = Math.min(maxHp, this.health + 2.4 * buffMult * dt);
     }
 
     if (!this.group.visible) {
-      const idleRegen = PLAYER.STAMINA_REGEN_IDLE * (hasChef ? 1 + 0.85 * buffMult : 1);
+      const idleRegen = PLAYER.STAMINA_REGEN_IDLE * (hasChef ? 1 + 0.85 * buffMult : 1) * (this.staminaRegenMult ?? 1.0);
       this.stamina = Math.min(PLAYER.MAX_STAMINA, this.stamina + idleRegen * dt);
       if (this.staminaExhausted && this.stamina >= PLAYER.STAMINA_EXHAUST_RECOVER_THRESHOLD) {
         this.staminaExhausted = false;
@@ -588,7 +594,7 @@ export class PlayerCharacter {
       }
     } else if (this.dashTimer <= 0) {
       const baseRegen = len > 0.01 ? PLAYER.STAMINA_REGEN_WALK : PLAYER.STAMINA_REGEN_IDLE;
-      const regenMult = hasChef ? 1 + 0.85 * buffMult : hasDoctor ? 1.25 : 1.0;
+      const regenMult = (hasChef ? 1 + 0.85 * buffMult : hasDoctor ? 1.25 : 1.0) * (this.staminaRegenMult ?? 1.0);
       const regen = baseRegen * regenMult;
       this.stamina = Math.min(PLAYER.MAX_STAMINA, this.stamina + regen * dt);
       if (this.staminaExhausted && this.stamina >= PLAYER.STAMINA_EXHAUST_RECOVER_THRESHOLD) {

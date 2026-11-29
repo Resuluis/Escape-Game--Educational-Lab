@@ -32,6 +32,8 @@ function createDefaultUpgradeMap() {
 export function createDefaultSaveState() {
   return {
     version: 1,
+    difficulty: 'normal',
+    graphicsQuality: 'medium',
     baseLevel: 1,
     materials: createEmptyMaterials(DEFAULT_STARTER_MATERIALS),
     unlockedVehicles: ['pickup'],
@@ -58,6 +60,12 @@ function sanitizeSaveState(raw) {
   if (!raw || typeof raw !== 'object') return base;
 
   const maxBaseLv = BASE_STAGES.length;
+  if (['easy', 'normal', 'hard'].includes(raw.difficulty)) {
+    base.difficulty = raw.difficulty;
+  }
+  if (['low', 'medium', 'high'].includes(raw.graphicsQuality)) {
+    base.graphicsQuality = raw.graphicsQuality;
+  }
   base.baseLevel = Math.min(maxBaseLv, Math.max(1, Math.floor(Number(raw.baseLevel) || 1)));
   base.materials = createEmptyMaterials(raw.materials || DEFAULT_STARTER_MATERIALS);
 
@@ -237,6 +245,20 @@ export class SaveManager {
   setPaintColor(hex) {
     this.state.selectedPaintHex = hex;
     this.save();
+  }
+
+  setDifficulty(id) {
+    if (!['easy', 'normal', 'hard'].includes(id)) return false;
+    this.state.difficulty = id;
+    this.save();
+    return true;
+  }
+
+  setGraphicsQuality(q) {
+    if (!['low', 'medium', 'high'].includes(q)) return false;
+    this.state.graphicsQuality = q;
+    this.save();
+    return true;
   }
 
   selectLevel(levelId) {

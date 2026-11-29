@@ -17,6 +17,67 @@ export const SIDE_TRAIL_TYPES = {
 };
 
 // Progressive difficulty & friction scaling across procedural levels
+export const DIFFICULTY_PRESETS = {
+  easy: {
+    id: 'easy',
+    label: 'KOLAY',
+    tag: 'YENİ OYUNCU',
+    desc: 'İlk kez oynayanlar için ideal: daha yavaş sürü ve zombiler, %40 daha az hasar, +%25 gövde & can ve ekstra başlangıç malzemesi.',
+    zombieSpeedMult: 0.72,
+    hordeSpeedMult: 0.65,
+    zombieDensityMult: 0.74,
+    zombieDamageMult: 0.60,
+    vehicleDamageMult: 0.62,
+    batteryDrainMult: 0.72,
+    staminaRegenMult: 1.35,
+    maxHealthBonus: 25,
+    hullMult: 1.25,
+    batteryMult: 1.2,
+    bonusConsumables: { battery: 2, scrap: 2, medkit: 2 },
+    bottleAmmoBonus: 3,
+  },
+  normal: {
+    id: 'normal',
+    label: 'NORMAL',
+    tag: 'STANDART',
+    desc: 'Önerilen hayatta kalma dengesi: klasik sürü baskısı, dengeli kaynak yönetimi ve kurtarma kararları.',
+    zombieSpeedMult: 1.0,
+    hordeSpeedMult: 1.0,
+    zombieDensityMult: 1.0,
+    zombieDamageMult: 1.0,
+    vehicleDamageMult: 1.0,
+    batteryDrainMult: 1.0,
+    staminaRegenMult: 1.0,
+    maxHealthBonus: 0,
+    hullMult: 1.0,
+    batteryMult: 1.0,
+    bonusConsumables: { battery: 0, scrap: 0, medkit: 0 },
+    bottleAmmoBonus: 0,
+  },
+  hard: {
+    id: 'hard',
+    label: 'ZOR',
+    tag: 'USTA',
+    desc: 'Acımasız kaçış: daha hızlı ve kalabalık sürü, +%35 düşman hasarı, hızlı batarya tüketimi ve kısıtlı malzeme.',
+    zombieSpeedMult: 1.18,
+    hordeSpeedMult: 1.25,
+    zombieDensityMult: 1.22,
+    zombieDamageMult: 1.35,
+    vehicleDamageMult: 1.25,
+    batteryDrainMult: 1.2,
+    staminaRegenMult: 0.85,
+    maxHealthBonus: 0,
+    hullMult: 0.9,
+    batteryMult: 0.92,
+    bonusConsumables: { battery: 0, scrap: 0, medkit: 0 },
+    bottleAmmoBonus: -1,
+  },
+};
+
+export function getDifficultyConfig(id = 'normal') {
+  return DIFFICULTY_PRESETS[id] || DIFFICULTY_PRESETS.normal;
+}
+
 export function getLevelConfig(level = 1) {
   const lv = Math.max(1, Math.floor(level));
   const step = lv - 1;
@@ -505,6 +566,9 @@ export const ENEMY_CLASSES = {
     knockbackResist: 0.7,
   },
 };
+
+// Temporarily disable checkpoint barrier obstacles and clean-NPC lock checks (set true to re-enable)
+export const CHECKPOINT_RESTRICTIONS_ENABLED = false;
 
 // Cumulative Level Checkpoint Gates along the 3 valley zones
 export const CHECKPOINT_GATES = [

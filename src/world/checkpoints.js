@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHECKPOINT_GATES } from '../config.js';
+import { CHECKPOINT_GATES, CHECKPOINT_RESTRICTIONS_ENABLED } from '../config.js';
 import { getRoadCenterX, getRoadYaw, getTerrainHeight } from './terrain.js';
 
 function createBarrierStripeTexture() {
@@ -106,7 +106,12 @@ export class CheckpointGateManager {
         cfg.nextLevelName.toUpperCase(),
         true
       );
-      const signMat = new THREE.MeshStandardMaterial({ map: signTexLocked, roughness: 0.6, flatShading: true });
+      const restrictionsEnabled = CHECKPOINT_RESTRICTIONS_ENABLED;
+      const signMat = new THREE.MeshStandardMaterial({
+        map: restrictionsEnabled ? signTexLocked : signTexOpen,
+        roughness: 0.6,
+        flatShading: true,
+      });
       const signFront = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.7), signMat);
       signFront.position.set(0, 5.25, 0.32);
       const signBack = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.7), signMat);
@@ -116,8 +121,8 @@ export class CheckpointGateManager {
 
       // İki adet tepe durum ışığı (kırmızı kilitli / yeşil açık)
       const beaconMat = new THREE.MeshStandardMaterial({
-        color: 0xef4444,
-        emissive: 0xdc2626,
+        color: restrictionsEnabled ? 0xef4444 : 0x22c55e,
+        emissive: restrictionsEnabled ? 0xdc2626 : 0x16a34a,
         emissiveIntensity: 2.2,
         flatShading: true,
       });
@@ -135,40 +140,44 @@ export class CheckpointGateManager {
       roof.position.set(8.4, 2.7, 0.2);
       group.add(booth, roof);
 
-      // Kaldırılabilir kırmızı-beyaz şeritli bariyer kolu (sol direkten döner)
-      const armPivot = new THREE.Group();
-      armPivot.position.set(-5.7, 1.25, 0);
-      const armBar = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.24, 0.2), hazardMat);
-      armBar.position.set(5.7, 0, 0);
-      armBar.castShadow = true;
-      armPivot.add(armBar);
-      group.add(armPivot);
-
-      // Yan beton engeller (yolun iki yanını daraltarak barikat hissi verir)
+      let armPivot = null;
       const flankColliders = [];
-      const cosY = Math.cos(yaw);
-      const sinY = Math.sin(yaw);
-      [-12.5, -9.2, 11.4, 14.8].forEach((lx) => {
-        const block = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.15, 0.9), concreteMat);
-        block.position.set(lx, 0.58, 0);
-        block.castShadow = true;
-        group.add(block);
-        const wx = roadX + lx * cosY;
-        const wz = cfg.z - lx * sinY;
-        const col = { x: wx, z: wz, radius: 1.45, blocksSight: false };
-        this.colliders.push(col);
-        flankColliders.push(col);
-      });
-
-      // Yol içi kilitli bariyer collider'ları (kapı açılınca radius = 0 yapılır)
       const roadColliders = [];
-      [-4.2, -1.4, 1.4, 4.2].forEach((lx) => {
-        const wx = roadX + lx * cosY;
-        const wz = cfg.z - lx * sinY;
-        const col = { x: wx, z: wz, radius: 1.55, blocksSight: false, isCheckpointBarrier: true };
-        this.colliders.push(col);
-        roadColliders.push(col);
-      });
+
+      if (restrictionsEnabled) {
+        // Kaldırılabilir kırmızı-beyaz şeritli bariyer kolu (sol direkten döner)
+        armPivot = new THREE.Group();
+        armPivot.position.set(-5.7, 1.25, 0);
+        const armBar = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.24, 0.2), hazardMat);
+        armBar.position.set(5.7, 0, 0);
+        armBar.castShadow = true;
+        armPivot.add(armBar);
+        group.add(armPivot);
+
+        // Yan beton engeller (yolun iki yanını daraltarak barikat hissi verir)
+        const cosY = Math.cos(yaw);
+        const sinY = Math.sin(yaw);
+        [-12.5, -9.2, 11.4, 14.8].forEach((lx) => {
+          const block = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.15, 0.9), concreteMat);
+          block.position.set(lx, 0.58, 0);
+          block.castShadow = true;
+          group.add(block);
+          const wx = roadX + lx * cosY;
+          const wz = cfg.z - lx * sinY;
+          const col = { x: wx, z: wz, radius: 1.45, blocksSight: false };
+          this.colliders.push(col);
+          flankColliders.push(col);
+        });
+
+        // Yol içi kilitli bariyer collider'ları (kapı açılınca radius = 0 yapılır)
+        [-4.2, -1.4, 1.4, 4.2].forEach((lx) => {
+          const wx = roadX + lx * cosY;
+          const wz = cfg.z - lx * sinY;
+          const col = { x: wx, z: wz, radius: 1.55, blocksSight: false, isCheckpointBarrier: true };
+          this.colliders.push(col);
+          roadColliders.push(col);
+        });
+      }
 
       this.scene.add(group);
       this.gates.push({
@@ -183,7 +192,7 @@ export class CheckpointGateManager {
         signTexOpen,
         roadColliders,
         flankColliders,
-        unlocked: false,
+        unlocked: !restrictionsEnabled,
         saved: false,
         blockNotifyCooldown: 0,
       });
@@ -191,17 +200,18 @@ export class CheckpointGateManager {
   }
 
   reset() {
+    const restrictionsEnabled = CHECKPOINT_RESTRICTIONS_ENABLED;
     this.gates.forEach((g) => {
-      g.unlocked = false;
+      g.unlocked = !restrictionsEnabled;
       g.saved = false;
       g.blockNotifyCooldown = 0;
-      g.armPivot.rotation.z = 0;
-      g.signMat.map = g.signTexLocked;
+      if (g.armPivot) g.armPivot.rotation.z = restrictionsEnabled ? 0 : 1.32;
+      g.signMat.map = restrictionsEnabled ? g.signTexLocked : g.signTexOpen;
       g.signMat.needsUpdate = true;
-      g.beaconMat.color.setHex(0xef4444);
-      g.beaconMat.emissive.setHex(0xdc2626);
+      g.beaconMat.color.setHex(restrictionsEnabled ? 0xef4444 : 0x22c55e);
+      g.beaconMat.emissive.setHex(restrictionsEnabled ? 0xdc2626 : 0x16a34a);
       g.roadColliders.forEach((c) => {
-        c.radius = 1.55;
+        c.radius = restrictionsEnabled ? 1.55 : 0;
       });
     });
   }
@@ -213,7 +223,7 @@ export class CheckpointGateManager {
     for (const g of this.gates) {
       if (g.blockNotifyCooldown > 0) g.blockNotifyCooldown = Math.max(0, g.blockNotifyCooldown - dt);
 
-      const meetsReq = cleanNpcCount >= g.cfg.requiredCleanNpcs;
+      const meetsReq = !CHECKPOINT_RESTRICTIONS_ENABLED || cleanNpcCount >= g.cfg.requiredCleanNpcs;
       if (meetsReq && !g.unlocked) {
         g.unlocked = true;
         g.signMat.map = g.signTexOpen;
@@ -229,8 +239,10 @@ export class CheckpointGateManager {
       }
 
       // Bariyer kolu animasyonu
-      const targetAngle = g.unlocked ? 1.32 : 0;
-      g.armPivot.rotation.z = THREE.MathUtils.lerp(g.armPivot.rotation.z, targetAngle, Math.min(1, dt * 4.5));
+      if (g.armPivot) {
+        const targetAngle = g.unlocked ? 1.32 : 0;
+        g.armPivot.rotation.z = THREE.MathUtils.lerp(g.armPivot.rotation.z, targetAngle, Math.min(1, dt * 4.5));
+      }
       g.beaconMat.emissiveIntensity = g.unlocked
         ? 1.8 + Math.sin(time * 4) * 0.4
         : 1.5 + Math.abs(Math.sin(time * 7)) * 1.4;
@@ -249,6 +261,9 @@ export class CheckpointGateManager {
    * Kilitli kapıdan yan yoldan/yüksek hızla sızmayı engeller ve kullanıcıyı uyarır.
    */
   enforceLockedGate(pos, vehicle = null, cleanNpcCount = 0) {
+    if (!CHECKPOINT_RESTRICTIONS_ENABLED) {
+      return { blocked: false, shouldNotify: false, gate: null };
+    }
     for (const g of this.gates) {
       if (g.unlocked || cleanNpcCount >= g.cfg.requiredCleanNpcs) continue;
       // Oyuncu kilitli kapı çizgisini (-Z yönünde) geçmeye çalışıyorsa nazikçe durdur

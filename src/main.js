@@ -7,6 +7,7 @@ import {
   VEHICLE_PART_META,
   ECONOMY,
   TRADER_NPC,
+  CHECKPOINT_RESTRICTIONS_ENABLED,
   CHECKPOINT_GATES,
   FINAL_GOAL_REQUIRED_NPCS,
   PLAYER,
@@ -15,6 +16,8 @@ import {
   BOTTLE,
   FIRE_RING,
   ZOMBIE_AI,
+  DIFFICULTY_PRESETS,
+  getDifficultyConfig,
   getLevelConfig as getTerrainLevelConfig,
 } from './config.js';
 import { SoundFX } from './audio.js';
@@ -142,6 +145,9 @@ class VadiKacisiGame {
 
     // Persistent Save / Base Progression
     this.saveManager = new SaveManager();
+    this.difficultyId = this.saveManager.state.difficulty || 'normal';
+    this.difficultyConfig = getDifficultyConfig(this.difficultyId);
+    this.graphicsQuality = this.saveManager.state.graphicsQuality || 'medium';
     this.selectedModelId = this.saveManager.state.selectedModelId;
     this.selectedUpgrades = { ...this.saveManager.state.selectedUpgrades };
     this.selectedPaintHex = this.saveManager.state.selectedPaintHex;
@@ -291,6 +297,9 @@ class VadiKacisiGame {
       this._syncTitleKeyGrid();
     });
     this._bindEvents();
+    this._applyGraphicsQuality(this.graphicsQuality, false);
+    this._syncDifficultyUI();
+    this._syncMenuMetaUI();
     this._applyTimeLightingState(this.timeOfDay.state, 1.0);
 
     this.clock = new THREE.Clock();
@@ -518,6 +527,25 @@ class VadiKacisiGame {
       esTime: document.getElementById('es-time'),
       endLogList: document.getElementById('end-log-list'),
       btnNextLevel: document.getElementById('btn-next-level'),
+      nextLevelLabel: document.getElementById('next-level-label'),
+      nextLevelLabelO: document.getElementById('next-level-label-o'),
+      respawnCpLabelO: document.getElementById('respawn-cp-label-o'),
+      muteLabelO: document.getElementById('mute-label-o'),
+
+      // Last Pulse UI extensions
+      lpEcgStrip: document.getElementById('lp-ecg-strip'),
+      lpBpm: document.getElementById('lp-bpm'),
+      lpCompassMark: document.getElementById('lp-compass-mark'),
+      lpCompassZone: document.getElementById('lp-compass-zone'),
+      lpGoalDist: document.getElementById('lp-goal-dist'),
+      hudDiffChip: document.getElementById('hud-diff-chip'),
+      pauseDiffBadge: document.getElementById('pause-diff-badge'),
+      lpTopDiffChip: document.getElementById('lp-top-diff-chip'),
+      lpMenuDiffTag: document.getElementById('lp-menu-diff-tag'),
+      lpMenuDiffDesc: document.getElementById('lp-menu-diff-desc'),
+      lpMenuStatLevel: document.getElementById('lp-menu-stat-level'),
+      lpMenuStatCar: document.getElementById('lp-menu-stat-car'),
+      lpMenuStatBase: document.getElementById('lp-menu-stat-base'),
     };
   }
 
@@ -538,6 +566,9 @@ class VadiKacisiGame {
     if (icoBatTimer) icoBatTimer.innerHTML = icon('bat', 14);
     const icoCp = document.getElementById('ico-checkpoint');
     if (icoCp) icoCp.innerHTML = icon('checkpoint', 14);
+    if (this.ui.checkpointPill && !CHECKPOINT_RESTRICTIONS_ENABLED) {
+      this.ui.checkpointPill.classList.add('hidden');
+    }
     const icoRespawnCp = document.getElementById('ico-respawn-cp');
     if (icoRespawnCp) icoRespawnCp.innerHTML = icon('checkpoint', 16);
     if (this.ui.helperAvatar) this.ui.helperAvatar.innerHTML = icon('bat', 28);
@@ -634,7 +665,7 @@ class VadiKacisiGame {
       this._setKey(e.code, true, e.key);
 
       if (this.state === 'title' && e.code === 'Enter') {
-        this.enterBaseMap('title');
+        this._startWithLoading('base');
         return;
       }
       if (this.state === 'intro') {
@@ -668,6 +699,7 @@ class VadiKacisiGame {
         else if (e.code === 'KeyF') this.tryInteractBaseContext();
         else if (e.code === 'KeyC') this.toggleCamera();
         else if (e.code === 'KeyM') this.toggleMute();
+        else if (e.code === 'KeyP' || e.code === 'Escape') this.togglePause();
         return;
       }
       if (this.state === 'crewChat' && (e.code === 'Escape' || e.code === 'KeyB')) {
@@ -812,10 +844,69 @@ class VadiKacisiGame {
       }
     });
 
-    document.getElementById('btn-start').addEventListener('click', () => this.enterBaseMap('title'));
+    document.getElementById('btn-start').addEventListener('click', () => this._startWithLoading('base'));
+    document.getElementById('btn-start-base-info')?.addEventListener('click', () => this._startWithLoading('base'));
+    document.getElementById('btn-start-direct')?.addEventListener('click', () => this._startWithLoading('level'));
     const btnStartSkills = document.getElementById('btn-start-skills');
     if (btnStartSkills) btnStartSkills.addEventListener('click', () => this.openSkillsModal('title'));
     document.getElementById('btn-start-garage').addEventListener('click', () => this.playTitleCinematic());
+    document.getElementById('btn-pause-main-menu')?.addEventListener('click', () => this.returnToMainMenu());
+    document.getElementById('btn-end-menu')?.addEventListener('click', () => this.returnToMainMenu());
+
+    // Zorluk seçimi (Ana Menü, Ayarlar ve Duraklatma ekranlarında senkronize)
+    document.querySelectorAll('#lp-menu-diff button, #lp-set-diff button, #pause-diff-group button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.diff) this.setDifficulty(btn.dataset.diff);
+      });
+    });
+
+    // Ana Menü Ayarları: Ses, Grafik, Kamera, Motor Sesi
+    const setMaster = document.getElementById('lp-set-master');
+    const setMasterVal = document.getElementById('lp-set-master-val');
+    if (setMaster) {
+      setMaster.addEventListener('input', (e) => {
+        const pct = parseFloat(e.target.value);
+        this.sound.unlock();
+        this.sound.setVolume(pct / 100);
+        if (setMasterVal) setMasterVal.textContent = `${Math.round(pct)}%`;
+        this._syncPauseAudioUI();
+      });
+    }
+    const setBgm = document.getElementById('lp-set-bgm');
+    const setBgmVal = document.getElementById('lp-set-bgm-val');
+    if (setBgm) {
+      setBgm.addEventListener('input', (e) => {
+        const pct = parseFloat(e.target.value);
+        this.sound.unlock();
+        this.sound.setBgmVolume(pct / 100);
+        if (setBgmVal) setBgmVal.textContent = `${Math.round(pct)}%`;
+        this._syncPauseAudioUI();
+      });
+    }
+    document.querySelectorAll('#lp-set-gfx button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.gfx) this._applyGraphicsQuality(btn.dataset.gfx, true);
+      });
+    });
+    document.querySelectorAll('#lp-set-cam button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.cam;
+        if (!mode) return;
+        this.cameraRig.mode = mode;
+        this.ui.icoCam.innerHTML = icon(mode === 'top3p' ? 'camera3p' : 'camera1p', 17);
+        this.ui.camLabel.textContent = mode === 'top3p' ? '3. KİŞİ' : '1. KİŞİ';
+        document.querySelectorAll('#lp-set-cam button').forEach((b) => b.classList.toggle('is-on', b.dataset.cam === mode));
+      });
+    });
+    document.querySelectorAll('#lp-set-eng button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const eng = btn.dataset.eng;
+        if (!eng) return;
+        this.sound.unlock();
+        this.sound.setEngineMode(eng);
+        this._syncPauseAudioUI();
+      });
+    });
     if (this.ui.btnNextLevel) {
       this.ui.btnNextLevel.addEventListener('click', () => this.startNextLevel());
     }
@@ -1470,6 +1561,147 @@ class VadiKacisiGame {
 
       this.ui.skillsSlotList.appendChild(row);
     });
+  }
+
+  setDifficulty(id) {
+    if (!DIFFICULTY_PRESETS[id]) return;
+    this.difficultyId = id;
+    this.difficultyConfig = getDifficultyConfig(id);
+    this.saveManager.setDifficulty(id);
+
+    // Anlık aktif sefer/araç/oyuncu çarpanlarını hemen güncelle
+    if (this.vehicle) {
+      this.vehicle.difficultyDamageMult = this.difficultyConfig.vehicleDamageMult;
+      this.vehicle.difficultyBatteryDrainMult = this.difficultyConfig.batteryDrainMult;
+    }
+    if (this.player) {
+      this.player.difficultyDamageMult = this.difficultyConfig.zombieDamageMult;
+      this.player.staminaRegenMult = this.difficultyConfig.staminaRegenMult;
+    }
+
+    this._syncDifficultyUI();
+    if (this.state !== 'title') {
+      this.showToast(`Zorluk: ${this.difficultyConfig.label} (${this.difficultyConfig.tag})`, 'sliders');
+    }
+  }
+
+  _syncDifficultyUI() {
+    const diff = this.difficultyConfig || getDifficultyConfig(this.difficultyId);
+    const id = diff.id;
+    const chipCls = id === 'easy' ? 'lp-chip--easy' : id === 'hard' ? 'lp-chip--hard' : 'lp-chip--normal';
+
+    document.querySelectorAll('#lp-menu-diff button, #lp-set-diff button, #pause-diff-group button').forEach((b) => {
+      b.classList.toggle('is-on', b.dataset.diff === id);
+    });
+    if (this.ui.lpTopDiffChip) {
+      this.ui.lpTopDiffChip.textContent = `ZORLUK: ${diff.label}`;
+      this.ui.lpTopDiffChip.className = `lp-chip ${chipCls}`;
+    }
+    if (this.ui.hudDiffChip) {
+      this.ui.hudDiffChip.textContent = diff.label;
+      this.ui.hudDiffChip.className = `lp-chip ${chipCls}`;
+      this.ui.hudDiffChip.title = `Zorluk: ${diff.label} — ${diff.desc}`;
+    }
+    if (this.ui.pauseDiffBadge) {
+      this.ui.pauseDiffBadge.textContent = diff.label;
+      this.ui.pauseDiffBadge.className = `lp-chip ${chipCls}`;
+    }
+    if (this.ui.lpMenuDiffTag) {
+      this.ui.lpMenuDiffTag.textContent = diff.tag;
+      this.ui.lpMenuDiffTag.className = `lp-diff-badge is-${id}`;
+    }
+    if (this.ui.lpMenuDiffDesc) {
+      this.ui.lpMenuDiffDesc.textContent = diff.desc;
+    }
+  }
+
+  _syncMenuMetaUI() {
+    const save = this.saveManager.state;
+    const lvlCfg = getLevelConfig(save.selectedLevelId);
+    const vehSpec = VEHICLE_MODELS.find((m) => m.id === save.selectedModelId) || VEHICLE_MODELS[0];
+    if (this.ui.lpMenuStatLevel) {
+      this.ui.lpMenuStatLevel.textContent = lvlCfg ? `Bölüm ${lvlCfg.order || 1}` : 'Bölüm 1';
+    }
+    if (this.ui.lpMenuStatCar) {
+      this.ui.lpMenuStatCar.textContent = vehSpec ? vehSpec.name.split(' ')[0] : 'KAÇIŞ-35';
+    }
+    if (this.ui.lpMenuStatBase) {
+      this.ui.lpMenuStatBase.textContent = `Lv. ${save.baseLevel || 1}`;
+    }
+    // Ayarlar paneli senkronizasyonu
+    const setMaster = document.getElementById('lp-set-master');
+    const setMasterVal = document.getElementById('lp-set-master-val');
+    if (setMaster) {
+      setMaster.value = String(Math.round(this.sound.masterVolume * 100));
+      if (setMasterVal) setMasterVal.textContent = `${Math.round(this.sound.masterVolume * 100)}%`;
+    }
+    const setBgm = document.getElementById('lp-set-bgm');
+    const setBgmVal = document.getElementById('lp-set-bgm-val');
+    if (setBgm) {
+      setBgm.value = String(Math.round(this.sound.bgmVolume * 100));
+      if (setBgmVal) setBgmVal.textContent = `${Math.round(this.sound.bgmVolume * 100)}%`;
+    }
+    document.querySelectorAll('#lp-set-cam button').forEach((b) => {
+      b.classList.toggle('is-on', b.dataset.cam === this.cameraRig.mode);
+    });
+    document.querySelectorAll('#lp-set-eng button').forEach((b) => {
+      b.classList.toggle('is-on', b.dataset.eng === this.sound.engineMode);
+    });
+  }
+
+  _applyGraphicsQuality(q, savePref = true) {
+    const valid = ['low', 'medium', 'high'].includes(q) ? q : 'medium';
+    this.graphicsQuality = valid;
+    if (savePref) this.saveManager.setGraphicsQuality(valid);
+    const pr = valid === 'low' ? 1 : valid === 'high' ? Math.min(window.devicePixelRatio, 2) : Math.min(window.devicePixelRatio, 1.5);
+    this.renderer.setPixelRatio(pr);
+    this.renderer.shadowMap.enabled = valid !== 'low';
+    if (this.sunLight) this.sunLight.castShadow = valid !== 'low';
+    document.querySelectorAll('#lp-set-gfx button').forEach((b) => {
+      b.classList.toggle('is-on', b.dataset.gfx === valid);
+    });
+  }
+
+  _startWithLoading(target = 'base') {
+    this.sound.unlock();
+    this._clearInput();
+    this.ui.startOverlay.classList.add('hidden');
+    const label = target === 'level' ? 'SEFER HARİTASI HAZIRLANIYOR' : 'ANA ÜS VE GARAJ HAZIRLANIYOR';
+    const launch = () => {
+      if (target === 'level') this.deployToLevel({ playIntroIfFirst: true });
+      else this.enterBaseMap('title');
+    };
+    if (window.LastPulseUI && typeof window.LastPulseUI.runLoadingTransition === 'function') {
+      window.LastPulseUI.runLoadingTransition({ label, durationMs: 900, onMidpoint: launch });
+    } else {
+      launch();
+    }
+  }
+
+  returnToMainMenu() {
+    this.sound.unlock();
+    this.sound.updateEngine(0, false, false);
+    this.sound.stopSurvivorHelp();
+    this.sound.setBgmActive(false);
+    this._clearInput();
+    this._clearHudFx();
+    this.state = 'title';
+    this.fpLook?.sync();
+    this.ui.hud.classList.add('hidden');
+    this.ui.hud.classList.remove('is-base-mode', 'is-cabin-mode');
+    this.ui.pauseOverlay.classList.add('hidden');
+    this.ui.endOverlay.classList.add('hidden');
+    this.ui.choiceModal.classList.add('hidden');
+    this.ui.garageOverlay.classList.add('hidden');
+    this.ui.cabinOverlay?.classList.add('hidden');
+    this.ui.skillsOverlay?.classList.add('hidden');
+    this.ui.startOverlay.classList.remove('hidden');
+    this._syncDifficultyUI();
+    this._syncMenuMetaUI();
+    if (window.LastPulseUI) {
+      window.LastPulseUI.resetPauseConfirm?.();
+      window.LastPulseUI.setMenuPanel('play');
+    }
   }
 
   playTitleCinematic() {
@@ -2221,17 +2453,17 @@ class VadiKacisiGame {
       const st = save.stats || {};
       const lrLootChips = lr
         ? MATERIAL_DEFS.map((m) => {
-            const v = lr.bankedMaterials?.[m.id] || 0;
-            return v > 0 ? `<span class="cost-chip ok">${icon(m.icon, 11)}<span>+${v} ${m.name}</span></span>` : '';
-          })
-            .filter(Boolean)
-            .join('')
+          const v = lr.bankedMaterials?.[m.id] || 0;
+          return v > 0 ? `<span class="cost-chip ok">${icon(m.icon, 11)}<span>+${v} ${m.name}</span></span>` : '';
+        })
+          .filter(Boolean)
+          .join('')
         : '';
       const rosterHtml =
         save.rescuedRoster && save.rescuedRoster.length > 0
           ? `<div class="crew-roster-row"><span class="crew-roster-lbl">Kurtarılanlar:</span> ${save.rescuedRoster
-              .map((n) => `<span class="crew-badge">${icon('seat', 11)}<span>${n}</span></span>`)
-              .join('')}</div>`
+            .map((n) => `<span class="crew-badge">${icon('seat', 11)}<span>${n}</span></span>`)
+            .join('')}</div>`
           : '';
       const lastRunHtml = lr
         ? `
@@ -3472,10 +3704,10 @@ class VadiKacisiGame {
       (this._hasPointerAim && this.cameraRig.mode !== 'fp'
         ? this._aimTarget
         : new THREE.Vector3(
-            this.player.position.x - Math.sin(this.player.yaw) * 10.5,
-            this.player.position.y,
-            this.player.position.z - Math.cos(this.player.yaw) * 10.5
-          ));
+          this.player.position.x - Math.sin(this.player.yaw) * 10.5,
+          this.player.position.y,
+          this.player.position.z - Math.cos(this.player.yaw) * 10.5
+        ));
     this.player.throwAnimTimer = 0.26;
     this.sound.playBottleThrow();
     this.bottles.throwBottle(this.player.position, aim);
@@ -3557,10 +3789,10 @@ class VadiKacisiGame {
       (this._hasPointerAim && this.cameraRig.mode !== 'fp'
         ? this._aimTarget
         : new THREE.Vector3(
-            this.player.position.x - Math.sin(this.player.yaw) * 10.5,
-            this.player.position.y,
-            this.player.position.z - Math.cos(this.player.yaw) * 10.5
-          ));
+          this.player.position.x - Math.sin(this.player.yaw) * 10.5,
+          this.player.position.y,
+          this.player.position.z - Math.cos(this.player.yaw) * 10.5
+        ));
     if (!this.player.consumeBottle(false)) return;
     this.sound.playBottleThrow();
     this.bottles.throwBottle(this.player.position, aim);
@@ -4088,6 +4320,7 @@ class VadiKacisiGame {
   }
 
   _ensureCheckpointSolvableAfterLoss() {
+    if (!CHECKPOINT_RESTRICTIONS_ENABLED) return;
     if (!this.checkpoints || !this.survivors) return;
     const focusPos = this.inVehicle ? this.vehicle.position : this.player.position;
     const nextGate = this.checkpoints.getNextGateInfo(focusPos.z);
@@ -5688,10 +5921,14 @@ class VadiKacisiGame {
           : `SEVİYE ${this.level} · KAÇIŞ KESİLDİ`;
     this.ui.endTitle.textContent =
       outcome === 'completed'
-        ? "Askeri Üs'e Ulaştın"
+        ? 'TAHLİYE TAMAMLANDI'
         : outcome === 'extracted'
-          ? 'Üsse Güvenli Dönüş'
-          : 'Sürü Seni Durdurdu';
+          ? 'GÜVENLİ DÖNÜŞ'
+          : 'NABIZ DURDU';
+    this.ui.endTitle.textContent = endTitleText;
+    this.ui.endTitle.classList.toggle('lp-title--green', isSuccess);
+    this.ui.endTitle.classList.toggle('lp-title--red', !isSuccess);
+    this.ui.endOverlay.classList.toggle('is-victory', isSuccess);
     this.ui.endSubtitle.textContent = reason;
 
     if (this.ui.btnNextLevel) {
@@ -5841,8 +6078,8 @@ class VadiKacisiGame {
     );
     const nearPart = !this.carryingPart
       ? this.detachedParts.find(
-          (dp) => Math.hypot(this.player.position.x - dp.pos.x, this.player.position.z - dp.pos.z) < 3.6
-        )
+        (dp) => Math.hypot(this.player.position.x - dp.pos.x, this.player.position.z - dp.pos.z) < 3.6
+      )
       : null;
 
     // 1. Fallen detached part on ground -> circular [R] PARÇAYI AL right over the part
@@ -6032,12 +6269,17 @@ class VadiKacisiGame {
 
     // Checkpoint Clean-NPC Progress Pill
     if (this.ui.checkpointPill && this.ui.checkpointVal && this.checkpoints) {
-      const cleanCnt = this._getCleanPassengerCount();
-      const nextGate = this.checkpoints.getNextGateInfo(focusPos.z);
-      const req = nextGate ? nextGate.requiredCleanNpcs : FINAL_GOAL_REQUIRED_NPCS;
-      const lbl = nextGate ? `SV.${nextGate.level}` : 'FİNAL';
-      this.ui.checkpointVal.textContent = `${lbl} · TEMİZ NPC ${cleanCnt}/${req}`;
-      this.ui.checkpointPill.classList.toggle('is-ready', cleanCnt >= req);
+      if (!CHECKPOINT_RESTRICTIONS_ENABLED) {
+        this.ui.checkpointPill.classList.add('hidden');
+      } else {
+        this.ui.checkpointPill.classList.remove('hidden');
+        const cleanCnt = this._getCleanPassengerCount();
+        const nextGate = this.checkpoints.getNextGateInfo(focusPos.z);
+        const req = nextGate ? nextGate.requiredCleanNpcs : FINAL_GOAL_REQUIRED_NPCS;
+        const lbl = nextGate ? `SV.${nextGate.level}` : 'FİNAL';
+        this.ui.checkpointVal.textContent = `${lbl} · TEMİZ NPC ${cleanCnt}/${req}`;
+        this.ui.checkpointPill.classList.toggle('is-ready', cleanCnt >= req);
+      }
     }
 
     // Combo Pill
@@ -6147,8 +6389,8 @@ class VadiKacisiGame {
     const nearGas = this._findNearbyGasStation(focusPos);
     const nearPart = !this.inVehicle && !this.carryingPart
       ? this.detachedParts.find(
-          (dp) => Math.hypot(this.player.position.x - dp.pos.x, this.player.position.z - dp.pos.z) < 3.6
-        )
+        (dp) => Math.hypot(this.player.position.x - dp.pos.x, this.player.position.z - dp.pos.z) < 3.6
+      )
       : null;
     const carDist = !this.inVehicle
       ? Math.hypot(this.player.position.x - this.vehicle.position.x, this.player.position.z - this.vehicle.position.z)
@@ -6475,23 +6717,23 @@ class VadiKacisiGame {
       const driveInput =
         this.inVehicle && !this.doorAnim
           ? {
-              forward: this.input.forward,
-              backward: this.input.backward,
-              left: this.input.left,
-              right: this.input.right,
-              sprint: false,
-              nitro: this.skills.isSkillHeld('vehicle', 'veh_nitro'),
-              drift: this.skills.isSkillHeld('vehicle', 'veh_drift'),
-            }
+            forward: this.input.forward,
+            backward: this.input.backward,
+            left: this.input.left,
+            right: this.input.right,
+            sprint: false,
+            nitro: this.skills.isSkillHeld('vehicle', 'veh_nitro'),
+            drift: this.skills.isSkillHeld('vehicle', 'veh_drift'),
+          }
           : {
-              forward: false,
-              backward: false,
-              left: false,
-              right: false,
-              sprint: false,
-              nitro: false,
-              drift: false,
-            };
+            forward: false,
+            backward: false,
+            left: false,
+            right: false,
+            sprint: false,
+            nitro: false,
+            drift: false,
+          };
       this.vehicle.update(
         dt,
         driveInput,
@@ -6683,12 +6925,12 @@ class VadiKacisiGame {
           this.repairAnim || this.extinguishAnim || this.vehicle.flipAnim
             ? { forward: false, backward: false, left: false, right: false, sprint: false }
             : {
-                forward: this.input.forward,
-                backward: this.input.backward,
-                left: this.input.left,
-                right: this.input.right,
-                sprint: this.input.sprint && !this.skills.isKeyBoundInMode('foot', 'Shift'),
-              };
+              forward: this.input.forward,
+              backward: this.input.backward,
+              left: this.input.left,
+              right: this.input.right,
+              sprint: this.input.sprint && !this.skills.isKeyBoundInMode('foot', 'Shift'),
+            };
         this.player.update(
           dt,
           footInput,
@@ -7163,7 +7405,7 @@ class VadiKacisiGame {
         ? focusPos.z <= mb.enterZ && focusPos.z >= mb.minZ && Math.abs(focusPos.x - mb.centerX) <= mb.halfW
         : focusPos.z <= goalZ + 3;
       if (insideMilBase) {
-        if (cleanNpcCount < FINAL_GOAL_REQUIRED_NPCS) {
+        if (CHECKPOINT_RESTRICTIONS_ENABLED && cleanNpcCount < FINAL_GOAL_REQUIRED_NPCS) {
           const pushZ = (mb ? mb.gateZ : goalZ) + 2.5;
           focusPos.z = pushZ;
           if (this.inVehicle) {
@@ -7180,9 +7422,15 @@ class VadiKacisiGame {
             this._triggerCrewEventSubtitle('checkpoint_locked', { required: FINAL_GOAL_REQUIRED_NPCS });
           }
         } else {
+          const passengerSuffix =
+            cleanNpcCount > 0
+              ? this.inVehicle
+                ? ` ${cleanNpcCount} temiz yolcuyu güvenli karargaha ulaştırdın.`
+                : ` ${cleanNpcCount} temiz kurtulan tahliye edildi.`
+              : '';
           const finishNote = this.inVehicle
-            ? `Askeri üs kapısından aracınla başarıyla içeri girdin. ${cleanNpcCount} temiz yolcuyu güvenli karargaha ulaştırdın.`
-            : `Son etabı yaya tamamlayarak Askeri Üs karargahına giriş yaptın! ${cleanNpcCount} temiz kurtulan tahliye edildi.`;
+            ? `Askeri üs kapısından aracınla başarıyla içeri girdin.${passengerSuffix}`
+            : `Son etabı yaya tamamlayarak Askeri Üs karargahına giriş yaptın!${passengerSuffix}`;
           this.endGame('completed', finishNote);
         }
       } else if (this.player.health <= 0) {

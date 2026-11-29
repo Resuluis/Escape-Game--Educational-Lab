@@ -3,11 +3,86 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Vadi Kaçışı 2035</title>
+    <title>Last Pulse — Vadi Kaçışı 2035</title>
     <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="./ui/lp-ui.css" />
   </head>
   <body>
     <div id="canvas-root"></div>
+
+    <!-- Last Pulse SVG Sprite Sheet (Mossy Rock Buttons, Peeking Zombies, Hands, Bite Jaw, Icons) -->
+    <svg class="lp-sprites" aria-hidden="true" focusable="false">
+      <defs>
+        <g id="lp-rock">
+          <polygon points="6,14 374,11 380,64 4,68" style="fill:#1e241f"/>
+          <polygon points="4,8 372,6 378,56 6,61" style="fill:var(--r2)"/>
+          <polygon points="4,8 120,7 90,61 6,61" style="fill:var(--r1)"/>
+          <polygon points="250,6 372,6 300,58 210,59" style="fill:var(--r3)"/>
+          <polygon points="372,6 378,56 300,58" style="fill:var(--r4)"/>
+          <polygon points="6,52 378,49 378,56 6,61" style="fill:var(--r4)" opacity=".7"/>
+          <polygon points="4,8 372,6 378,56 6,61" fill="none" stroke="#1e241f" stroke-width="3.5" stroke-linejoin="round"/>
+          <polygon points="0,12 0,4 22,2 30,-6 38,2 140,0 150,-5 158,0 262,-1 272,-7 280,-1 378,-2 380,8 376,12" fill="#7dc43c" stroke="#1e241f" stroke-width="3" stroke-linejoin="round"/>
+          <polygon points="5,8 140,4 262,3 372,2 372,6 5,10" fill="#8fd14a"/>
+        </g>
+        <g id="lp-zh">
+          <polygon points="10,26 14,10 30,4 46,10 50,26 46,46 30,54 14,46" fill="#6cc04a" stroke="#1e241f" stroke-width="3" stroke-linejoin="round"/>
+          <polygon points="30,4 46,10 50,26 46,46 30,54 30,30" fill="#58a83b"/>
+          <polygon points="10,26 30,30 14,46" fill="#7fd35a"/>
+          <polygon points="9,24 13,8 30,1 47,8 51,24 44,18 36,22 30,16 22,22 15,18" fill="#1d2228" stroke="#1e241f" stroke-width="2.5" stroke-linejoin="round"/>
+          <rect x="16" y="27" width="9" height="9" fill="#fff8ec"/>
+          <rect x="35" y="27" width="9" height="9" fill="#fff8ec"/>
+          <rect x="20" y="30" width="4" height="4" fill="#1d2228"/>
+          <rect x="37" y="31" width="4" height="4" fill="#1d2228"/>
+          <polygon points="22,43 38,43 36,47 24,47" fill="#2d4a1f"/>
+          <rect x="27" y="43" width="4" height="3" fill="#fff8ec"/>
+        </g>
+        <g id="lp-zh2">
+          <polygon points="10,26 14,10 30,4 46,10 50,26 46,46 30,54 14,46" fill="#8fd06a" stroke="#1e241f" stroke-width="3" stroke-linejoin="round"/>
+          <polygon points="30,4 46,10 50,26 46,46 30,54 30,30" fill="#76b955"/>
+          <polygon points="8,22 12,6 30,0 48,6 52,22 30,18" fill="#2f8fc8" stroke="#1e241f" stroke-width="2.5" stroke-linejoin="round"/>
+          <polygon points="30,0 48,6 52,22 30,18" fill="#2577ab"/>
+          <rect x="16" y="28" width="9" height="9" fill="#fff8ec"/>
+          <rect x="20" y="31" width="4" height="4" fill="#1d2228"/>
+          <path d="M35,29 l8,7 M43,29 l-8,7" stroke="#1d2228" stroke-width="2.5"/>
+          <path d="M22,44 Q30,48 38,43" fill="none" stroke="#2d4a1f" stroke-width="3" stroke-linecap="round"/>
+        </g>
+        <g id="lp-hands" stroke="#1e241f" stroke-width="2.5" stroke-linejoin="round">
+          <polygon points="0,16 0,6 4,1 8,6 10,1 14,6 16,1 20,6 22,16" fill="#6cc04a"/>
+          <polygon points="40,16 40,6 44,1 46,6 48,1 52,6 54,1 58,6 62,16" fill="#6cc04a"/>
+        </g>
+        <g id="lp-jaw">
+          <path d="M-60,-80 H1340 V446 Q640,326 -60,446 Z" fill="#6cc04a"/>
+          <polygon points="-60,-80 320,-80 100,360" fill="#7fd35a"/>
+          <polygon points="320,-80 720,-80 480,330" fill="#5fb440"/>
+          <polygon points="720,-80 1120,-80 900,330" fill="#7fd35a"/>
+          <polygon points="1120,-80 1340,-80 1340,400 1200,380" fill="#5fb440"/>
+          <polygon points="100,360 480,330 320,-80" fill="#66ba45"/>
+          <path d="M-60,446 Q640,326 1340,446" fill="none" stroke="#4f8f2a" stroke-width="28"/>
+          <g fill="#fff8ec" stroke="#1e241f" stroke-width="4.5" stroke-linejoin="round">
+            <polygon points="17,454 103,454 96,490 24,490"/><polygon points="105,441 191,441 183,486 113,486"/>
+            <polygon points="197,431 275,431 268,484 204,484"/><polygon points="288,423 352,423 330,520 310,520"/>
+            <polygon points="361,417 439,417 431,480 369,480"/><polygon points="439,412 517,412 509,484 447,484"/>
+            <polygon points="517,410 595,410 587,488 525,488"/><polygon points="601,409 679,409 671,488 609,488"/>
+            <polygon points="683,410 761,410 753,488 691,488"/><polygon points="765,413 843,413 835,484 773,484"/>
+            <polygon points="843,417 921,417 913,480 851,480"/><polygon points="930,423 994,423 972,520 952,520"/>
+            <polygon points="1007,431 1085,431 1078,484 1014,484"/><polygon points="1089,441 1175,441 1167,486 1097,486"/>
+            <polygon points="1177,454 1263,454 1256,490 1184,490"/>
+          </g>
+          <path d="M-60,446 Q640,326 1340,446 L1340,476 Q640,356 -60,476 Z" fill="#e57f8a" stroke="#1e241f" stroke-width="4.5" stroke-linejoin="round"/>
+          <path d="M-60,446 Q640,326 1340,446" fill="none" stroke="#1e241f" stroke-width="6"/>
+        </g>
+        <g id="lp-ico-play"><path d="M6 3.5v17l14-8.5z" fill="currentColor"/></g>
+        <g id="lp-ico-book" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/></g>
+        <g id="lp-ico-pad" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12a4 4 0 0 1 4 4v3a3 3 0 0 1-5.4 1.8L15 15H9l-1.6 1.8A3 3 0 0 1 2 15v-3a4 4 0 0 1 4-4zM7 11v3M5.5 12.5h3"/></g>
+        <g id="lp-ico-sliders" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></g>
+        <g id="lp-ico-car" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15v-3l2-5h9l3 5h4v3z"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></g>
+        <g id="lp-ico-flask" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7 15h10"/></g>
+        <g id="lp-ico-restart" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v6h6M5.5 15a7.5 7.5 0 1 0 1-8.5L4 10"/></g>
+        <g id="lp-ico-film" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></g>
+        <g id="lp-ico-home" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7M5 10v10h14V10"/></g>
+        <g id="lp-ico-back" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-2"/></g>
+      </defs>
+    </svg>
 
     <!-- Floating Comic World Popups, Survivor Shouts, Proximity Action Circles & On-Foot Zombie AI Tags -->
     <div id="callout-layer"></div>
@@ -78,65 +153,95 @@
 
     <!-- Gameplay HUD -->
     <div id="hud" class="hud hidden">
-      <!-- Top Row: Left (Pause + Status) | Right (ONLY Reputation + Camera) -->
+      <!-- Top-Center Last Pulse Compass & Goal Distance -->
+      <div class="lp-hud-compass-wrap" aria-hidden="true">
+        <div class="lp-compass">
+          <div class="lp-compass__ticks">
+            <span>B</span><span>·</span><span class="is-north">K</span><span>·</span><span>D</span><span>·</span><span>G</span>
+          </div>
+          <div class="lp-compass__mark" id="lp-compass-mark"></div>
+        </div>
+        <span class="lp-chip lp-chip--ochre lp-compass__goal-chip">
+          <svg width="11" height="11" viewBox="0 0 24 24"><path d="M5 22V3M5 4h12l-3 4 3 4H5" fill="none" stroke="#1e241f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>
+          <span id="lp-compass-zone">TAHLİYE TEPESİ</span> · <span id="lp-goal-dist">1150m</span>
+        </span>
+      </div>
+
+      <!-- Top Row: Left (Pause + Status + Live Nabız) | Right (Checkpoints, Level, Time, Loot, Rep, Radio, Cam) -->
       <div class="hud-top">
         <div class="hud-top-left">
-          <button id="btn-pause" class="field-btn pause-btn" title="Durdur / Devam Et (P)">
-            <span id="ico-pause" class="ico-slot"></span>
-            <span id="pause-btn-label" class="btn-lbl">DURDUR</span>
-            <span class="key-tag">P</span>
-          </button>
-
-          <div class="field-plate status-plate">
-            <div class="status-head">
-              <div class="mode-cluster">
-                <span id="ico-mode" class="ico-slot mode-ico"></span>
-                <span id="mode-label" class="mode-text">KAÇIŞ-35</span>
-              </div>
-              <div class="seat-cluster" title="Araç Yolcu Koltukları">
-                <span id="seat-pips" class="seat-pips"></span>
-                <span id="val-seats" class="seat-count">0/4</span>
-              </div>
-              <span id="speed-readout" class="speed-val">0 KM/S</span>
+          <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start">
+            <div class="hud-zone-row">
+              <button id="btn-pause" class="field-btn pause-btn" title="Durdur / Menü (P / ESC)">
+                <span id="ico-pause" class="ico-slot"></span>
+                <span id="pause-btn-label" class="btn-lbl">DURDUR</span>
+                <span class="key-tag">P</span>
+              </button>
+              <span id="hud-diff-chip" class="lp-chip lp-chip--normal" title="Aktif Zorluk Seviyesi">NORMAL</span>
             </div>
 
-            <div class="meters">
-              <div id="battery-row" class="meter-row" title="Araç Bataryası">
-                <span id="ico-battery" class="ico-slot m-ico c-teal"></span>
-                <div class="meter-track"><div id="bar-battery" class="meter-fill f-teal" style="width: 100%"></div></div>
-                <span id="val-battery" class="meter-num">100</span>
+            <div class="field-plate status-plate">
+              <div class="status-head">
+                <div class="mode-cluster">
+                  <span id="ico-mode" class="ico-slot mode-ico"></span>
+                  <span id="mode-label" class="mode-text">KAÇIŞ-35</span>
+                </div>
+                <div class="seat-cluster" title="Araç Yolcu Koltukları">
+                  <span id="seat-pips" class="seat-pips"></span>
+                  <span id="val-seats" class="seat-count">0/4</span>
+                </div>
+                <span id="speed-readout" class="speed-val">0 KM/S</span>
               </div>
-              <div id="hull-row" class="meter-row" title="Araç Gövde Dayanıklılığı">
-                <span id="ico-hull" class="ico-slot m-ico c-ochre"></span>
-                <div class="meter-track"><div id="bar-hull" class="meter-fill f-ochre" style="width: 100%"></div></div>
-                <span id="val-hull" class="meter-num">100</span>
+
+              <!-- Last Pulse Live ECG Heartbeat Strip -->
+              <div id="lp-ecg-strip" class="lp-ecg-strip" title="Sürücü Nabız Monitörü">
+                <svg class="lp-ecg-strip__heart" width="16" height="15" viewBox="0 0 34 30" aria-hidden="true">
+                  <path d="M17,28 C5,19 2,13 2,8.5 C2,4.5 5,2 8.8,2 C12.2,2 15,4 17,7 C19,4 21.8,2 25.2,2 C29,2 32,4.5 32,8.5 C32,13 29,19 17,28 Z" fill="#d64c3b" stroke="#1e241f" stroke-width="3" stroke-linejoin="round"/>
+                </svg>
+                <svg class="lp-ecg-strip__wave" viewBox="0 0 180 28" preserveAspectRatio="none" aria-hidden="true">
+                  <path class="lp-ecg-strip__line" d="M0,14 H20 L26,14 L30,4 L36,24 L42,2 L48,20 L52,14 H95 L101,14 L105,4 L111,24 L117,2 L123,20 L127,14 H180" fill="none" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+                </svg>
+                <span class="lp-ecg-strip__bpm"><span id="lp-bpm">78</span> BPM</span>
               </div>
-              <div id="health-row" class="meter-row" title="Sürücü Canı">
-                <span id="ico-health" class="ico-slot m-ico c-pine"></span>
-                <div class="meter-track"><div id="bar-health" class="meter-fill f-pine" style="width: 100%"></div></div>
-                <span id="val-health" class="meter-num">100</span>
+
+              <div class="meters">
+                <div id="battery-row" class="meter-row" title="Araç Bataryası">
+                  <span id="ico-battery" class="ico-slot m-ico c-teal"></span>
+                  <div class="meter-track"><div id="bar-battery" class="meter-fill f-teal" style="width: 100%"></div></div>
+                  <span id="val-battery" class="meter-num">100</span>
+                </div>
+                <div id="hull-row" class="meter-row" title="Araç Gövde Dayanıklılığı">
+                  <span id="ico-hull" class="ico-slot m-ico c-ochre"></span>
+                  <div class="meter-track"><div id="bar-hull" class="meter-fill f-ochre" style="width: 100%"></div></div>
+                  <span id="val-hull" class="meter-num">100</span>
+                </div>
+                <div id="health-row" class="meter-row" title="Sürücü Canı">
+                  <span id="ico-health" class="ico-slot m-ico c-pine"></span>
+                  <div class="meter-track"><div id="bar-health" class="meter-fill f-pine" style="width: 100%"></div></div>
+                  <span id="val-health" class="meter-num">100</span>
+                </div>
+                <div id="nitro-row" class="meter-row" title="Nitro Enerjisi (SHIFT)">
+                  <span id="ico-nitro" class="ico-slot m-ico c-sky"></span>
+                  <div class="meter-track"><div id="bar-nitro" class="meter-fill f-nitro" style="width: 25%"></div></div>
+                  <span id="val-nitro" class="meter-num">25</span>
+                </div>
+                <div id="nitro-ready-tag" class="nitro-ready-tag hidden">NİTRO DOLU · SHIFT</div>
+                <div id="stamina-row" class="meter-row hidden" title="Yaya Dayanıklılık (Stamina)">
+                  <span id="ico-stamina" class="ico-slot m-ico c-moss"></span>
+                  <div class="meter-track"><div id="bar-stamina" class="meter-fill f-moss" style="width: 100%"></div></div>
+                  <span id="val-stamina" class="meter-num">100</span>
+                </div>
+                <div id="pet-row" class="meter-row hidden" title="Sadık Evcil Köpeğin Canı">
+                  <span id="ico-pet" class="ico-slot m-ico c-ochre"></span>
+                  <div class="meter-track"><div id="bar-pet" class="meter-fill f-pet" style="width: 100%"></div></div>
+                  <span id="val-pet" class="meter-num">100</span>
+                </div>
+                <div id="foot-status-strip" class="foot-status-strip hidden">
+                  <span id="pill-stealth" class="foot-pill">SESLİ</span>
+                  <span id="pill-surface" class="foot-pill">PATİKA</span>
+                </div>
+                <div id="part-damage-strip" class="part-damage-strip hidden"></div>
               </div>
-              <div id="nitro-row" class="meter-row" title="Nitro Enerjisi (SHIFT)">
-                <span id="ico-nitro" class="ico-slot m-ico c-sky"></span>
-                <div class="meter-track"><div id="bar-nitro" class="meter-fill f-nitro" style="width: 25%"></div></div>
-                <span id="val-nitro" class="meter-num">25</span>
-              </div>
-              <div id="nitro-ready-tag" class="nitro-ready-tag hidden">NİTRO DOLU · SHIFT</div>
-              <div id="stamina-row" class="meter-row hidden" title="Yaya Dayanıklılık (Stamina)">
-                <span id="ico-stamina" class="ico-slot m-ico c-moss"></span>
-                <div class="meter-track"><div id="bar-stamina" class="meter-fill f-moss" style="width: 100%"></div></div>
-                <span id="val-stamina" class="meter-num">100</span>
-              </div>
-              <div id="pet-row" class="meter-row hidden" title="Sadık Evcil Köpeğin Canı">
-                <span id="ico-pet" class="ico-slot m-ico c-ochre"></span>
-                <div class="meter-track"><div id="bar-pet" class="meter-fill f-pet" style="width: 100%"></div></div>
-                <span id="val-pet" class="meter-num">100</span>
-              </div>
-              <div id="foot-status-strip" class="foot-status-strip hidden">
-                <span id="pill-stealth" class="foot-pill">SESLİ</span>
-                <span id="pill-surface" class="foot-pill">PATİKA</span>
-              </div>
-              <div id="part-damage-strip" class="part-damage-strip hidden"></div>
             </div>
           </div>
         </div>
@@ -259,75 +364,136 @@
       </div>
     </div>
 
-    <!-- Pause Overlay -->
-    <div id="pause-overlay" class="overlay hidden">
-      <div class="sheet pause-sheet">
-        <div class="sheet-kicker">DURAKLATILDI</div>
-        <h2>KAÇIŞ BEKLEMEDE</h2>
-        <div id="pause-zone" class="pause-sub">Bölge: Çamlı Vadi</div>
-
-        <div id="pause-crew-box" class="pause-crew-box hidden">
-          <div class="mini-head">KURTARILAN EKİP</div>
-          <div id="pause-crew-list" class="pause-crew-list"></div>
-        </div>
-
-        <div class="pause-audio-box">
-          <div class="mini-head">SES AYARLARI</div>
-          <div class="audio-ctl-row">
-            <span class="audio-ctl-lbl">Genel Ses</span>
-            <input id="pause-vol-master" class="field-range" type="range" min="0" max="1.2" step="0.05" value="1" />
-            <span id="pause-vol-master-val" class="audio-ctl-val">100%</span>
-          </div>
-          <div class="audio-ctl-row">
-            <span class="audio-ctl-lbl">Müzik (BGM)</span>
-            <input id="pause-vol-bgm" class="field-range" type="range" min="0" max="0.8" step="0.02" value="0.22" />
-            <span id="pause-vol-bgm-val" class="audio-ctl-val">22%</span>
-          </div>
-          <div class="audio-ctl-row">
-            <span class="audio-ctl-lbl">Motor Sesi</span>
-            <div class="seg-toggle">
-              <button id="btn-eng-sample" class="seg-btn active" type="button">GERÇEK MP3</button>
-              <button id="btn-eng-synth" class="seg-btn" type="button">EV SYNTH</button>
-            </div>
-          </div>
-          <div class="audio-ctl-row" style="margin-top:6px">
-            <span class="audio-ctl-lbl">Günün Zamanı</span>
-            <div id="pause-time-group" class="seg-toggle time-toggle">
-              <button class="seg-btn time-btn" data-tod="dawn" type="button">ŞAFAK</button>
-              <button class="seg-btn time-btn" data-tod="morning" type="button">SABAH</button>
-              <button class="seg-btn time-btn" data-tod="noon" type="button">ÖĞLE</button>
-              <button class="seg-btn time-btn" data-tod="sunset" type="button">BATIM</button>
-              <button class="seg-btn time-btn" data-tod="night" type="button">GECE</button>
-              <button class="seg-btn time-btn" data-tod="midnight" type="button">YARISI</button>
-            </div>
+    <!-- Last Pulse Pause Overlay -->
+    <div id="pause-overlay" class="overlay lp-pause-screen hidden">
+      <div class="lp-card lp-pause" role="dialog" aria-modal="true" aria-labelledby="lp-pause-title">
+        <div class="lp-pause__head">
+          <h1 class="lp-title" id="lp-pause-title">DURAKLATILDI</h1>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <span class="lp-chip lp-chip--dark" id="pause-zone">Bölge: Çamlı Vadi</span>
+            <span class="lp-chip lp-chip--normal" id="pause-diff-badge">NORMAL</span>
           </div>
         </div>
 
-        <div class="pause-actions">
-          <button id="btn-resume" class="cta-btn cta-primary">
-            <span id="ico-resume" class="ico-slot"></span>
-            <span>DEVAM ET</span>
-          </button>
-          <button id="btn-pause-skills" class="cta-btn cta-ochre-soft">
-            <span id="ico-pause-skills" class="ico-slot"></span>
-            <span>YETENEK &amp; TUŞ AYARLARI</span>
-          </button>
-          <button id="btn-mute" class="cta-btn cta-secondary">
-            <span id="ico-mute" class="ico-slot"></span>
-            <span id="mute-label">SES: AÇIK</span>
-          </button>
-          <button id="btn-pause-restart" class="cta-btn cta-ghost">
-            <span id="ico-pause-restart" class="ico-slot"></span>
-            <span>BÖLÜMÜ YENİDEN BAŞLAT</span>
-          </button>
-          <button id="btn-pause-abort" class="cta-btn cta-ghost" title="Tahliye olmadan ayrılırsan bu seferde topladığın malzemeler kaybedilir!">
-            <span id="ico-pause-abort" class="ico-slot"></span>
-            <span>GÖREVİ İPTAL ET (GANİMETSİZ ÜSSE DÖN)</span>
-          </button>
-          <button id="btn-pause-replay-intro" class="cta-btn cta-ghost">
-            <span id="ico-pause-intro" class="ico-slot"></span>
-            <span>GİRİŞ SİNEMATİĞİNİ İZLE</span>
-          </button>
+        <div class="lp-pause__grid">
+          <div class="lp-pause__left">
+            <div class="lp-well">
+              <h2 class="lp-card__head" style="margin-bottom:8px;color:#434d44">SES &amp; OYUN AYARLARI</h2>
+              <div style="display:flex;flex-direction:column;gap:10px">
+                <label class="lp-row">
+                  <span>Genel Ses</span>
+                  <span style="display:flex;align-items:center;gap:8px">
+                    <input id="pause-vol-master" class="field-range" type="range" min="0" max="1.2" step="0.05" value="1" />
+                    <output id="pause-vol-master-val">100%</output>
+                  </span>
+                </label>
+                <label class="lp-row">
+                  <span>Müzik (BGM)</span>
+                  <span style="display:flex;align-items:center;gap:8px">
+                    <input id="pause-vol-bgm" class="field-range" type="range" min="0" max="0.8" step="0.02" value="0.22" />
+                    <output id="pause-vol-bgm-val">22%</output>
+                  </span>
+                </label>
+                <div class="lp-row">
+                  <span>Motor Sesi</span>
+                  <div class="lp-seg">
+                    <button id="btn-eng-sample" class="active" type="button">GERÇEK MP3</button>
+                    <button id="btn-eng-synth" type="button">EV SYNTH</button>
+                  </div>
+                </div>
+                <div class="lp-row">
+                  <span>Zorluk</span>
+                  <div class="lp-seg lp-seg--diff" id="pause-diff-group">
+                    <button type="button" data-diff="easy">KOLAY</button>
+                    <button type="button" data-diff="normal" class="is-on">NORMAL</button>
+                    <button type="button" data-diff="hard">ZOR</button>
+                  </div>
+                </div>
+                <div>
+                  <div style="font-size:12px;font-weight:900;margin-bottom:5px;color:#434d44">Günün Zamanı</div>
+                  <div id="pause-time-group" class="lp-time-grid">
+                    <button class="time-btn" data-tod="dawn" type="button">ŞAFAK</button>
+                    <button class="time-btn" data-tod="morning" type="button">SABAH</button>
+                    <button class="time-btn" data-tod="noon" type="button">ÖĞLE</button>
+                    <button class="time-btn" data-tod="sunset" type="button">BATIM</button>
+                    <button class="time-btn" data-tod="night" type="button">GECE</button>
+                    <button class="time-btn" data-tod="midnight" type="button">YARISI</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div id="pause-crew-box" class="lp-well hidden">
+              <h2 class="lp-card__head" style="margin-bottom:8px;color:#434d44">ARAÇTAKİ EKİP</h2>
+              <div id="pause-crew-list" class="pause-crew-list"></div>
+            </div>
+          </div>
+
+          <div class="lp-pause__right">
+            <button id="btn-resume" class="lp-btn lp-btn--fluid" type="button">
+              <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh"/></svg>
+              <svg class="lp-btn__rock lp-rock-orange" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+              <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+              <span class="lp-btn__icon"><span id="ico-resume" class="ico-slot"></span></span>
+              <span class="lp-btn__label"><span class="o">DEVAM ET</span><span class="f">DEVAM ET</span></span>
+              <span class="lp-key">ESC</span>
+            </button>
+
+            <button id="btn-pause-skills" class="lp-btn lp-btn--fluid lp-btn--sm" type="button">
+              <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh2"/></svg>
+              <svg class="lp-btn__rock lp-rock-gray" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+              <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+              <span class="lp-btn__icon"><span id="ico-pause-skills" class="ico-slot"></span></span>
+              <span class="lp-btn__label"><span class="o">YETENEK &amp; TUŞLAR</span><span class="f">YETENEK &amp; TUŞLAR</span></span>
+            </button>
+
+            <button id="btn-mute" class="lp-btn lp-btn--fluid lp-btn--sm" type="button">
+              <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh"/></svg>
+              <svg class="lp-btn__rock lp-rock-gray" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+              <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+              <span class="lp-btn__icon"><span id="ico-mute" class="ico-slot"></span></span>
+              <span class="lp-btn__label"><span class="o" id="mute-label-o">SES: AÇIK</span><span class="f" id="mute-label">SES: AÇIK</span></span>
+            </button>
+
+            <button id="btn-pause-restart" class="lp-btn lp-btn--fluid lp-btn--sm" type="button">
+              <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh2"/></svg>
+              <svg class="lp-btn__rock lp-rock-red" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+              <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+              <span class="lp-btn__icon"><span id="ico-pause-restart" class="ico-slot"></span></span>
+              <span class="lp-btn__label"><span class="o">BÖLÜMÜ YENİDEN BAŞLAT</span><span class="f">BÖLÜMÜ YENİDEN BAŞLAT</span></span>
+            </button>
+            <div class="lp-confirm" id="lp-restart-confirm" hidden>
+              <p>Emin misin? Bu koşudaki ilerleme kaybolur.</p>
+              <div class="lp-confirm__row">
+                <button class="lp-flat-btn lp-flat-btn--danger" id="lp-restart-yes" type="button">EVET, BAŞLAT</button>
+                <button class="lp-flat-btn" id="lp-restart-no" type="button">VAZGEÇ</button>
+              </div>
+            </div>
+
+            <button id="btn-pause-abort" class="lp-btn lp-btn--fluid lp-btn--sm" type="button" title="Tahliye olmadan ayrılırsan bu seferde topladığın malzemeler kaybedilir!">
+              <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh"/></svg>
+              <svg class="lp-btn__rock lp-rock-gray" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+              <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+              <span class="lp-btn__icon"><span id="ico-pause-abort" class="ico-slot"></span></span>
+              <span class="lp-btn__label"><span class="o">ÜSSE DÖN (İPTAL)</span><span class="f">ÜSSE DÖN (İPTAL)</span></span>
+            </button>
+
+            <button id="btn-pause-replay-intro" class="lp-btn lp-btn--fluid lp-btn--sm" type="button">
+              <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh2"/></svg>
+              <svg class="lp-btn__rock lp-rock-gray" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+              <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+              <span class="lp-btn__icon"><span id="ico-pause-intro" class="ico-slot"></span></span>
+              <span class="lp-btn__label"><span class="o">GİRİŞ SİNEMATİĞİ</span><span class="f">GİRİŞ SİNEMATİĞİ</span></span>
+            </button>
+
+            <button id="btn-pause-main-menu" class="lp-btn lp-btn--fluid lp-btn--sm" type="button">
+              <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh"/></svg>
+              <svg class="lp-btn__rock lp-rock-gray" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+              <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+              <span class="lp-btn__icon"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#lp-ico-home"/></svg></span>
+              <span class="lp-btn__label"><span class="o">ANA MENÜ</span><span class="f">ANA MENÜ</span></span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -439,7 +605,7 @@
       </div>
     </div>
 
-    <!-- Hurdacı Kaya Trader NPC Modal (Bounded Chat + Upgrade & Barter Counter) -->
+    <!-- Hurdacı Kaya Trader NPC Modal -->
     <div id="trader-modal" class="overlay overlay-fp-right hidden">
       <div class="sheet trader-sheet">
         <div class="trader-header">
@@ -478,102 +644,430 @@
       </div>
     </div>
 
-    <!-- Start Title Overlay -->
-    <div id="start-overlay" class="overlay">
-      <div class="sheet title-sheet">
-        <div class="title-header">
-          <span class="sheet-kicker">2035 KIRSAL TAHLİYE</span>
-          <h1>VADİ KAÇIŞI</h1>
-          <p class="lead-copy">
-            Ana Üs Garajından aracını hazırla, bölümlerde topladığın hurda, metal, parça ve yakıtlarla
-            üssünü geliştir, kilitli araçları açarak <strong>Tahliye Tepesi’ne</strong> ulaş.
-          </p>
+    <!-- =====================================================================
+         1 · BAŞLANGIÇ MENÜSÜ (#start-overlay)
+         Haritadan önce tam ekran Last Pulse başlangıç ekranı & zorluk seçimi
+         ===================================================================== -->
+    <section id="start-overlay" class="lp-start-screen" aria-label="Last Pulse Ana Menü">
+      <div class="lp-menu__bg-grid" aria-hidden="true"></div>
+
+      <header class="lp-menu__top">
+        <div class="lp-menu__brand">
+          <img
+            src="./ui/last-pulse-logo.png"
+            alt="Last Pulse"
+            class="lp-logo-img"
+            draggable="false"
+          />
+          <svg class="lp-menu__ecg" viewBox="0 0 540 40" aria-hidden="true">
+            <path d="M0,20 H150 L166,20 L176,5 L190,36 L204,2 L216,28 L224,20 H330 L342,20 L350,11 L360,31 L368,20 H540" fill="none" stroke="#1e241f" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+            <path class="lp-ecg__line" d="M0,20 H150 L166,20 L176,5 L190,36 L204,2 L216,28 L224,20 H330 L342,20 L350,11 L360,31 L368,20 H540" fill="none" stroke="#f2d23a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+          </svg>
         </div>
 
-        <div id="title-key-grid" class="key-grid">
-          <div class="key-item"><kbd>W A S D</kbd><span>Sürüş / Yürüyüş</span></div>
-          <div class="key-item"><kbd>E / F / B</kbd><span>İn-Bin · Etkileşim &amp; Tahliye · Telsiz</span></div>
-          <div class="key-item"><kbd>C / R</kbd><span>1./3. Kişi Kamera / Araç Tamiri</span></div>
-          <div class="key-item"><kbd>1–5 · SHIFT</kbd><span>Özelleştirilebilir 4 Yetenek Slotu</span></div>
+        <div class="lp-menu__status-pills">
+          <span class="lp-chip lp-chip--dark">VADİ KAÇIŞI · 2035</span>
+          <span class="lp-chip lp-chip--normal" id="lp-top-diff-chip">ZORLUK: NORMAL</span>
         </div>
+      </header>
 
-        <div class="field-note">
-          <strong>Ana Üs, Kulübe, Garaj &amp; Saha:</strong> Üs avlusunda <strong>Dr. Selin</strong> ve <strong>Araç Garajı</strong> ile hazırlan;
-          seferde <strong>Hurdacı Kaya</strong> tezgâhlarından geliştirme al, kurtardığın ekiple <strong>[B] Telsiz</strong>den konuş,
-          kontrol noktalarını aç ve <strong>Tahliye Noktası [F]</strong> veya <strong>Askeri Üs</strong> üzerinden üsse dön.
-        </div>
+      <div class="lp-menu__body">
+        <nav class="lp-menu__nav" aria-label="Ana menü">
+          <button class="lp-btn lp-btn--lg is-active" id="btn-start" data-lp-panel="play" type="button">
+            <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh"/></svg>
+            <svg class="lp-btn__rock lp-rock-orange" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+            <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+            <span class="lp-btn__icon"><span id="ico-start" class="ico-slot"></span></span>
+            <span class="lp-btn__label"><span class="o">OYNA</span><span class="f">OYNA</span></span>
+          </button>
 
-        <div class="start-actions-row">
-          <button id="btn-start" class="cta-btn cta-primary start-cta">
-            <span id="ico-start" class="ico-slot"></span>
-            <span>ANA ÜSSE GİR (GARAJ)</span>
+          <button class="lp-btn" id="lp-btn-howto" data-lp-panel="how" type="button">
+            <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh2"/></svg>
+            <svg class="lp-btn__rock lp-rock-gray" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+            <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+            <span class="lp-btn__icon"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#lp-ico-book"/></svg></span>
+            <span class="lp-btn__label"><span class="o">OYNANIŞ</span><span class="f">OYNANIŞ</span></span>
           </button>
-          <button id="btn-start-skills" class="cta-btn cta-secondary" title="Yetenek ve Tuş Atamalarını Özelleştir">
-            <span id="ico-start-skills" class="ico-slot"></span>
-            <span>TUŞLAR</span>
+
+          <button class="lp-btn" id="lp-btn-controls" data-lp-panel="ctrl" type="button">
+            <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh"/></svg>
+            <svg class="lp-btn__rock lp-rock-gray" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+            <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+            <span class="lp-btn__icon"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#lp-ico-pad"/></svg></span>
+            <span class="lp-btn__label"><span class="o">KONTROLLER</span><span class="f">KONTROLLER</span></span>
           </button>
-          <button id="btn-start-garage" class="cta-btn cta-secondary" title="Açılış sinematiğini izle">
-            <span id="ico-start-garage" class="ico-slot"></span>
-            <span>SİNEMATİK</span>
+
+          <button class="lp-btn" id="lp-btn-settings" data-lp-panel="set" type="button">
+            <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh2"/></svg>
+            <svg class="lp-btn__rock lp-rock-gray" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+            <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+            <span class="lp-btn__icon"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#lp-ico-sliders"/></svg></span>
+            <span class="lp-btn__label"><span class="o">AYARLAR</span><span class="f">AYARLAR</span></span>
           </button>
-          <a href="./lab.html" class="cta-btn cta-secondary lab-entry-cta" title="Geliştirme Atölyesi &amp; Test Labları">
-            <span id="ico-lab-entry" class="ico-slot"></span>
-            <span>LAB</span>
+
+          <button class="lp-btn" id="btn-start-garage" data-lp-panel="cin" type="button">
+            <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh"/></svg>
+            <svg class="lp-btn__rock lp-rock-gray" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+            <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+            <span class="lp-btn__icon"><span id="ico-start-garage" class="ico-slot"></span></span>
+            <span class="lp-btn__label"><span class="o">SİNEMATİK</span><span class="f">SİNEMATİK</span></span>
+          </button>
+
+          <a class="lp-btn" id="lp-btn-lab" href="./lab.html" data-lp-panel="lab">
+            <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh2"/></svg>
+            <svg class="lp-btn__rock lp-rock-gray" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+            <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+            <span class="lp-btn__icon"><span id="ico-lab-entry" class="ico-slot"></span></span>
+            <span class="lp-btn__label"><span class="o">ATÖLYE / LAB</span><span class="f">ATÖLYE / LAB</span></span>
           </a>
+        </nav>
+
+        <!-- Sağ Bilgi & Zorluk & Ayar Kartı -->
+        <div class="lp-card lp-menu__card">
+          <!-- OYNA Paneli (Zorluk Seçimi Doğrudan Görünür) -->
+          <div class="lp-panel is-active" data-panel="play">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span class="lp-chip lp-chip--dark">2035 KIRSAL TAHLİYE</span>
+              <span class="lp-rec" style="margin-left:auto"></span>
+              <span style="font-size:11px;font-weight:900;letter-spacing:.1em;color:#ae3627">TELSİZ</span>
+            </div>
+
+            <p class="lp-radio" id="lp-radio"></p>
+
+            <!-- Zorluk Seçimi -->
+            <div class="lp-diff-box">
+              <div class="lp-diff-box__head">
+                <span>ZORLUK SEVİYESİ</span>
+                <span id="lp-menu-diff-tag" class="lp-diff-badge is-normal">STANDART</span>
+              </div>
+              <div class="lp-seg lp-seg--diff" id="lp-menu-diff" role="radiogroup" aria-label="Zorluk seviyesi">
+                <button type="button" data-diff="easy">KOLAY</button>
+                <button type="button" data-diff="normal" class="is-on">NORMAL</button>
+                <button type="button" data-diff="hard">ZOR</button>
+              </div>
+              <p id="lp-menu-diff-desc" class="lp-diff-desc">
+                Önerilen hayatta kalma dengesi: klasik sürü baskısı, dengeli kaynak yönetimi ve kurtarma kararları.
+              </p>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+              <div class="lp-stat"><div class="lp-stat__k">AKTİF BÖLÜM</div><div class="lp-stat__v" id="lp-menu-stat-level">Bölüm 1</div></div>
+              <div class="lp-stat"><div class="lp-stat__k">ARAÇ</div><div class="lp-stat__v" id="lp-menu-stat-car">KAÇIŞ-35</div></div>
+              <div class="lp-stat"><div class="lp-stat__k">ANA ÜS</div><div class="lp-stat__v" id="lp-menu-stat-base">Lv. 1</div></div>
+            </div>
+
+            <div class="lp-menu__quick-row">
+              <button type="button" id="btn-start-direct" class="lp-flat-btn lp-flat-btn--ochre" title="Ana Üssü atlayıp doğrudan seçili sefer haritasına çık">
+                HIZLI SEFERE ÇIK
+              </button>
+              <button type="button" id="btn-start-base-info" class="lp-flat-btn" title="Önce Ana Üs Avlusu, Garaj ve Dr. Selin Kulübesine gir">
+                ANA ÜSSE GİR
+              </button>
+            </div>
+          </div>
+
+          <!-- OYNANIŞ Paneli -->
+          <div class="lp-panel" data-panel="how">
+            <h2 class="lp-card__head">OYNANIŞ REHBERİ</h2>
+            <div style="display:flex;flex-direction:column;gap:11px;font-size:13.5px;line-height:1.45">
+              <div style="display:flex;gap:10px"><span class="lp-num">1</span><span><b>Ana Üs &amp; Garaj:</b> Önce üs avlusundaki <b>Bilim Kulübesinde</b> Dr. Selin ile üssü geliştir, <b>Garajda</b> aracını seç ve Kuzey Kapısından sefere çık.</span></div>
+              <div style="display:flex;gap:10px"><span class="lp-num">2</span><span><b>Tahliye Tepesine Ulaş:</b> Kontrol noktalarını açmak için temiz kurtulanları topla; yolda <b>Hurdacı Kaya</b> tezgâhlarından geliştirme yap.</span></div>
+              <div style="display:flex;gap:10px"><span class="lp-num">3</span><span><b>Sessiz Kal &amp; Taktik Kur:</b> Araçtan inince hareketsiz kalarak sessizleş, <b>şişe</b> fırlat, <b>ateş çemberi</b> kur ve aracın hasarlıysa <b>[R]</b> ile onar.</span></div>
+              <div style="display:flex;gap:10px"><span class="lp-num">4</span><span><b>İlk Kez Oynuyorsan:</b> Zorluğu <b>KOLAY</b> seçerek daha sakin sürü, düşük hasar ve ekstra başlangıç malzemesiyle mekaniklere alışabilirsin.</span></div>
+            </div>
+          </div>
+
+          <!-- KONTROLLER Paneli -->
+          <div class="lp-panel" data-panel="ctrl">
+            <h2 class="lp-card__head">KONTROLLER &amp; YETENEK TUŞLARI</h2>
+            <div id="title-key-grid" class="key-grid" style="margin-bottom:12px">
+              <div class="key-item"><kbd>W A S D</kbd><span>Sürüş / Yürüyüş</span></div>
+              <div class="key-item"><kbd>E / R / F</kbd><span>İn-Bin / Tamir / Etkileşim</span></div>
+              <div class="key-item"><kbd>C / B</kbd><span>Kamera / Ekip Telsizi</span></div>
+              <div class="key-item"><kbd>1–5 · SHIFT</kbd><span>Özelleştirilebilir 4 Yetenek</span></div>
+            </div>
+            <button id="btn-start-skills" class="lp-flat-btn lp-flat-btn--ochre" style="width:100%" type="button">
+              <span id="ico-start-skills" class="ico-slot"></span>
+              <span>YETENEK &amp; TUŞLARI ÖZELLEŞTİR</span>
+            </button>
+          </div>
+
+          <!-- AYARLAR Paneli -->
+          <div class="lp-panel" data-panel="set">
+            <h2 class="lp-card__head">OYUN AYARLARI</h2>
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <label class="lp-row">
+                <span>Genel Ses</span>
+                <span style="display:flex;align-items:center;gap:8px">
+                  <input type="range" min="0" max="120" step="5" value="100" id="lp-set-master">
+                  <output id="lp-set-master-val">100%</output>
+                </span>
+              </label>
+              <label class="lp-row">
+                <span>Müzik (BGM)</span>
+                <span style="display:flex;align-items:center;gap:8px">
+                  <input type="range" min="0" max="80" step="2" value="22" id="lp-set-bgm">
+                  <output id="lp-set-bgm-val">22%</output>
+                </span>
+              </label>
+              <div class="lp-row">
+                <span>Zorluk</span>
+                <div class="lp-seg lp-seg--diff" id="lp-set-diff">
+                  <button type="button" data-diff="easy">KOLAY</button>
+                  <button type="button" data-diff="normal" class="is-on">NORMAL</button>
+                  <button type="button" data-diff="hard">ZOR</button>
+                </div>
+              </div>
+              <div class="lp-row">
+                <span>Grafik</span>
+                <div class="lp-seg" id="lp-set-gfx">
+                  <button type="button" data-gfx="low">DÜŞÜK</button>
+                  <button type="button" data-gfx="medium" class="is-on">ORTA</button>
+                  <button type="button" data-gfx="high">YÜKSEK</button>
+                </div>
+              </div>
+              <div class="lp-row">
+                <span>Kamera</span>
+                <div class="lp-seg" id="lp-set-cam">
+                  <button type="button" data-cam="fp">1. KİŞİ</button>
+                  <button type="button" data-cam="top3p" class="is-on">3. KİŞİ</button>
+                </div>
+              </div>
+              <div class="lp-row">
+                <span>Motor Sesi</span>
+                <div class="lp-seg" id="lp-set-eng">
+                  <button type="button" data-eng="sample" class="is-on">GERÇEK MP3</button>
+                  <button type="button" data-eng="synth">EV SYNTH</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SİNEMATİK Paneli -->
+          <div class="lp-panel" data-panel="cin">
+            <h2 class="lp-card__head">AÇILIŞ SİNEMATİĞİ</h2>
+            <p style="margin:0;font-size:14px;line-height:1.55">
+              Sabah 05:45'te vadiye inen salgının başlangıcını 3D çizgi film sinematiği ile izle. Sinematik sonunda ısırık geçişiyle doğrudan Ana Üs hazırlıklarına dönersin.
+            </p>
+          </div>
+
+          <!-- LAB Paneli -->
+          <div class="lp-panel" data-panel="lab">
+            <h2 class="lp-card__head">ATÖLYE / LAB</h2>
+            <p style="margin:0;font-size:14px;line-height:1.55">
+              Geliştirme test laboratuvarları: yaya mekanikleri, zombi sınıfları, araç fiziği ve ses atölyesi. <b>lab.html</b> sayfasını açar.
+            </p>
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- End Summary Overlay -->
-    <div id="end-overlay" class="overlay hidden">
-      <div class="sheet end-sheet">
-        <div id="end-badge" class="sheet-kicker">TAHLİYE TAMAMLANDI</div>
-        <h2 id="end-title">Tahliye Tepesi'ne Ulaştın</h2>
-        <p id="end-subtitle" class="lead-copy"></p>
+      <footer class="lp-menu__foot">
+        <span><span class="lp-kbd">ENTER</span> BAŞLA</span>
+        <span><span class="lp-kbd">P</span> / <span class="lp-kbd">ESC</span> DURAKLAT</span>
+        <span style="margin-left:auto">LAST PULSE · v0.4</span>
+      </footer>
+    </section>
 
-        <div class="end-metrics">
-          <div class="metric-tile">
-            <span class="m-val" id="es-rescued">0</span>
-            <span class="m-lbl">Kurtarılan</span>
-          </div>
-          <div class="metric-tile">
-            <span class="m-val" id="es-rep">50</span>
-            <span class="m-lbl">İtibar</span>
-          </div>
-          <div class="metric-tile">
-            <span class="m-val" id="es-rank">Lider</span>
-            <span class="m-lbl">Unvan</span>
-          </div>
-          <div class="metric-tile">
-            <span class="m-val" id="es-time">00:00</span>
-            <span class="m-lbl">Süre</span>
+    <!-- =====================================================================
+         2 · YÜKLEME EKRANI (#lp-loading)
+         ===================================================================== -->
+    <section class="lp-loading-screen hidden" id="lp-loading" aria-label="Yükleniyor">
+      <div class="lp-loading__brand">
+        <img src="./ui/last-pulse-logo.png" alt="Last Pulse" class="lp-loading__logo" draggable="false" />
+        <div class="lp-loading__tip">
+          <div class="lp-card">
+            <span class="lp-chip lp-chip--dark" style="color:#f2d23a">İPUCU</span>
+            <span id="lp-load-tip">İlk kez oynuyorsan KOLAY zorluk daha yavaş sürü ve ekstra malzeme sunar.</span>
           </div>
         </div>
+      </div>
 
-        <div id="end-loot-summary" class="end-loot-summary"></div>
-
-        <div class="log-panel">
-          <div class="mini-head">KARAR KAYDI</div>
-          <ul id="end-log-list"></ul>
+      <div class="lp-load">
+        <div class="lp-load__lane" aria-hidden="true">
+          <svg class="lp-load__car" viewBox="-10 -90 200 110" style="overflow:visible">
+            <g class="lp-car">
+              <circle class="lp-dust" cx="-6" cy="0" r="9" fill="#dbc69d"/>
+              <circle class="lp-dust" cx="-14" cy="-6" r="7" fill="#dbc69d" style="animation-delay:-.35s"/>
+              <ellipse cx="90" cy="6" rx="96" ry="7" fill="#1e241f" opacity=".2"/>
+              <g transform="scale(1.2)">
+                <rect x="0" y="-20" width="150" height="10" fill="#22252a"/>
+                <polygon points="0,-46 72,-46 72,-18 0,-18" fill="#e2741f"/>
+                <polygon points="0,-30 72,-30 72,-18 0,-18" fill="#c25e14"/>
+                <polygon points="4,-46 68,-46 68,-40 4,-40" fill="#22252a"/>
+                <polygon points="72,-18 150,-18 150,-42 124,-46 112,-68 76,-68 72,-46" fill="#e2741f"/>
+                <polygon points="124,-46 150,-42 150,-18 124,-18" fill="#c25e14"/>
+                <polygon points="76,-68 112,-68 114,-64 78,-64" fill="#22252a"/>
+                <polygon points="80,-62 108,-62 118,-46 80,-46" fill="#1d2733"/>
+                <rect x="0" y="-42" width="4" height="10" fill="#d64c3b"/>
+                <rect x="146" y="-38" width="4" height="7" fill="#ffe9a6"/>
+                <g class="lp-wheel"><circle cx="32" cy="-10" r="13" fill="#22252a"/><rect x="30" y="-20" width="4" height="20" fill="#6e6878"/></g>
+                <g class="lp-wheel"><circle cx="122" cy="-10" r="13" fill="#22252a"/><rect x="120" y="-20" width="4" height="20" fill="#6e6878"/></g>
+              </g>
+            </g>
+          </svg>
+          <svg class="lp-load__zombie" viewBox="-40 -96 80 100" style="overflow:visible"><g class="lp-run">
+            <ellipse cx="0" cy="2" rx="18" ry="4" fill="#1e241f" opacity=".18"/>
+            <g class="lp-leg-a"><rect x="-5" y="-30" width="9" height="30" fill="#2a2f45"/></g><g class="lp-leg-b"><rect x="-4" y="-30" width="9" height="30" fill="#232838"/></g>
+            <g transform="rotate(14 0 -30)"><polygon points="-13,-64 13,-64 14,-28 -14,-28" fill="#2f8fc8"/><polygon points="0,-64 13,-64 14,-28 0,-28" fill="#2577ab"/>
+            <polygon points="6,-62 38,-58 38,-50 6,-54" fill="#6cc04a"/><polygon points="4,-54 34,-48 34,-41 4,-46" fill="#58a83b"/>
+            <polygon points="-12,-66 12,-66 14,-78 10,-90 -10,-90 -14,-78" fill="#6cc04a"/><polygon points="0,-66 12,-66 14,-78 10,-90 0,-90" fill="#58a83b"/>
+            <polygon points="-15,-79 -11,-94 11,-94 15,-79 6,-83 -6,-83" fill="#1d2228"/><rect x="6" y="-78" width="4" height="4" fill="#1d2228"/></g></g></svg>
+          <svg class="lp-load__zombie" viewBox="-40 -96 80 100" style="overflow:visible"><g class="lp-run" style="animation-delay:-.1s">
+            <ellipse cx="0" cy="2" rx="18" ry="4" fill="#1e241f" opacity=".18"/>
+            <g class="lp-leg-a" style="animation-delay:-.1s"><rect x="-5" y="-30" width="9" height="30" fill="#2a2f45"/></g><g class="lp-leg-b" style="animation-delay:-.1s"><rect x="-4" y="-30" width="9" height="30" fill="#232838"/></g>
+            <g transform="rotate(14 0 -30)"><polygon points="-13,-64 13,-64 14,-28 -14,-28" fill="#d23b3b"/><polygon points="0,-64 13,-64 14,-28 0,-28" fill="#b02f2f"/>
+            <polygon points="6,-62 38,-58 38,-50 6,-54" fill="#6cc04a"/><polygon points="4,-54 34,-48 34,-41 4,-46" fill="#58a83b"/>
+            <polygon points="-12,-66 12,-66 14,-78 10,-90 -10,-90 -14,-78" fill="#6cc04a"/><polygon points="0,-66 12,-66 14,-78 10,-90 0,-90" fill="#58a83b"/>
+            <polygon points="-15,-79 -11,-94 11,-94 15,-79 6,-83 -6,-83" fill="#1d2228"/><rect x="6" y="-78" width="4" height="4" fill="#1d2228"/></g></g></svg>
+          <svg class="lp-load__zombie" viewBox="-40 -96 80 100" style="overflow:visible"><g class="lp-run" style="animation-delay:-.2s">
+            <ellipse cx="0" cy="2" rx="18" ry="4" fill="#1e241f" opacity=".18"/>
+            <g class="lp-leg-a" style="animation-delay:-.2s"><rect x="-5" y="-30" width="9" height="30" fill="#2a2f45"/></g><g class="lp-leg-b" style="animation-delay:-.2s"><rect x="-4" y="-30" width="9" height="30" fill="#232838"/></g>
+            <g transform="rotate(14 0 -30)"><polygon points="-13,-64 13,-64 14,-28 -14,-28" fill="#2f8fc8"/><polygon points="0,-64 13,-64 14,-28 0,-28" fill="#2577ab"/>
+            <polygon points="6,-62 38,-58 38,-50 6,-54" fill="#6cc04a"/><polygon points="4,-54 34,-48 34,-41 4,-46" fill="#58a83b"/>
+            <polygon points="-12,-66 12,-66 14,-78 10,-90 -10,-90 -14,-78" fill="#6cc04a"/><polygon points="0,-66 12,-66 14,-78 10,-90 0,-90" fill="#58a83b"/>
+            <polygon points="-15,-79 -11,-94 11,-94 15,-79 6,-83 -6,-83" fill="#1d2228"/><rect x="6" y="-78" width="4" height="4" fill="#1d2228"/></g></g></svg>
         </div>
+        <div class="lp-load__bar" role="progressbar" aria-label="Yükleniyor" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <svg class="lp-load__grass" viewBox="0 0 1000 16" preserveAspectRatio="none" aria-hidden="true">
+            <polygon points="0,16 0,8 30,6 40,0 50,6 300,4 312,-2 322,4 640,4 652,-2 662,4 1000,6 1000,16" fill="#7dc43c" stroke="#1e241f" stroke-width="3" stroke-linejoin="round"/>
+          </svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh2"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh2"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh2"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh2"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh2"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh2"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh2"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh2"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh2"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh"/></svg>
+          <svg class="lp-load__head" viewBox="0 0 60 60"><use href="#lp-zh2"/></svg>
+        </div>
+        <div class="lp-load__meta">
+          <svg class="lp-beat" width="26" height="22" viewBox="0 0 34 30" aria-hidden="true">
+            <path d="M17,28 C5,19 2,13 2,8.5 C2,4.5 5,2 8.8,2 C12.2,2 15,4 17,7 C19,4 21.8,2 25.2,2 C29,2 32,4.5 32,8.5 C32,13 29,19 17,28 Z" fill="#d64c3b" stroke="#1e241f" stroke-width="3" stroke-linejoin="round"/>
+          </svg>
+          <span class="lp-load__label" id="lp-load-label">VADİ HAZIRLANIYOR</span>
+          <span class="lp-load__pct" id="lp-load-pct">%0</span>
+        </div>
+      </div>
+    </section>
 
-        <div class="end-actions-row">
-          <button id="btn-respawn-checkpoint" class="cta-btn cta-ochre-soft hidden">
-            <span id="ico-respawn-cp" class="ico-slot"></span>
-            <span id="respawn-cp-label">KONTROL NOKTASINDAN DEVAM ET</span>
-          </button>
-          <button id="btn-next-level" class="cta-btn cta-pine hidden">
-            <span id="ico-next-level" class="ico-slot"></span>
-            <span>SONRAKİ SEVİYE</span>
-          </button>
-          <button id="btn-end-garage" class="cta-btn cta-primary">
-            <span id="ico-end-garage" class="ico-slot"></span>
-            <span>ANA ÜSSE (GARAJA) DÖN</span>
-          </button>
-          <button id="btn-restart" class="cta-btn cta-secondary">
-            <span id="ico-restart" class="ico-slot"></span>
-            <span>BÖLÜMÜ TEKRARLA</span>
-          </button>
+    <!-- =====================================================================
+         5 · BİTİŞ / NABIZ DURDU EKRANI (#end-overlay)
+         ===================================================================== -->
+    <div id="end-overlay" class="overlay lp-end-screen hidden">
+      <div class="lp-death" role="dialog" aria-modal="true" aria-labelledby="end-title">
+        <!-- Sol & Sağ Zombi Kavrama Elleri -->
+        <svg class="lp-death__hand lp-death__hand--left" viewBox="0 0 88 160" aria-hidden="true">
+          <g stroke="#1e241f" stroke-width="4" stroke-linejoin="round">
+            <polygon points="10,12 78,8 82,36 12,40" fill="#6cc04a"/>
+            <polygon points="14,46 84,42 88,70 16,74" fill="#6cc04a"/>
+            <polygon points="14,80 80,78 84,106 16,110" fill="#6cc04a"/>
+            <polygon points="10,114 70,114 72,140 12,142" fill="#6cc04a"/>
+            <polygon points="44,10 78,8 82,36 46,38" fill="#58a83b" stroke="none"/>
+            <polygon points="50,44 84,42 88,70 52,72" fill="#58a83b" stroke="none"/>
+            <polygon points="48,79 80,78 84,106 50,108" fill="#58a83b" stroke="none"/>
+            <polygon points="40,114 70,114 72,140 42,141" fill="#58a83b" stroke="none"/>
+          </g>
+        </svg>
+        <svg class="lp-death__hand lp-death__hand--right" viewBox="0 0 88 160" aria-hidden="true">
+          <g stroke="#1e241f" stroke-width="4" stroke-linejoin="round">
+            <polygon points="10,12 78,8 82,36 12,40" fill="#6cc04a"/>
+            <polygon points="14,46 84,42 88,70 16,74" fill="#6cc04a"/>
+            <polygon points="14,80 80,78 84,106 16,110" fill="#6cc04a"/>
+            <polygon points="10,114 70,114 72,140 12,142" fill="#6cc04a"/>
+            <polygon points="44,10 78,8 82,36 46,38" fill="#58a83b" stroke="none"/>
+            <polygon points="50,44 84,42 88,70 52,72" fill="#58a83b" stroke="none"/>
+            <polygon points="48,79 80,78 84,106 50,108" fill="#58a83b" stroke="none"/>
+            <polygon points="40,114 70,114 72,140 42,141" fill="#58a83b" stroke="none"/>
+          </g>
+        </svg>
+
+        <div class="lp-death__tablet">
+          <svg class="lp-death__grass" viewBox="0 0 840 20" preserveAspectRatio="none" aria-hidden="true">
+            <polygon points="0,20 0,10 50,8 62,0 76,8 300,6 314,0 326,6 600,6 614,0 628,6 840,8 840,20" fill="#7dc43c" stroke="#1e241f" stroke-width="3.5" stroke-linejoin="round"/>
+          </svg>
+
+          <div class="lp-death__body">
+            <span id="end-badge" class="lp-chip lp-chip--dark lp-death__badge">TAHLİYE TAMAMLANDI</span>
+
+            <h1 class="lp-title lp-title--red lp-death__title" id="end-title">NABIZ DURDU</h1>
+
+            <div class="lp-death__ecg" aria-hidden="true">
+              <svg width="100%" height="40" viewBox="0 0 640 46" preserveAspectRatio="none">
+                <path class="lp-ecg-fail" d="M0,24 H120 L130,24 L140,7 L152,41 L164,3 L176,33 L184,24 H300 L310,24 L316,16 L324,32 L330,24 H640" fill="none" stroke="#ff6a52" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+                <path class="lp-ecg-win" d="M0,24 H70 L82,24 L90,8 L100,40 L110,4 L120,32 L128,24 H240 L252,24 L260,8 L270,40 L280,4 L290,32 L298,24 H420 L432,24 L440,8 L450,40 L460,4 L470,32 L478,24 H640" fill="none" stroke="#8ee65a" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+              </svg>
+            </div>
+
+            <p id="end-subtitle" class="lp-death__sub"></p>
+
+            <div class="lp-death__stats">
+              <div class="lp-cell"><div class="lp-cell__k">KURTARILAN</div><div class="lp-cell__v" id="es-rescued">0</div></div>
+              <div class="lp-cell"><div class="lp-cell__k">İTİBAR</div><div class="lp-cell__v" id="es-rep">50</div></div>
+              <div class="lp-cell"><div class="lp-cell__k">UNVAN</div><div class="lp-cell__v" id="es-rank" style="font-size:18px;line-height:1.4">Lider</div></div>
+              <div class="lp-cell"><div class="lp-cell__k">SÜRE</div><div class="lp-cell__v" id="es-time">00:00</div></div>
+            </div>
+
+            <div id="end-loot-summary" class="end-loot-summary lp-death__loot"></div>
+
+            <div class="lp-cell lp-death__log">
+              <div class="lp-cell__k">KARAR KAYDI</div>
+              <ul id="end-log-list"></ul>
+            </div>
+
+            <div class="lp-death__actions">
+              <button id="btn-respawn-checkpoint" class="lp-btn lp-btn--sm hidden" type="button">
+                <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh2"/></svg>
+                <svg class="lp-btn__rock lp-rock-teal" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+                <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+                <span class="lp-btn__icon"><span id="ico-respawn-cp" class="ico-slot"></span></span>
+                <span class="lp-btn__label"><span class="o" id="respawn-cp-label-o">KONTROL NOKTASI</span><span class="f" id="respawn-cp-label">KONTROL NOKTASI</span></span>
+              </button>
+
+              <button id="btn-next-level" class="lp-btn lp-btn--sm hidden" type="button">
+                <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh"/></svg>
+                <svg class="lp-btn__rock lp-rock-green" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+                <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+                <span class="lp-btn__icon"><span id="ico-next-level" class="ico-slot"></span></span>
+                <span class="lp-btn__label"><span class="o" id="next-level-label-o">SONRAKİ SEVİYE</span><span class="f" id="next-level-label">SONRAKİ SEVİYE</span></span>
+              </button>
+
+              <button id="btn-end-garage" class="lp-btn lp-btn--sm" type="button">
+                <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh"/></svg>
+                <svg class="lp-btn__rock lp-rock-orange" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+                <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+                <span class="lp-btn__icon"><span id="ico-end-garage" class="ico-slot"></span></span>
+                <span class="lp-btn__label"><span class="o">ANA ÜS / GARAJ</span><span class="f">ANA ÜS / GARAJ</span></span>
+              </button>
+
+              <button id="btn-restart" class="lp-btn lp-btn--sm" type="button">
+                <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh2"/></svg>
+                <svg class="lp-btn__rock lp-rock-gray" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+                <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+                <span class="lp-btn__icon"><span id="ico-restart" class="ico-slot"></span></span>
+                <span class="lp-btn__label"><span class="o">TEKRAR OYNA</span><span class="f">TEKRAR OYNA</span></span>
+              </button>
+
+              <button id="btn-end-menu" class="lp-btn lp-btn--sm" type="button">
+                <svg class="lp-btn__head" viewBox="0 0 60 60" aria-hidden="true"><use href="#lp-zh"/></svg>
+                <svg class="lp-btn__rock lp-rock-gray" viewBox="0 0 380 68" preserveAspectRatio="none" aria-hidden="true"><use href="#lp-rock"/></svg>
+                <svg class="lp-btn__hands" viewBox="0 0 62 16" aria-hidden="true"><use href="#lp-hands"/></svg>
+                <span class="lp-btn__icon"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#lp-ico-home"/></svg></span>
+                <span class="lp-btn__label"><span class="o">ANA MENÜ</span><span class="f">ANA MENÜ</span></span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -737,6 +1231,15 @@
       </div>
     </div>
 
+    <!-- 6 · ISIRIK GEÇİŞİ (#lp-bite) -->
+    <div class="lp-bite" id="lp-bite" aria-hidden="true">
+      <div class="lp-bite__dark"></div>
+      <svg class="lp-bite__jaw lp-bite__jaw--top" viewBox="0 0 1280 520" preserveAspectRatio="none"><use href="#lp-jaw"/></svg>
+      <svg class="lp-bite__jaw lp-bite__jaw--bottom" viewBox="0 0 1280 520" preserveAspectRatio="none"><use href="#lp-jaw" transform="translate(1320,520) scale(-1,-1)"/></svg>
+      <div class="lp-bite__ham">HAM!</div>
+    </div>
+
+    <script src="./ui/lp-ui.js" defer></script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

@@ -2669,7 +2669,8 @@ export class EscapeVehicle {
   takeDamage(amount, isRam = false) {
     if (this.broken) return false;
     const stats = this.getEffectiveStats();
-    const scaled = amount * (isRam ? stats.ramDamageTakenMult : stats.attackDamageTakenMult);
+    const diffMult = this.difficultyDamageMult ?? 1.0;
+    const scaled = amount * (isRam ? stats.ramDamageTakenMult : stats.attackDamageTakenMult) * diffMult;
     this.hull = Math.max(0, this.hull - scaled);
     this.hitFlashTimer = 0.22;
     if (this.hull <= 0) {
@@ -2751,7 +2752,7 @@ export class EscapeVehicle {
     const overload = Math.max(0, passengerCount - stats.maxSeats);
     const weightSpeedMult = Math.max(0.72, 1.0 - passengerCount * 0.024 - overload * 0.08);
     const batteryDrainMult =
-      (perks && perks.has('engineer') ? 0.7 : 1.0) * stats.batteryDrainMult;
+      (perks && perks.has('engineer') ? 0.7 : 1.0) * stats.batteryDrainMult * (this.difficultyBatteryDrainMult ?? 1.0);
 
     if (!this.broken && Math.abs(this.speed) < 0.8 && this.battery < this.maxBattery) {
       this.battery = Math.min(

@@ -1,6 +1,7 @@
 // Dynamic Bounded NPC AI, Subtitle Engine, Crew Conflict & Trader Chat System
 // Works seamlessly with procedurally generated NPCs (unlimited unique names, 4 scenario roles,
 // temperaments, secret infections, buff lies, and Hurdacı Kaya Trader NPC).
+import { CHECKPOINT_RESTRICTIONS_ENABLED } from '../config.js';
 
 export const MOOD_META = {
   sakin: { label: 'SAKİN', tone: 'calm' },
@@ -570,7 +571,9 @@ export class NpcAISystem {
       const reply =
         others.length > 0
           ? `${others[0].firstName || others[0].name} ile fena ekip olmadık! Yeter ki yeni alacağımız kişi enfekte çıkmasın.`
-          : 'Şimdilik ikimiziz kaptan, checkpointleri aşmak için yoldan temiz ekip arkadaşları bulalım!';
+          : CHECKPOINT_RESTRICTIONS_ENABLED
+            ? 'Şimdilik ikimiziz kaptan, checkpointleri aşmak için yoldan temiz ekip arkadaşları bulalım!'
+            : 'Şimdilik ikimiziz kaptan, yoldan güvenilir ekip arkadaşları bulursak elimiz daha da güçlenir!';
       return { reply, submenu: null, effect: null, voicePitch: prof.voicePitch };
     }
     if (actionId === 'support' && !st.specialUsed) {
@@ -687,18 +690,24 @@ export class NpcAISystem {
     if (actionId === 'intel') {
       if (outpost.index === 0) {
         return {
-          reply: '“410m noktasında 1. Checkpoint bariyeri var — en az 1 temiz NPC almadan açılmaz! Ardından kalkık nehir köprüsü ve Enfekte Köpekler başlayacak.”',
+          reply: CHECKPOINT_RESTRICTIONS_ENABLED
+            ? '“410m noktasında 1. Checkpoint bariyeri var — en az 1 temiz NPC almadan açılmaz! Ardından kalkık nehir köprüsü ve Enfekte Köpekler başlayacak.”'
+            : '“410m noktasında 1. Checkpoint açık durumda! Geçtikten sonra kalkık nehir köprüsü ve Enfekte Köpekler başlayacak, dikkatli ol.”',
           voicePitch,
         };
       }
       if (outpost.index === 1) {
         return {
-          reply: '“810m noktasındaki 2. Checkpoint için en az 2 temiz NPC şart! Sonrasında Sürü Geçidi\'nde Alev Püskürten zombiler çıkacak — İtfaiyeci bulursan hemen al!”',
+          reply: CHECKPOINT_RESTRICTIONS_ENABLED
+            ? '“810m noktasındaki 2. Checkpoint için en az 2 temiz NPC şart! Sonrasında Sürü Geçidi\'nde Alev Püskürten zombiler çıkacak — İtfaiyeci bulursan hemen al!”'
+            : '“810m noktasındaki 2. Checkpoint açık! Sonrasında Sürü Geçidi\'nde Alev Püskürten zombiler çıkacak — İtfaiyeci bulursan hemen al!”',
           voicePitch,
         };
       }
       return {
-        reply: '“Tahliye Tepesi hemen ileride! Final kapısı en az 3 temiz NPC olmadan açılmıyor. Sığınaktakilere soru sormadan sakın içeri alma, enfekte çıkabilirler!”',
+        reply: CHECKPOINT_RESTRICTIONS_ENABLED
+          ? '“Tahliye Tepesi hemen ileride! Final kapısı en az 3 temiz NPC olmadan açılmıyor. Sığınaktakilere soru sormadan sakın içeri alma, enfekte çıkabilirler!”'
+          : '“Tahliye Tepesi hemen ileride, üs kapısı açık! Yine de sığınaktakilere soru sormadan içeri alma, enfekte çıkabilirler!”',
         voicePitch,
       };
     }
