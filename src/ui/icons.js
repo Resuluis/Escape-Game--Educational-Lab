@@ -214,6 +214,90 @@ const SVG_PATHS = {
   stop: `
     <rect x="6" y="6" width="12" height="12" fill="currentColor"/>
   `,
+  garage: `
+    <polygon points="3,10 12,3.5 21,10 21,20 17,20 17,12 7,12 7,20 3,20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/>
+    <rect x="9" y="14.5" width="6" height="2" fill="currentColor"/>
+    <rect x="9" y="18" width="6" height="2" fill="currentColor"/>
+  `,
+  nitro: `
+    <polygon points="13,2 4,13 11,13 9,22 20,10 13,10" fill="currentColor"/>
+  `,
+  combo: `
+    <polygon points="12,2 14.8,8.2 21.5,9 16.5,13.6 17.8,20.5 12,17 6.2,20.5 7.5,13.6 2.5,9 9.2,8.2" fill="none" stroke="currentColor" stroke-width="2"/>
+    <polygon points="12,6.5 14.2,11.5 12,15.5 9.8,11.5" fill="currentColor"/>
+  `,
+  plow: `
+    <polygon points="3,16 7,7 17,7 21,16 14,19 10,19" fill="none" stroke="currentColor" stroke-width="2"/>
+    <line x1="7.5" y1="9" x2="10.5" y2="17" stroke="currentColor" stroke-width="2"/>
+    <line x1="13" y1="9" x2="16" y2="17" stroke="currentColor" stroke-width="2"/>
+  `,
+  wheel: `
+    <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/>
+    <circle cx="12" cy="12" r="3" fill="currentColor"/>
+    <line x1="12" y1="2.5" x2="12" y2="5" stroke="currentColor" stroke-width="2"/>
+    <line x1="12" y1="19" x2="12" y2="21.5" stroke="currentColor" stroke-width="2"/>
+    <line x1="2.5" y1="12" x2="5" y2="12" stroke="currentColor" stroke-width="2"/>
+    <line x1="19" y1="12" x2="21.5" y2="12" stroke="currentColor" stroke-width="2"/>
+  `,
+  armor: `
+    <polygon points="12,2.5 20,6 18.5,15.5 12,21.5 5.5,15.5 4,6" fill="none" stroke="currentColor" stroke-width="2.1"/>
+    <line x1="7" y1="10" x2="17" y2="10" stroke="currentColor" stroke-width="2"/>
+    <line x1="8" y1="14" x2="16" y2="14" stroke="currentColor" stroke-width="2"/>
+  `,
+  fuelRack: `
+    <rect x="4" y="6" width="7" height="12" fill="none" stroke="currentColor" stroke-width="2"/>
+    <rect x="13" y="6" width="7" height="12" fill="none" stroke="currentColor" stroke-width="2"/>
+    <line x1="5.5" y1="10" x2="9.5" y2="14" stroke="currentColor" stroke-width="1.8"/>
+    <line x1="14.5" y1="10" x2="18.5" y2="14" stroke="currentColor" stroke-width="1.8"/>
+  `,
+  exhaust: `
+    <path d="M5 17L9 7H12L8 17H5Z" fill="currentColor"/>
+    <path d="M12 17L16 7H19L15 17H12Z" fill="currentColor"/>
+    <line x1="4" y1="20" x2="20" y2="20" stroke="currentColor" stroke-width="2"/>
+  `,
+  centerView: `
+    <circle cx="12" cy="12" r="3" fill="currentColor"/>
+    <path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15" fill="none" stroke="currentColor" stroke-width="2"/>
+  `,
+  lightbar: `
+    <rect x="3" y="9" width="18" height="6" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="7" cy="12" r="1.4" fill="currentColor"/>
+    <circle cx="12" cy="12" r="1.4" fill="currentColor"/>
+    <circle cx="17" cy="12" r="1.4" fill="currentColor"/>
+    <line x1="6" y1="6" x2="5" y2="3.5" stroke="currentColor" stroke-width="1.8"/>
+    <line x1="12" y1="6" x2="12" y2="3" stroke="currentColor" stroke-width="1.8"/>
+    <line x1="18" y1="6" x2="19" y2="3.5" stroke="currentColor" stroke-width="1.8"/>
+  `,
+  beacon: `
+    <rect x="4" y="13" width="16" height="5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <rect x="5.5" y="9" width="5.5" height="4" fill="currentColor"/>
+    <rect x="13" y="9" width="5.5" height="4" fill="currentColor"/>
+    <line x1="8" y1="4.5" x2="8" y2="6.5" stroke="currentColor" stroke-width="2"/>
+    <line x1="16" y1="4.5" x2="16" y2="6.5" stroke="currentColor" stroke-width="2"/>
+  `,
+  cage: `
+    <polygon points="4,18 6,6 18,6 20,18" fill="none" stroke="currentColor" stroke-width="2"/>
+    <line x1="6" y1="12" x2="18" y2="12" stroke="currentColor" stroke-width="1.8"/>
+    <line x1="12" y1="6" x2="12" y2="18" stroke="currentColor" stroke-width="1.8"/>
+  `,
+  winch: `
+    <rect x="4" y="7" width="16" height="9" fill="none" stroke="currentColor" stroke-width="2"/>
+    <line x1="8" y1="7" x2="8" y2="16" stroke="currentColor" stroke-width="1.8"/>
+    <line x1="16" y1="7" x2="16" y2="16" stroke="currentColor" stroke-width="1.8"/>
+    <circle cx="12" cy="18.5" r="2" fill="currentColor"/>
+  `,
+  wrench: `
+    <path d="M14.5 3.5A5 5 0 0 0 9.6 9.8L4 15.4L8.6 20L14.2 14.4A5 5 0 0 0 20.5 9.5L17.4 11.4L14.6 8.6L16.5 5.5Z" fill="none" stroke="currentColor" stroke-width="2"/>
+  `,
+  flip: `
+    <path d="M4 13A8 8 0 1 1 19 16" fill="none" stroke="currentColor" stroke-width="2.1"/>
+    <polygon points="20,11 20,18 13,17" fill="currentColor"/>
+  `,
+  horn: `
+    <polygon points="3,10 8,10 15,5.5 15,18.5 8,14 3,14" fill="currentColor"/>
+    <path d="M18 8.5C19.5 10.2 19.5 13.8 18 15.5" fill="none" stroke="currentColor" stroke-width="2.1"/>
+    <path d="M20.5 6C22.8 9.2 22.8 14.8 20.5 18" fill="none" stroke="currentColor" stroke-width="2"/>
+  `,
 };
 
 export function icon(name, size = 18, className = '') {

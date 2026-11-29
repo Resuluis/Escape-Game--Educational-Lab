@@ -17,8 +17,14 @@ export class PlayerCharacter {
     this.isMoving = false;
     this.isSprinting = false;
     this.hitFlashTimer = 0;
+    this.repairAnimActive = false;
+    this.repairAnimClock = 0;
+    this.carriedPartMesh = null;
 
     this._buildMesh();
+    this.carryPivot = new THREE.Group();
+    this.carryPivot.position.set(0, 1.08, -0.58);
+    this.group.add(this.carryPivot);
     this.group.visible = false; // Starts inside the vehicle
     scene.add(this.group);
   }
@@ -125,6 +131,30 @@ export class PlayerCharacter {
     this.group.visible = false;
     this.isMoving = false;
     this.isSprinting = false;
+    this.repairAnimActive = false;
+  }
+
+  setCarriedPart(meshOrNull) {
+    if (this.carriedPartMesh) {
+      this.carryPivot.remove(this.carriedPartMesh);
+      this.carriedPartMesh = null;
+    }
+    if (meshOrNull) {
+      meshOrNull.position.set(0, 0, 0);
+      meshOrNull.rotation.set(0, 0, 0);
+      meshOrNull.scale.setScalar(0.55);
+      this.carryPivot.add(meshOrNull);
+      this.carriedPartMesh = meshOrNull;
+    }
+  }
+
+  setRepairAnim(active) {
+    this.repairAnimActive = active;
+    if (!active) {
+      this.repairAnimClock = 0;
+      this.torso.rotation.x = 0;
+      this.headGroup.rotation.x = 0;
+    }
   }
 
   takeDamage(amount) {
@@ -236,7 +266,9 @@ export class PlayerCharacter {
         pRadius,
         vehicle.position,
         vehicle.yaw,
-        0.04
+        0.04,
+        vehicle.halfW || 1.18,
+        vehicle.halfL || 2.68
       );
       if (carHit) {
         this.position.x += carHit.nx * carHit.penetration;
@@ -252,12 +284,27 @@ export class PlayerCharacter {
     this.headGroup.visible = cameraMode !== 'fp';
     this.torso.visible = cameraMode !== 'fp';
 
-    // Cartoon swing animation
+    // Cartoon swing animation + carrying / repair animation
     const swing = this.isMoving ? Math.sin(this.walkCycle) * 0.62 : 0;
     this.legL.rotation.x = swing;
     this.legR.rotation.x = -swing;
-    this.armL.rotation.x = -swing * 0.85;
-    this.armR.rotation.x = swing * 0.85;
+    if (this.repairAnimActive) {
+      this.repairAnimClock += 0.16;
+      this.torso.rotation.x = 0.36;
+      this.headGroup.rotation.x = 0.22;
+      this.armL.rotation.x = 0.72 + Math.sin(this.repairAnimClock * 1.4) * 0.18;
+      this.armR.rotation.x = 0.85 + Math.sin(this.repairAnimClock * 2.5) * 0.55;
+    } else if (this.carriedPartMesh) {
+      this.torso.rotation.x = 0.08;
+      this.headGroup.rotation.x = 0;
+      this.armL.rotation.x = 1.15;
+      this.armR.rotation.x = 1.15;
+    } else {
+      this.torso.rotation.x = 0;
+      this.headGroup.rotation.x = 0;
+      this.armL.rotation.x = -swing * 0.85;
+      this.armR.rotation.x = swing * 0.85;
+    }
 
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer -= dt;

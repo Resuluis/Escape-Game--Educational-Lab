@@ -53,6 +53,11 @@
                 <div class="meter-track"><div id="bar-health" class="meter-fill f-pine" style="width: 100%"></div></div>
                 <span id="val-health" class="meter-num">100</span>
               </div>
+              <div id="nitro-row" class="meter-row">
+                <span id="ico-nitro" class="ico-slot m-ico c-sky"></span>
+                <div class="meter-track"><div id="bar-nitro" class="meter-fill f-nitro" style="width: 25%"></div></div>
+                <span id="val-nitro" class="meter-num">25</span>
+              </div>
               <div id="stamina-row" class="meter-row hidden">
                 <span id="ico-stamina" class="ico-slot m-ico c-moss"></span>
                 <div class="meter-track"><div id="bar-stamina" class="meter-fill f-moss" style="width: 100%"></div></div>
@@ -64,11 +69,22 @@
 
         <!-- Top-Right: STRICTLY Reputation + Camera -->
         <div class="hud-top-right">
+          <div id="combo-pill" class="field-plate combo-pill hidden">
+            <span id="combo-count" class="combo-num">x2 COMBO</span>
+            <div class="combo-track"><div id="combo-bar-fill" class="combo-fill" style="width: 100%"></div></div>
+          </div>
+
           <div class="field-plate rep-plate" title="İtibar Puanı">
             <span id="ico-rep" class="ico-slot c-ochre"></span>
             <span class="rep-lbl">İTİBAR</span>
             <span id="val-rep" class="rep-val">50</span>
           </div>
+
+          <button id="btn-garage" class="field-btn garage-btn" title="Aracı durdurduğunda Garajı aç (G)">
+            <span id="ico-garage" class="ico-slot"></span>
+            <span class="btn-lbl">GARAJ</span>
+            <span class="key-tag">G</span>
+          </button>
 
           <button id="btn-cam" class="field-btn cam-btn" title="Kamera Bakışı Değiştir (C)">
             <span id="ico-cam" class="ico-slot"></span>
@@ -103,11 +119,11 @@
 
           <span class="dock-sep"></span>
 
-          <button id="btn-pulse" class="dock-action dock-teal" title="Sonik Korna / İtme (Space)">
+          <button id="btn-pulse" class="dock-action dock-teal" title="Araç Kornası (H) / İtme (Space)">
             <span id="ico-pulse" class="ico-slot"></span>
             <span class="dock-meta">
-              <span id="pulse-label" class="dock-lbl">SONİK</span>
-              <span id="pulse-cd" class="dock-sub">SPC</span>
+              <span id="pulse-label" class="dock-lbl">KORNA</span>
+              <span id="pulse-cd" class="dock-sub">H</span>
             </span>
           </button>
 
@@ -155,6 +171,10 @@
           <button id="btn-resume" class="cta-btn cta-primary">
             <span id="ico-resume" class="ico-slot"></span>
             <span>DEVAM ET</span>
+          </button>
+          <button id="btn-pause-garage" class="cta-btn cta-ochre-soft">
+            <span id="ico-pause-garage" class="ico-slot"></span>
+            <span>GARAJ &amp; MODİFİYE</span>
           </button>
           <button id="btn-mute" class="cta-btn cta-secondary">
             <span id="ico-mute" class="ico-slot"></span>
@@ -206,11 +226,11 @@
 
         <div class="key-grid">
           <div class="key-item"><kbd>W A S D</kbd><span>Sürüş / Yürüyüş</span></div>
-          <div class="key-item"><kbd>E</kbd><span>Pickup’tan İn / Bin</span></div>
-          <div class="key-item"><kbd>SPACE</kbd><span>Sonik Korna / İtme</span></div>
-          <div class="key-item"><kbd>C</kbd><span>3. Kişi / 1. Kişi Kamera</span></div>
-          <div class="key-item"><kbd>1 2 3</kbd><span>Enerji / Tamir / Medkit</span></div>
-          <div class="key-item"><kbd>P / ESC</kbd><span>Durdur / Başlat</span></div>
+          <div class="key-item"><kbd>SHIFT</kbd><span>Nitro Boost (Combo ile Dolar)</span></div>
+          <div class="key-item"><kbd>OKLAR / FARE</kbd><span>1. Kişi İç Bakış &amp; Aynalar</span></div>
+          <div class="key-item"><kbd>E / G</kbd><span>İn-Bin / Garaj (Durunca)</span></div>
+          <div class="key-item"><kbd>SPACE / H / C</kbd><span>Drift / Korna / Kamera</span></div>
+          <div class="key-item"><kbd>1 2 3 / P</kbd><span>Enerji-Tamir-Medkit / Durdur</span></div>
         </div>
 
         <div class="field-note">
@@ -224,9 +244,13 @@
             <span id="ico-start" class="ico-slot"></span>
             <span>KAÇIŞA BAŞLA</span>
           </button>
-          <a href="./lab.html" class="cta-btn cta-secondary lab-entry-cta" title="Geliştirme Atölyesi & Test Labları">
+          <button id="btn-start-garage" class="cta-btn cta-secondary">
+            <span id="ico-start-garage" class="ico-slot"></span>
+            <span>GARAJ</span>
+          </button>
+          <a href="./lab.html#vehicle" class="cta-btn cta-secondary lab-entry-cta" title="Araç &amp; Geliştirme Labı">
             <span id="ico-lab-entry" class="ico-slot"></span>
-            <span>ATÖLYE / LAB</span>
+            <span>ARAÇ LABI</span>
           </a>
         </div>
       </div>
@@ -263,11 +287,64 @@
           <ul id="end-log-list"></ul>
         </div>
 
-        <button id="btn-restart" class="cta-btn cta-primary">
-          <span id="ico-restart" class="ico-slot"></span>
-          <span>YENİDEN OYNA</span>
-        </button>
+        <div class="end-actions-row">
+          <button id="btn-restart" class="cta-btn cta-primary">
+            <span id="ico-restart" class="ico-slot"></span>
+            <span>YENİDEN OYNA</span>
+          </button>
+          <button id="btn-end-garage" class="cta-btn cta-secondary">
+            <span id="ico-end-garage" class="ico-slot"></span>
+            <span>GARAJ / ARAÇ SEÇ</span>
+          </button>
+        </div>
       </div>
+    </div>
+
+    <!-- Interactive 3D Garage & Upgrade Overlay -->
+    <div id="garage-overlay" class="garage-overlay hidden">
+      <div class="garage-stage-bar">
+        <div class="garage-stage-badge">
+          <span id="ico-garage-title" class="ico-slot"></span>
+          <div>
+            <div id="garage-vehicle-name" class="gs-title">KAÇIŞ-35 Pickup</div>
+            <div id="garage-vehicle-kicker" class="gs-sub">Sürükle: 360° Önizle · Tekerlek: Yakınlaştır</div>
+          </div>
+        </div>
+        <div class="garage-preview-tools">
+          <button id="btn-garage-turntable" class="field-btn active" title="Otomatik Döndür">DÖNDÜR</button>
+          <button id="btn-garage-cockpit" class="field-btn" title="İç Kabin &amp; Aynaları Önizle">İÇ KABİN</button>
+          <button id="btn-garage-copilot" class="field-btn" title="Yan Koltuğa Test Yolcusu Ekle">+ YOLCU ÖNİZLE</button>
+        </div>
+      </div>
+
+      <aside class="garage-panel">
+        <div class="garage-head">
+          <div>
+            <div class="sheet-kicker">2035 TAHLİYE ATÖLYESİ</div>
+            <h2>ARAÇ GARAJI</h2>
+          </div>
+          <button id="btn-garage-close" class="field-btn garage-done-btn">ONAYLA &amp; DÖN</button>
+        </div>
+
+        <div id="garage-stats-box" class="garage-stats-box"></div>
+
+        <div class="garage-scroll">
+          <div class="garage-sec-title">ARAÇ SEÇİMİ (HIZ · DAYANIKLILIK · KAPASİTE)</div>
+          <div id="garage-models" class="garage-models"></div>
+
+          <div class="garage-sec-title">MODİFİYE &amp; YÜKSELTME PARÇALARI</div>
+          <div id="garage-upgrades" class="garage-upgrades"></div>
+
+          <div class="garage-sec-title">KASA BOYA RENGİ</div>
+          <div id="garage-swatches" class="garage-swatches"></div>
+        </div>
+
+        <div class="garage-foot">
+          <button id="btn-garage-apply" class="cta-btn cta-primary" style="width:100%">
+            <span>SEÇİLİ ARAÇLA DEVAM ET</span>
+          </button>
+        </div>
+      </aside>
     </div>
 
     <script type="module" src="/src/main.js"></script>

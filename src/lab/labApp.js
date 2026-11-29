@@ -37,9 +37,14 @@ class EscapeLabApp {
       backward: false,
       left: false,
       right: false,
+      lookUp: false,
+      lookDown: false,
+      lookLeft: false,
+      lookRight: false,
       up: false,
       down: false,
       sprint: false,
+      drift: false,
     };
 
     this.fps = 60;
@@ -175,6 +180,9 @@ class EscapeLabApp {
     window.addEventListener('pointermove', (e) => {
       if (this.activeDept && this.activeDept.onPointerMove) this.activeDept.onPointerMove(e);
     });
+    canvas.addEventListener('pointerleave', (e) => {
+      if (this.activeDept && this.activeDept.onPointerLeave) this.activeDept.onPointerLeave(e);
+    });
     window.addEventListener('pointerup', (e) => {
       if (this.activeDept && this.activeDept.onPointerUp) this.activeDept.onPointerUp(e);
     });
@@ -191,13 +199,28 @@ class EscapeLabApp {
   }
 
   _setInputKey(code, pressed) {
-    if (code === 'KeyW' || code === 'ArrowUp') this.input.forward = pressed;
-    if (code === 'KeyS' || code === 'ArrowDown') this.input.backward = pressed;
-    if (code === 'KeyA' || code === 'ArrowLeft') this.input.left = pressed;
-    if (code === 'KeyD' || code === 'ArrowRight') this.input.right = pressed;
+    if (code === 'KeyW') this.input.forward = pressed;
+    if (code === 'KeyS') this.input.backward = pressed;
+    if (code === 'KeyA') this.input.left = pressed;
+    if (code === 'KeyD') this.input.right = pressed;
+
+    if (code === 'ArrowUp') this.input.lookUp = pressed;
+    if (code === 'ArrowDown') this.input.lookDown = pressed;
+    if (code === 'ArrowLeft') this.input.lookLeft = pressed;
+    if (code === 'ArrowRight') this.input.lookRight = pressed;
+
+    const inVehicleFps = this.activeKey === 'vehicle' && this.activeDept && this.activeDept.inVehicle && this.activeDept.cameraMode === 'fp';
+    if (!inVehicleFps) {
+      if (code === 'ArrowUp') this.input.forward = pressed;
+      if (code === 'ArrowDown') this.input.backward = pressed;
+      if (code === 'ArrowLeft') this.input.left = pressed;
+      if (code === 'ArrowRight') this.input.right = pressed;
+    }
+
     if (code === 'KeyE') this.input.up = pressed;
     if (code === 'KeyQ') this.input.down = pressed;
     if (code === 'ShiftLeft' || code === 'ShiftRight') this.input.sprint = pressed;
+    if (code === 'Space') this.input.drift = pressed;
   }
 
   _clearInput() {
@@ -205,9 +228,14 @@ class EscapeLabApp {
     this.input.backward = false;
     this.input.left = false;
     this.input.right = false;
+    this.input.lookUp = false;
+    this.input.lookDown = false;
+    this.input.lookLeft = false;
+    this.input.lookRight = false;
     this.input.up = false;
     this.input.down = false;
     this.input.sprint = false;
+    this.input.drift = false;
   }
 
   switchDepartment(key) {

@@ -9,12 +9,40 @@ export class CameraRig {
     this.initialized = false;
     this.shakeTime = 0;
     this.shakeIntensity = 0;
+
+    // 1st-person driver head look angles (radians relative to vehicle forward)
+    this.headYaw = 0;
+    this.headPitch = 0;
   }
 
   toggleMode() {
     this.mode = this.mode === 'top3p' ? 'fp' : 'top3p';
-    this.initialized = false; // Snap crisply when switching camera mode
+    this.initialized = false;
+    if (this.mode === 'fp') this.resetHeadLook();
     return this.mode;
+  }
+
+  resetHeadLook() {
+    this.headYaw = 0;
+    this.headPitch = 0;
+  }
+
+  addHeadLook(dYaw, dPitch) {
+    this.headYaw = THREE.MathUtils.clamp(this.headYaw + dYaw, -2.85, 2.85);
+    this.headPitch = THREE.MathUtils.clamp(this.headPitch + dPitch, -0.68, 0.62);
+  }
+
+  updateHeadLookFromInput(dt, input) {
+    if (!input) return;
+    let dYaw = 0;
+    let dPitch = 0;
+    if (input.lookLeft) dYaw += 2.35 * dt;
+    if (input.lookRight) dYaw -= 2.35 * dt;
+    if (input.lookUp) dPitch += 1.65 * dt;
+    if (input.lookDown) dPitch -= 1.65 * dt;
+    if (dYaw !== 0 || dPitch !== 0) {
+      this.addHeadLook(dYaw, dPitch);
+    }
   }
 
   shake(intensity = 0.45, duration = 0.25) {
@@ -22,21 +50,45 @@ export class CameraRig {
     this.shakeTime = Math.max(this.shakeTime, duration);
   }
 
-  update(dt, { inVehicle, vehicle, player }) {
-    let desiredPos = new THREE.Vector3();
-    let desiredLook = new THREE.Vector3();
+  update(dt, { inVehicle, vehicle, player, overridePose = null }) {
+    const desiredPos = new THREE.Vector3();
+    const desiredLook = new THREE.Vector3();
+
+    const nitroOn = !!(inVehicle && vehicle && vehicle.nitroActive);
+    const targetFov = this.mode === 'fp' && inVehicle ? (nitroOn ? 72 : 64) : nitroOn ? 60 : 54;
+    const targetNear = this.mode === 'fp' ? 0.08 : 0.2;
+    let projDirty = false;
+    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 8));
+      projDirty = true;
+    }
+    if (Math.abs(this.camera.near - targetNear) > 0.01) {
+      this.camera.near = targetNear;
+      projDirty = true;
+    }
+    if (projDirty) this.camera.updateProjectionMatrix();
+
+    if (overridePose) {
+      desiredPos.copy(overridePose.eye);
+      desiredLook.copy(overridePose.look);
+      this.currentPos.copy(desiredPos);
+      this.currentLook.copy(desiredLook);
+      this.camera.position.copy(desiredPos);
+      this.camera.lookAt(desiredLook);
+      return;
+    }
 
     if (this.mode === 'fp') {
-      const pose = inVehicle ? vehicle.getCockpitPose() : player.getFirstPersonPose();
+      const pose = inVehicle
+        ? vehicle.getCockpitPose(this.headYaw, this.headPitch)
+        : player.getFirstPersonPose();
       desiredPos.copy(pose.eye);
       desiredLook.copy(pose.look);
     } else if (inVehicle) {
-      // Stylized elevated 3rd-person valley view (angled top-down showing road ahead & pursuing zombies!)
       const fwdX = -Math.sin(vehicle.yaw);
       const fwdZ = -Math.cos(vehicle.yaw);
       const speedLook = Math.min(6.5, Math.max(0, vehicle.speed) * 0.26);
 
-      // Blend smoothly between heading-behind and valley-south-up so sharp patika turns stay clear
       const offsetX = -fwdX * 11.2;
       const offsetZ = 14.8 + -fwdZ * 5.2;
       const height = 16.2 + Math.min(3.2, Math.abs(vehicle.speed) * 0.11);
@@ -52,12 +104,11 @@ export class CameraRig {
         vehicle.position.z + fwdZ * (5.2 + speedLook) - 2.0
       );
     } else {
-      // Cozy closer elevated 3rd-person view when exploring camps on foot
       desiredPos.set(player.position.x, player.position.y + 13.5, player.position.z + 11.8);
       desiredLook.set(player.position.x, player.position.y + 1.0, player.position.z - 2.2);
     }
 
-    if (!this.initialized) {
+    if (!this.initialized || (this.mode === 'fp' && inVehicle)) {
       this.currentPos.copy(desiredPos);
       this.currentLook.copy(desiredLook);
       this.initialized = true;

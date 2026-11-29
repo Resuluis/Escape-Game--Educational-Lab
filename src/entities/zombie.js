@@ -416,13 +416,18 @@ export class ZombieManager {
 
   _resolveVehicleOBB(z, vehicle, targetInVehicle, callbacks) {
     if (!vehicle) return false;
+    const halfW = vehicle.halfW || 1.18;
+    const halfL = vehicle.halfL || 2.68;
+    const pad = vehicle.upgrades && vehicle.upgrades.snowPlow ? 0.22 : 0.06;
     const hit = testCircleVsVehicleOBB(
       z.pos.x,
       z.pos.z,
       z.radius,
       vehicle.position,
       vehicle.yaw,
-      0.06
+      pad,
+      halfW,
+      halfL
     );
     if (!hit) return false;
 
@@ -432,40 +437,36 @@ export class ZombieManager {
     const rightX = Math.cos(vehicle.yaw);
     const rightZ = -Math.sin(vehicle.yaw);
 
-    // 1. HARD CONSTRAINT: Immediately eject zombie cleanly OUTSIDE the vehicle OBB!
-    // Never allow a zombie to enter the cabin/hood/trunk for even a single frame.
     let pushNX = hit.nx;
     let pushNZ = hit.nz;
     let extraPush = 0.04;
 
-    // Guard fast forward/reverse impacts against accidentally ejecting backward through the cabin
-    const movingFwdHitFront = vehicle.speed > 5.8 && hit.localZ < 1.25;
-    const movingRevHitRear = vehicle.speed < -5.8 && hit.localZ > -1.25;
+    const movingFwdHitFront = vehicle.speed > 5.2 && hit.localZ < 1.35;
+    const movingRevHitRear = vehicle.speed < -5.2 && hit.localZ > -1.35;
     const relImpact = vehicle.velocity.x * hit.nx + vehicle.velocity.z * hit.nz;
     const isRamImpact =
       z.hitGrace <= 0 &&
       z.state !== 'ko' &&
-      absCarSpeed > 5.8 &&
-      (relImpact > 3.2 || movingFwdHitFront || movingRevHitRear);
+      (absCarSpeed > 5.2 || vehicle.nitroActive) &&
+      (relImpact > 3.0 || movingFwdHitFront || movingRevHitRear || vehicle.nitroActive);
 
     if (isRamImpact) {
-      // Compute clean outward + sideways fender deflection so car drives smoothly past without re-trapping zombie
       const sideSign = Math.abs(hit.localX) > 0.14 ? Math.sign(hit.localX) : (Math.sin(z.phase) >= 0 ? 1 : -1);
-      const travelSign = Math.sign(vehicle.speed);
+      const travelSign = Math.sign(vehicle.speed) || 1;
       let defX = hit.nx * 0.65 + rightX * sideSign * 0.72 + fwdX * travelSign * 0.45;
       let defZ = hit.nz * 0.65 + rightZ * sideSign * 0.72 + fwdZ * travelSign * 0.45;
       const dLen = Math.hypot(defX, defZ) || 1;
       defX /= dLen;
       defZ /= dLen;
 
-      // Immediately clear the vehicle shell with generous margin
       z.pos.x += pushNX * (hit.penetration + 0.22) + rightX * sideSign * 0.18;
       z.pos.z += pushNZ * (hit.penetration + 0.22) + rightZ * sideSign * 0.18;
 
-      const dmg = absCarSpeed >= 14.5 ? 2 : 1;
+      const hasPlow = !!(vehicle.upgrades && vehicle.upgrades.snowPlow);
+      const dmg = absCarSpeed >= 13.5 || vehicle.nitroActive || hasPlow ? 2 : 1;
       z.hp = Math.max(0, z.hp - dmg);
       const killed = z.hp <= 0;
-      const launchSpd = 10.5 + absCarSpeed * 0.48;
+      const launchSpd = (10.5 + absCarSpeed * 0.5) * (hasPlow ? 1.28 : 1.0) * (vehicle.nitroActive ? 1.25 : 1.0);
       this._launchVehicleKnockout(z, defX, defZ, launchSpd, killed);
 
       if (callbacks && callbacks.onVehicleBonk) {

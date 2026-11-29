@@ -5,11 +5,14 @@ export class ParticleSystem {
     this.scene = scene;
     this.particles = [];
     this.rings = [];
+    this.tracks = [];
 
     this.dustGeo = new THREE.DodecahedronGeometry(0.32, 0);
     this.starGeo = new THREE.OctahedronGeometry(0.24, 0);
     this.ringGeo = new THREE.RingGeometry(0.85, 1.0, 28);
     this.ringGeo.rotateX(-Math.PI / 2);
+    this.trackGeo = new THREE.PlaneGeometry(0.46, 1.12);
+    this.trackGeo.rotateX(-Math.PI / 2);
   }
 
   spawnDust(pos, count = 2, color = 0xe6d7ba) {
@@ -150,6 +153,102 @@ export class ParticleSystem {
     }
   }
 
+  // Nitro exhaust flame sparks (cyan core + hot orange tail)
+  spawnNitroFlame(pos, backwardDir, count = 2, dualExhaust = false) {
+    for (let i = 0; i < count; i++) {
+      const hot = i % 2 === 0;
+      const color = hot ? (dualExhaust ? 0x38f2ff : 0x60a5fa) : 0xf97316;
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.95,
+      });
+      const mesh = new THREE.Mesh(this.starGeo, mat);
+      mesh.position.set(
+        pos.x + (Math.random() - 0.5) * 0.14,
+        pos.y + (Math.random() - 0.5) * 0.12,
+        pos.z + (Math.random() - 0.5) * 0.14
+      );
+      const sc = dualExhaust ? 0.8 + Math.random() * 0.45 : 0.6 + Math.random() * 0.35;
+      mesh.scale.setScalar(sc);
+      this.scene.add(mesh);
+
+      const speed = 7 + Math.random() * 5;
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(
+          backwardDir.x * speed + (Math.random() - 0.5) * 1.4,
+          0.5 + Math.random() * 1.1,
+          backwardDir.z * speed + (Math.random() - 0.5) * 1.4
+        ),
+        gravity: 0,
+        life: 0.18 + Math.random() * 0.12,
+        maxLife: 0.28,
+        grow: -1.4,
+        spin: 8,
+      });
+    }
+  }
+
+  // White-grey tire rubber smoke for launches, nitro launches & drifting
+  spawnTireSmoke(pos, count = 1, nitroLaunch = false) {
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: nitroLaunch ? (i % 2 === 0 ? 0xf1f5f9 : 0xbae6fd) : 0xe5e7eb,
+        transparent: true,
+        opacity: nitroLaunch ? 0.72 : 0.56,
+      });
+      const mesh = new THREE.Mesh(this.dustGeo, mat);
+      mesh.position.set(
+        pos.x + (Math.random() - 0.5) * 0.32,
+        pos.y + 0.16,
+        pos.z + (Math.random() - 0.5) * 0.32
+      );
+      const s = nitroLaunch ? 0.75 + Math.random() * 0.5 : 0.55 + Math.random() * 0.4;
+      mesh.scale.setScalar(s);
+      this.scene.add(mesh);
+
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(
+          (Math.random() - 0.5) * 1.4,
+          0.95 + Math.random() * 0.85,
+          (Math.random() - 0.5) * 1.4
+        ),
+        life: nitroLaunch ? 0.65 : 0.52,
+        maxLife: nitroLaunch ? 0.65 : 0.52,
+        grow: 1.85,
+        spin: 2.4,
+      });
+    }
+  }
+
+  // Flat tire skid / mud track decal on terrain
+  spawnTireTrack(pos, yaw, isMud = false) {
+    if (this.tracks.length >= 240) {
+      const old = this.tracks.shift();
+      this.scene.remove(old.mesh);
+      old.mesh.material.dispose();
+    }
+    const mat = new THREE.MeshBasicMaterial({
+      color: isMud ? 0x3b2a1a : 0x1b1d20,
+      transparent: true,
+      opacity: isMud ? 0.52 : 0.42,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(this.trackGeo, mat);
+    mesh.position.set(pos.x, pos.y + 0.04, pos.z);
+    mesh.rotation.y = yaw;
+    this.scene.add(mesh);
+
+    this.tracks.push({
+      mesh,
+      life: 5.5,
+      maxLife: 5.5,
+      baseOpacity: mat.opacity,
+    });
+  }
+
   // Cyan sonic repulsor ring wave
   spawnSonicRing(pos, maxRadius = 13.5, color = 0x38f2ff) {
     const mat = new THREE.MeshBasicMaterial({
@@ -204,6 +303,18 @@ export class ParticleSystem {
       const rad = 1.2 + progress * r.maxRadius;
       r.mesh.scale.set(rad, rad, 1);
       r.mesh.material.opacity = (1 - progress) * 0.85;
+    }
+
+    for (let i = this.tracks.length - 1; i >= 0; i--) {
+      const tr = this.tracks[i];
+      tr.life -= dt;
+      if (tr.life <= 0) {
+        this.scene.remove(tr.mesh);
+        tr.mesh.material.dispose();
+        this.tracks.splice(i, 1);
+        continue;
+      }
+      tr.mesh.material.opacity = tr.baseOpacity * (tr.life / tr.maxLife);
     }
   }
 }

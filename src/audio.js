@@ -14,15 +14,15 @@ export const SOUND_CATALOG = [
     play: (sfx) => sfx.playBonk(),
   },
   {
-    id: 'sonicHorn',
-    name: 'Sonik Korna Dalga İtişi',
+    id: 'carHorn',
+    name: 'Normal Araç Kornası (Çift Ton)',
     category: 'vehicle',
     categoryLabel: 'Araç',
-    trigger: 'Araç içindeyken Space tuşuna basınca 13.5m sonik dalga atar.',
-    recipe: 'sawtooth 360->180Hz (350ms) + sine 720->280Hz (420ms)',
-    method: 'playSonicHorn',
+    trigger: 'Araç içindeyken Space tuşuna basınca çift tonlu araç kornası çalar.',
+    recipe: 'filtered sawtooth 392Hz + 494Hz dual-tone horn',
+    method: 'playCarHorn',
     status: 'active',
-    play: (sfx) => sfx.playSonicHorn(),
+    play: (sfx) => sfx.playCarHorn(false),
   },
   {
     id: 'doorEnter',
@@ -380,6 +380,43 @@ export class SoundFX {
     this._beep({ type: 'sine', f0: 720, f1: 280, duration: 0.42, gain: 0.11, delay: 0.03 });
   }
 
+  playCarHorn(hasBeacon = false) {
+    if (this.muted || !this.ctx) return;
+    const out = this._getOutputNode();
+    if (!out) return;
+
+    const playTone = (delay, dur, freqs) => {
+      const now = this.ctx.currentTime + delay;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1450, now);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.11, now + 0.015);
+      g.gain.setValueAtTime(0.1, now + dur - 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      filter.connect(g);
+      g.connect(out);
+
+      freqs.forEach((f) => {
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f, now);
+        osc.connect(filter);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      });
+    };
+
+    if (hasBeacon) {
+      this._beep({ type: 'triangle', f0: 660, f1: 880, duration: 0.12, gain: 0.09 });
+      playTone(0.12, 0.24, [392, 493.88]);
+    } else {
+      playTone(0, 0.11, [370, 466.16]);
+      playTone(0.15, 0.24, [370, 466.16]);
+    }
+  }
+
   playPickup() {
     this._beep({ type: 'sine', f0: 523, f1: 659, duration: 0.12, gain: 0.11 });
     this._beep({ type: 'sine', f0: 784, f1: 1046, duration: 0.18, gain: 0.11, delay: 0.08 });
@@ -425,5 +462,24 @@ export class SoundFX {
     chord.forEach((n, idx) => {
       this._beep({ type: 'triangle', f0: n, f1: n * 1.01, duration: 0.35, gain: 0.12, delay: idx * 0.09 });
     });
+  }
+
+  playCombo(combo = 1) {
+    const step = Math.min(8, Math.max(1, combo));
+    const base = 360 + step * 68;
+    this._beep({ type: 'triangle', f0: base, f1: base * 1.26, duration: 0.14, gain: 0.12 });
+    if (step >= 3) {
+      this._beep({ type: 'sine', f0: base * 1.5, f1: base * 1.9, duration: 0.16, gain: 0.09, delay: 0.04 });
+    }
+  }
+
+  playNitroBurst() {
+    this._beep({ type: 'sawtooth', f0: 140, f1: 390, duration: 0.24, gain: 0.09 });
+    this.playNoiseBurst({ duration: 0.22, gain: 0.1, filterFreq: 1100, filterType: 'bandpass' });
+  }
+
+  playGarageInstall() {
+    this._beep({ type: 'triangle', f0: 210, f1: 140, duration: 0.09, gain: 0.11 });
+    this._beep({ type: 'sine', f0: 540, f1: 760, duration: 0.14, gain: 0.1, delay: 0.06 });
   }
 }
