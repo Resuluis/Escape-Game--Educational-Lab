@@ -4007,7 +4007,7 @@ class VadiKacisiGame {
     if (!this.player.triggerBatSwing()) return;
     this.sound.playBatSwing();
     const hits = this.zombies.applyMeleeBatSwing(this.player.position, this.player.yaw, 3.9, 0.05, (z, killed) => {
-      this.sound.playBonk();
+      this.sound.playZombieDamage(killed);
       this.particles.spawnBurst(z.pos, 0xfacc15, 7);
       this.cameraRig.shake(0.24, 0.14);
       this.spawnComicPopup(z.pos, killed ? 'ÇAT! SAVURDUN!' : 'GÜM!', '#fde047');
@@ -4245,7 +4245,11 @@ class VadiKacisiGame {
 
       // Araçtaki temiz NPC'lerden biri varsa ENFEKTE ONU ÖLDÜRÜR ve itibarımız sert düşer!
       const cleanPassengers = this.passengers.filter((p) => !p.isInfected);
-      this.sound.playDamage();
+      if (!this.inVehicle && cleanPassengers.length === 0) {
+        this.sound.playPlayerDamage();
+      } else {
+        this.sound.playDamage();
+      }
       this.cameraRig.shake(0.62, 0.34);
 
       if (cleanPassengers.length > 0) {
@@ -6498,8 +6502,14 @@ class VadiKacisiGame {
         this.elapsedTime,
         {
           onPropBreak: (prop, smashed, reason) => {
+            const isStoneLike =
+              prop.kind === 'boulder' ||
+              prop.kind === 'spike_barricade' ||
+              prop.kind === 'chained_gate' ||
+              prop.kind === 'log_blockade';
             if (smashed) {
-              this.sound.playCarCrash(0.65);
+              if (isStoneLike) this.sound.playCarCrashStone(0.75);
+              else this.sound.playCarCrash(0.65);
               this.sound.playBonk();
               this.cameraRig.shake(0.32, 0.16);
               this.particles.spawnBurst(prop.mesh.position, prop.debrisColor || 0xfacc15, 10);
@@ -6514,7 +6524,8 @@ class VadiKacisiGame {
               };
               this.spawnComicPopup(prop.mesh.position, tagMap[prop.kind] || 'PARÇALANDI!', '#facc15');
             } else {
-              this.sound.playCarCrash(0.5);
+              if (isStoneLike) this.sound.playCarCrashStone(0.6);
+              else this.sound.playCarCrash(0.5);
               this.cameraRig.shake(0.26, 0.14);
               if (reason && this._propWarnCooldown <= 0) {
                 this._propWarnCooldown = 1.4;
@@ -6529,9 +6540,13 @@ class VadiKacisiGame {
             this._applyImpactPartDamage(impactSpd, zone);
             this._triggerCrewEventSubtitle('crash');
           },
-          onVehicleCrash: (impactSpd, _c, zone = 'front') => {
+          onVehicleCrash: (impactSpd, collider, zone = 'front') => {
             const intensity = THREE.MathUtils.clamp(impactSpd / 16, 0.45, 1.2);
-            this.sound.playCarCrash(intensity);
+            if (collider && (collider.kind === 'boulder' || collider.kind === 'cliff' || collider.radius >= 1.8)) {
+              this.sound.playCarCrashStone(intensity);
+            } else {
+              this.sound.playCarCrash(intensity);
+            }
             this.cameraRig.shake(0.26 * intensity, 0.14);
             if (impactSpd > 10.5) {
               this._applyImpactPartDamage(impactSpd * 0.85, zone);
@@ -6611,7 +6626,7 @@ class VadiKacisiGame {
       this.bottles.update(dt, this.zombies.zombies, {
         onDirectHit: (zombie, hitPos, dirX, dirZ) => {
           this.sound.playBottleSmash();
-          this.sound.playBonk();
+          this.sound.playZombieDamage(false);
           this.particles.spawnGlassShatter(hitPos, 9);
           this.particles.spawnBurst(hitPos, 0xfacc15, 6);
           this.zombies.applyBottleHit(zombie, BOTTLE.STUN_DURATION, dirX, dirZ, BOTTLE.DIRECT_DAMAGE);
@@ -6792,15 +6807,16 @@ class VadiKacisiGame {
               const distP = Math.hypot(pyro.pos.x - this.player.position.x, pyro.pos.z - this.player.position.z);
               if (distP < 13.8 && !this.player.isDashing) {
                 this.player.takeDamage(12);
+                this.sound.playPlayerDamage();
                 this.spawnComicPopup(this.player.position, '-12 ALEV', '#f97316');
               }
             }
           },
           onVehicleBonk: (z, killed) => {
             const { combo, nitroGain } = this.vehicle.registerZombieHit();
-            this.sound.playBonk();
-            this.sound.playCombo(combo);
             const heavyHit = z.classType === 'behemoth' || z.variant.id === 'bruiser' || Math.abs(this.vehicle.speed) > 14;
+            this.sound.playZombieDamage(heavyHit || killed);
+            this.sound.playCombo(combo);
             if (heavyHit) {
               this.sound.playCarCrash(z.classType === 'behemoth' ? 0.9 : 0.48);
             }
@@ -6874,7 +6890,11 @@ class VadiKacisiGame {
             this.particles.spawnKoPoof(pos);
           },
           onZombieHit: (z, hitCar) => {
-            this.sound.playDamage();
+            if (hitCar) {
+              this.sound.playDamage();
+            } else {
+              this.sound.playPlayerDamage();
+            }
             const zPitch = z.classType === 'behemoth' ? 0.76 : z.classType === 'howler' ? 1.2 : z.type === 'runner' ? 1.14 : 1.0;
             this.sound.playZombieVoice({ intense: true, pitch: zPitch, volumeScale: 0.9 });
             this.cameraRig.shake(0.4, 0.2);
@@ -7054,6 +7074,7 @@ class VadiKacisiGame {
           {
             onPetBite: (pet, z, killed) => {
               this.sound.playDogBark(false);
+              this.sound.playZombieDamage(killed);
               this.particles.spawnBurst(z.pos, 0xfbbf24, 5);
               this.spawnComicPopup(z.pos, killed ? `${pet.name.toUpperCase()} DEVİRDİ!` : 'HAV! ISIRDI!', '#fde047');
               if (killed) this.reputation += 2;

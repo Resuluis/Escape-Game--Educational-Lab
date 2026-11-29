@@ -3,12 +3,60 @@
 
 export const AUDIO_ASSETS = {
   carCrash: './audio/araba-carpma.mp3',
+  carCrashStone: './audio/car-crash-stone.mp3',
+  carDoorClosed: './audio/car-door-closed.mp3',
   carSound: './audio/car-sound.mp3',
   helpMale: './audio/erkek-help.mp3',
   helpFemale: './audio/kadin-help.mp3',
   zombieVoice: './audio/zombie-voice.mp3',
+  zombieSound1: './audio/zombie-sound-1.mp3',
+  zombieSound2: './audio/zombie-sound-2.mp3',
+  zombieSound3: './audio/zombie-sound-3.mp3',
+  zombieDamage: './audio/zombie-damage.mp3',
+  mcDamage: './audio/mc-damage.mp3',
+  dash: './audio/dash.mp3',
+  glassBreaking: './audio/glass-breaking.mp3',
+  fire: './audio/fire.mp3',
+  treeFall: './audio/tree-fall.mp3',
+  valveSound: './audio/valve-sound.mp3',
+  bridge: './audio/bridge.mp3',
+  win: './audio/win.mp3',
   bgm: './audio/background-music.mp3',
 };
+
+// Pre-measured active windows (offset, duration) from waveform analysis so multi-take clips trigger crisply
+const MC_DAMAGE_SLICES = [
+  [0.15, 0.56],
+  [1.12, 0.56],
+  [2.12, 0.56],
+  [3.12, 0.56],
+  [4.30, 0.50],
+];
+
+const ZOMBIE_VOICE_POOL = [
+  { key: 'zombieVoice', gain: 1.0, slices: [[0.12, 1.95]] },
+  { key: 'zombieSound1', gain: 0.92, slices: [[0.16, 1.85]] },
+  {
+    key: 'zombieSound2',
+    gain: 1.45,
+    slices: [
+      [0.18, 0.95],
+      [1.65, 1.15],
+      [3.05, 0.95],
+      [4.35, 1.05],
+      [5.65, 0.95],
+      [7.20, 0.80],
+    ],
+  },
+  {
+    key: 'zombieSound3',
+    gain: 1.65,
+    slices: [
+      [0.60, 1.30],
+      [2.68, 0.85],
+    ],
+  },
+];
 
 export const SOUND_CATALOG = [
   {
@@ -16,12 +64,24 @@ export const SOUND_CATALOG = [
     name: 'Araç Çarpma Sesi (MP3)',
     category: 'vehicle',
     categoryLabel: 'Araç',
-    trigger: 'Araç engel, duvar, ağaç veya takla darbesi aldığında çalar.',
+    trigger: 'Araç metal engele, hurda araca veya takla darbesine girdiğinde çalar.',
     recipe: 'Ses Dosyası: public/audio/araba-carpma.mp3 (1.1s, şiddete göre gain/pitch)',
     method: 'playCarCrash',
     status: 'active',
     isSample: true,
     play: (sfx) => sfx.playCarCrash(1.0),
+  },
+  {
+    id: 'carCrashStone',
+    name: 'Araç Kaya / Sert Engel Çarpması (MP3)',
+    category: 'vehicle',
+    categoryLabel: 'Araç',
+    trigger: 'Araç kaya, taş blok, barikat veya sert yamaç engeline çarptığında çalar.',
+    recipe: 'Ses Dosyası: public/audio/car-crash-stone.mp3 (1.27s, şiddete göre gain/pitch)',
+    method: 'playCarCrashStone',
+    status: 'active',
+    isSample: true,
+    play: (sfx) => sfx.playCarCrashStone(1.0),
   },
   {
     id: 'carEngineSample',
@@ -37,15 +97,39 @@ export const SOUND_CATALOG = [
   },
   {
     id: 'zombieVoice',
-    name: 'Zombi Sesi / Hırıltısı (MP3)',
+    name: 'Zombi Sesi / Hırıltı Havuzu (4x MP3)',
     category: 'combat',
     categoryLabel: 'Çatışma',
-    trigger: 'Zombiler oyuncuyu fark edip takibe geçtiğinde, vurduğunda ve açılış sahnesinde.',
-    recipe: 'Ses Dosyası: public/audio/zombie-voice.mp3 (2.7s, sınıfa göre pitch)',
+    trigger: 'Zombiler oyuncuyu fark ettiğinde, vurduğunda ve açılış sahnesinde 4 klip arasından rastgele çalar.',
+    recipe: 'Ses Dosyaları: zombie-voice.mp3 + zombie-sound-1/2/3.mp3 (çoklu kesit, sınıfa göre pitch)',
     method: 'playZombieVoice',
     status: 'active',
     isSample: true,
     play: (sfx) => sfx.playZombieVoice({ intense: true, force: true }),
+  },
+  {
+    id: 'zombieDamage',
+    name: 'Zombi Hasar / Darbe Sesi (MP3)',
+    category: 'combat',
+    categoryLabel: 'Çatışma',
+    trigger: 'Araçla zombi ezildiğinde, şişe/sopa vurulduğunda veya dost köpek ısırdığında.',
+    recipe: 'Ses Dosyası: public/audio/zombie-damage.mp3 (0.91s, darbe şiddetine göre pitch)',
+    method: 'playZombieDamage',
+    status: 'active',
+    isSample: true,
+    play: (sfx) => sfx.playZombieDamage(false),
+  },
+  {
+    id: 'playerDamage',
+    name: 'Karakter Hasar Alma Sesi (MP3)',
+    category: 'combat',
+    categoryLabel: 'Çatışma',
+    trigger: 'Yaya oyuncu zombi darbesi, alev veya ihanet hasarı aldığında (5 farklı tepki kesiti).',
+    recipe: 'Ses Dosyası: public/audio/mc-damage.mp3 (5 kesit, rastgele varyasyon)',
+    method: 'playPlayerDamage',
+    status: 'active',
+    isSample: true,
+    play: (sfx) => sfx.playPlayerDamage(),
   },
   {
     id: 'survivorHelpMale',
@@ -107,24 +191,26 @@ export const SOUND_CATALOG = [
   },
   {
     id: 'doorEnter',
-    name: 'Araca Binme Kapı Sesi',
+    name: 'Araca Binme Kapı Sesi (MP3)',
     category: 'vehicle',
     categoryLabel: 'Araç',
-    trigger: 'Yaya haldeyken E ile KAÇIŞ-35 pickup\'a binince çalar.',
-    recipe: 'sine 280->480Hz (120ms)',
+    trigger: 'Yaya haldeyken E ile araca binince kapı kapanma sesi çalar.',
+    recipe: 'Ses Dosyası: public/audio/car-door-closed.mp3 (0.47s, binme tonu)',
     method: 'playDoorToggle(true)',
     status: 'active',
+    isSample: true,
     play: (sfx) => sfx.playDoorToggle(true),
   },
   {
     id: 'doorExit',
-    name: 'Araçtan İnme Kapı Sesi',
+    name: 'Araçtan İnme Kapı Sesi (MP3)',
     category: 'vehicle',
     categoryLabel: 'Araç',
     trigger: 'Sürüş sırasında E ile araçtan yaya olarak inince çalar.',
-    recipe: 'sine 420->240Hz (120ms)',
+    recipe: 'Ses Dosyası: public/audio/car-door-closed.mp3 (0.47s, inme tonu)',
     method: 'playDoorToggle(false)',
     status: 'active',
+    isSample: true,
     play: (sfx) => sfx.playDoorToggle(false),
   },
   {
@@ -195,46 +281,50 @@ export const SOUND_CATALOG = [
   },
   {
     id: 'victory',
-    name: 'Tahliye Tepesi Zafer Akoru',
+    name: 'Tahliye / Zafer Sesi (MP3)',
     category: 'ui',
     categoryLabel: 'Durum & UI',
-    trigger: '1160m sonundaki güvenli üsse ulaşıldığında.',
-    recipe: 'triangle C5-E5-G5-B5-C6 maj7 akoru (5x 350ms)',
+    trigger: 'Bölüm sonunda Askeri Üs veya güvenli tahliye tamamlandığında.',
+    recipe: 'Ses Dosyası: public/audio/win.mp3 (1.03s)',
     method: 'playVictory',
     status: 'active',
+    isSample: true,
     play: (sfx) => sfx.playVictory(),
   },
   {
     id: 'treeCrash',
-    name: 'Ağaç Devirme / Çatırtı',
+    name: 'Ağaç Devirme / Çatırtı (MP3)',
     category: 'combat',
     categoryLabel: 'Çatışma',
-    trigger: 'Pickup yüksek hızda (>=8 m/s) bir ağaca çarpıp devirdiğinde.',
-    recipe: 'sawtooth 140->45Hz + square 280->75Hz + triangle 520->180Hz',
+    trigger: 'Araç yüksek hızda bir ağaca çarpıp devirdiğinde.',
+    recipe: 'Ses Dosyası: public/audio/tree-fall.mp3 (1.85s aktif kesit)',
     method: 'playTreeCrash',
     status: 'active',
+    isSample: true,
     play: (sfx) => sfx.playTreeCrash(),
   },
   {
     id: 'valveTurn',
-    name: 'Köprü Vanası Çevirme',
+    name: 'Köprü Vanası Çevirme (MP3)',
     category: 'interact',
     categoryLabel: 'Etkileşim',
     trigger: 'Nehir kenarındaki kırmızı vana F tuşuyla çevrildiğinde.',
-    recipe: '4x metalik triangle klik (420..540Hz -> 260..350Hz)',
+    recipe: 'Ses Dosyası: public/audio/valve-sound.mp3 (aktif kesit, dengelenmiş kazanç)',
     method: 'playValveTurn',
     status: 'active',
+    isSample: true,
     play: (sfx) => sfx.playValveTurn(),
   },
   {
     id: 'bridgeLower',
-    name: 'Asma Köprü İndirme Vinç Sesi',
+    name: 'Asma Köprü İndirme Sesi (MP3)',
     category: 'interact',
     categoryLabel: 'Etkileşim',
     trigger: 'Köprü güvertesi hidrolik vinçle nehir üstüne inerken.',
-    recipe: 'sawtooth 95->70Hz (550ms) + triangle 180->110Hz (650ms)',
+    recipe: 'Ses Dosyası: public/audio/bridge.mp3 (3.3s aktif kesit)',
     method: 'playBridgeLower',
     status: 'active',
+    isSample: true,
     play: (sfx) => sfx.playBridgeLower(),
   },
   {
@@ -261,35 +351,38 @@ export const SOUND_CATALOG = [
   },
   {
     id: 'bottleSmash',
-    name: 'Şişe Kırılma & Dikkat Dağıtma',
+    name: 'Şişe Kırılma & Dikkat Dağıtma (MP3)',
     category: 'combat',
     categoryLabel: 'Çatışma',
     trigger: 'Fırlatılan cam şişe zemine veya düşmana çarptığında.',
-    recipe: 'highpass noise 1850Hz (140ms) + 2x sine 1450->2200Hz',
+    recipe: 'Ses Dosyası: public/audio/glass-breaking.mp3 (1.25s aktif kesit)',
     method: 'playBottleSmash',
     status: 'active',
+    isSample: true,
     play: (sfx) => sfx.playBottleSmash(),
   },
   {
     id: 'fireIgnite',
-    name: 'Ateş Çemberi Yakma',
+    name: 'Ateş Çemberi / Alev Sesi (MP3)',
     category: 'interact',
     categoryLabel: 'Etkileşim',
-    trigger: 'G tuşu ile güvenli ateş çemberi kurulduğunda.',
-    recipe: 'lowpass noise 540Hz (280ms) + triangle 190->310Hz',
+    trigger: 'Ateş çemberi kurulduğunda veya alev zombisi ateş püskürttüğünde.',
+    recipe: 'Ses Dosyası: public/audio/fire.mp3 (1.45s aktif kesit)',
     method: 'playFireIgnite',
     status: 'active',
+    isSample: true,
     play: (sfx) => sfx.playFireIgnite(),
   },
   {
     id: 'dash',
-    name: 'Kaçınma / Zıplama (Dash)',
+    name: 'Kaçınma / Atılma (Dash — MP3)',
     category: 'interact',
     categoryLabel: 'Etkileşim',
-    trigger: 'Yaya modda Space ile hızlı kaçınma hamlesi yapıldığında.',
-    recipe: 'bandpass noise 760Hz (140ms) + sine 280->540Hz',
+    trigger: 'Yaya modda kaçınma hamlesi yapıldığında.',
+    recipe: 'Ses Dosyası: public/audio/dash.mp3 (0.57s)',
     method: 'playDash',
     status: 'active',
+    isSample: true,
     play: (sfx) => sfx.playDash(),
   },
   {
@@ -412,10 +505,14 @@ export class SoundFX {
     this._bgmGain = null;
     this._bgmFallbackAudio = null;
 
-    // Single-channel survivor voice & rate-limit guards for zombie/crash SFX
+    // Single-channel survivor voice & rate-limit guards for zombie/crash/damage SFX
     this._activeSurvivorVoice = null;
     this._lastZombieVoiceAt = 0;
+    this._lastZombieDamageAt = 0;
+    this._lastPlayerDamageAt = 0;
     this._lastCarCrashAt = 0;
+    this._lastZombieVoiceIdx = -1;
+    this._lastMcDamageIdx = -1;
 
     // Live-tunable EV engine parameters (used as fallback & editable in Audio Lab)
     this.engineConfig = {
@@ -990,13 +1087,23 @@ export class SoundFX {
   }
 
   playDoorToggle(entering) {
-    this._beep({
-      type: 'sine',
-      f0: entering ? 280 : 420,
-      f1: entering ? 480 : 240,
-      duration: 0.12,
-      gain: 0.1,
+    const played = this._playSample('carDoorClosed', {
+      gain: 0.56,
+      playbackRate: entering ? 1.04 : 0.9,
+      offset: 0,
+      fadeIn: 0.004,
+      fadeOut: 0.03,
+      trackPreview: true,
     });
+    if (!played) {
+      this._beep({
+        type: 'sine',
+        f0: entering ? 280 : 420,
+        f1: entering ? 480 : 240,
+        duration: 0.12,
+        gain: 0.1,
+      });
+    }
   }
 
   playUseItem() {
@@ -1012,32 +1119,110 @@ export class SoundFX {
     this._beep({ type: 'square', f0: 145, f1: 68, duration: 0.18, gain: 0.09 });
   }
 
+  playPlayerDamage() {
+    if (this.muted) return;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (nowMs - this._lastPlayerDamageAt < 320) return;
+    this._lastPlayerDamageAt = nowMs;
+
+    let idx = Math.floor(Math.random() * MC_DAMAGE_SLICES.length);
+    if (idx === this._lastMcDamageIdx) idx = (idx + 1) % MC_DAMAGE_SLICES.length;
+    this._lastMcDamageIdx = idx;
+    const [offset, duration] = MC_DAMAGE_SLICES[idx];
+
+    const played = this._playSample('mcDamage', {
+      gain: 0.5,
+      playbackRate: 0.96 + Math.random() * 0.08,
+      offset,
+      duration,
+      fadeIn: 0.01,
+      fadeOut: 0.06,
+      trackPreview: true,
+    });
+    if (!played) {
+      this.playDamage();
+    }
+  }
+
+  playZombieDamage(heavy = false) {
+    if (this.muted) return;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (nowMs - this._lastZombieDamageAt < 90) return;
+    this._lastZombieDamageAt = nowMs;
+
+    const played = this._playSample('zombieDamage', {
+      gain: heavy ? 0.68 : 0.5,
+      playbackRate: heavy ? 0.84 + Math.random() * 0.12 : 0.95 + Math.random() * 0.16,
+      offset: 0,
+      duration: 0.72,
+      fadeIn: 0.005,
+      fadeOut: 0.06,
+      trackPreview: true,
+    });
+    if (!played) {
+      this.playBonk();
+    }
+  }
+
   playTreeCrash() {
-    // Heavy crunch, splintering noise and snap
-    this._beep({ type: 'sawtooth', f0: 140, f1: 45, duration: 0.28, gain: 0.18 });
-    this._beep({ type: 'square', f0: 280, f1: 75, duration: 0.22, gain: 0.14, delay: 0.03 });
-    this._beep({ type: 'triangle', f0: 520, f1: 180, duration: 0.15, gain: 0.1, delay: 0.07 });
-    this.playNoiseBurst({ duration: 0.18, gain: 0.16, filterFreq: 850, filterType: 'bandpass' });
+    const played = this._playSample('treeFall', {
+      gain: 0.62,
+      playbackRate: 0.94 + Math.random() * 0.12,
+      offset: 0.16,
+      duration: 1.85,
+      fadeIn: 0.01,
+      fadeOut: 0.14,
+      trackPreview: true,
+    });
+    if (!played) {
+      // Heavy crunch, splintering noise and snap fallback
+      this._beep({ type: 'sawtooth', f0: 140, f1: 45, duration: 0.28, gain: 0.18 });
+      this._beep({ type: 'square', f0: 280, f1: 75, duration: 0.22, gain: 0.14, delay: 0.03 });
+      this._beep({ type: 'triangle', f0: 520, f1: 180, duration: 0.15, gain: 0.1, delay: 0.07 });
+      this.playNoiseBurst({ duration: 0.18, gain: 0.16, filterFreq: 850, filterType: 'bandpass' });
+    }
   }
 
   playValveTurn() {
-    // Mechanical metallic ratchet/wheel turn clicks
-    for (let i = 0; i < 4; i++) {
-      this._beep({
-        type: 'triangle',
-        f0: 420 + i * 40,
-        f1: 260 + i * 30,
-        duration: 0.08,
-        gain: 0.12,
-        delay: i * 0.08,
-      });
+    const played = this._playSample('valveSound', {
+      gain: 0.95,
+      playbackRate: 1.0,
+      offset: 1.15,
+      duration: 2.75,
+      fadeIn: 0.03,
+      fadeOut: 0.18,
+      trackPreview: true,
+    });
+    if (!played) {
+      // Mechanical metallic ratchet/wheel turn clicks fallback
+      for (let i = 0; i < 4; i++) {
+        this._beep({
+          type: 'triangle',
+          f0: 420 + i * 40,
+          f1: 260 + i * 30,
+          duration: 0.08,
+          gain: 0.12,
+          delay: i * 0.08,
+        });
+      }
     }
   }
 
   playBridgeLower() {
-    // Heavy winch gear groan and cable hum
-    this._beep({ type: 'sawtooth', f0: 95, f1: 70, duration: 0.55, gain: 0.14 });
-    this._beep({ type: 'triangle', f0: 180, f1: 110, duration: 0.65, gain: 0.11, delay: 0.08 });
+    const played = this._playSample('bridge', {
+      gain: 0.62,
+      playbackRate: 1.0,
+      offset: 0.78,
+      duration: 3.3,
+      fadeIn: 0.06,
+      fadeOut: 0.25,
+      trackPreview: true,
+    });
+    if (!played) {
+      // Heavy winch gear groan and cable hum fallback
+      this._beep({ type: 'sawtooth', f0: 95, f1: 70, duration: 0.55, gain: 0.14 });
+      this._beep({ type: 'triangle', f0: 180, f1: 110, duration: 0.65, gain: 0.11, delay: 0.08 });
+    }
   }
 
   playBridgeSettle() {
@@ -1048,10 +1233,20 @@ export class SoundFX {
   }
 
   playVictory() {
-    const chord = [523.25, 659.25, 783.99, 987.77, 1046.5];
-    chord.forEach((n, idx) => {
-      this._beep({ type: 'triangle', f0: n, f1: n * 1.01, duration: 0.35, gain: 0.12, delay: idx * 0.09 });
+    const played = this._playSample('win', {
+      gain: 0.92,
+      playbackRate: 1.0,
+      offset: 0,
+      fadeIn: 0.006,
+      fadeOut: 0.08,
+      trackPreview: true,
     });
+    if (!played) {
+      const chord = [523.25, 659.25, 783.99, 987.77, 1046.5];
+      chord.forEach((n, idx) => {
+        this._beep({ type: 'triangle', f0: n, f1: n * 1.01, duration: 0.35, gain: 0.12, delay: idx * 0.09 });
+      });
+    }
   }
 
   // =========================================================================
@@ -1254,6 +1449,28 @@ export class SoundFX {
     }
   }
 
+  playCarCrashStone(intensity = 1.0) {
+    if (this.muted) return;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (nowMs - this._lastCarCrashAt < 160) return;
+    this._lastCarCrashAt = nowMs;
+
+    const clamped = Math.max(0.35, Math.min(1.35, intensity));
+    const played = this._playSample('carCrashStone', {
+      gain: 0.42 + clamped * 0.34,
+      playbackRate: 0.92 + Math.random() * 0.15,
+      offset: 0,
+      duration: 1.05,
+      fadeIn: 0.004,
+      fadeOut: 0.07,
+      trackPreview: true,
+    });
+    if (!played) {
+      this._lastCarCrashAt = 0;
+      this.playCarCrash(intensity);
+    }
+  }
+
   playCarSoundPreview() {
     if (this.muted) return;
     const played = this._playSample('carSound', {
@@ -1317,12 +1534,23 @@ export class SoundFX {
     if (!force && nowMs - this._lastZombieVoiceAt < 850) return false;
     this._lastZombieVoiceAt = nowMs;
 
+    const loadedEntries = ZOMBIE_VOICE_POOL.filter((entry) => this._sampleBuffers.has(entry.key));
+    const pool = loadedEntries.length > 0 ? loadedEntries : ZOMBIE_VOICE_POOL;
+    let pickIdx = Math.floor(Math.random() * pool.length);
+    if (pool.length > 1 && pickIdx === this._lastZombieVoiceIdx) {
+      pickIdx = (pickIdx + 1) % pool.length;
+    }
+    this._lastZombieVoiceIdx = pickIdx;
+    const entry = pool[pickIdx];
+    const [sliceOffset, sliceDur] = entry.slices[Math.floor(Math.random() * entry.slices.length)];
+
     const rate = Math.max(0.62, Math.min(1.5, pitch * (0.94 + Math.random() * 0.12)));
-    const played = this._playSample('zombieVoice', {
-      gain: Math.max(0.06, Math.min(0.85, (intense ? 0.52 : 0.36) * volumeScale)),
+    const baseGain = (intense ? 0.5 : 0.35) * entry.gain * volumeScale;
+    const played = this._playSample(entry.key, {
+      gain: Math.max(0.06, Math.min(1.0, baseGain)),
       playbackRate: rate,
-      offset: 0.12,
-      duration: intense ? 2.35 : 1.7,
+      offset: sliceOffset,
+      duration: intense ? sliceDur : Math.min(sliceDur, 1.55),
       fadeIn: 0.02,
       fadeOut: 0.12,
       trackPreview: true,
@@ -1422,9 +1650,19 @@ export class SoundFX {
   }
 
   playCarDoorSlam() {
-    this._beep({ type: 'triangle', f0: 130, f1: 42, duration: 0.16, gain: 0.24 });
-    this.playNoiseBurst({ duration: 0.12, gain: 0.2, filterFreq: 420, filterType: 'lowpass' });
-    this._beep({ type: 'square', f0: 420, f1: 240, duration: 0.045, gain: 0.07, delay: 0.035 });
+    const played = this._playSample('carDoorClosed', {
+      gain: 0.78,
+      playbackRate: 0.86,
+      offset: 0,
+      fadeIn: 0.004,
+      fadeOut: 0.03,
+      trackPreview: true,
+    });
+    if (!played) {
+      this._beep({ type: 'triangle', f0: 130, f1: 42, duration: 0.16, gain: 0.24 });
+      this.playNoiseBurst({ duration: 0.12, gain: 0.2, filterFreq: 420, filterType: 'lowpass' });
+      this._beep({ type: 'square', f0: 420, f1: 240, duration: 0.045, gain: 0.07, delay: 0.035 });
+    }
   }
 
   playIgnitionFail() {
@@ -1554,19 +1792,51 @@ export class SoundFX {
   }
 
   playBottleSmash() {
-    this.playNoiseBurst({ duration: 0.15, gain: 0.18, filterFreq: 1850, filterType: 'highpass' });
-    this._beep({ type: 'sine', f0: 1480, f1: 2150, duration: 0.07, gain: 0.09 });
-    this._beep({ type: 'sine', f0: 1920, f1: 1180, duration: 0.09, gain: 0.08, delay: 0.04 });
+    const played = this._playSample('glassBreaking', {
+      gain: 0.72,
+      playbackRate: 0.94 + Math.random() * 0.14,
+      offset: 0.16,
+      duration: 1.25,
+      fadeIn: 0.005,
+      fadeOut: 0.1,
+      trackPreview: true,
+    });
+    if (!played) {
+      this.playNoiseBurst({ duration: 0.15, gain: 0.18, filterFreq: 1850, filterType: 'highpass' });
+      this._beep({ type: 'sine', f0: 1480, f1: 2150, duration: 0.07, gain: 0.09 });
+      this._beep({ type: 'sine', f0: 1920, f1: 1180, duration: 0.09, gain: 0.08, delay: 0.04 });
+    }
   }
 
   playFireIgnite() {
-    this.playNoiseBurst({ duration: 0.3, gain: 0.14, filterFreq: 560, filterType: 'lowpass' });
-    this._beep({ type: 'triangle', f0: 180, f1: 320, duration: 0.24, gain: 0.1 });
+    const played = this._playSample('fire', {
+      gain: 0.56,
+      playbackRate: 0.95 + Math.random() * 0.1,
+      offset: 0,
+      duration: 1.45,
+      fadeIn: 0.01,
+      fadeOut: 0.16,
+      trackPreview: true,
+    });
+    if (!played) {
+      this.playNoiseBurst({ duration: 0.3, gain: 0.14, filterFreq: 560, filterType: 'lowpass' });
+      this._beep({ type: 'triangle', f0: 180, f1: 320, duration: 0.24, gain: 0.1 });
+    }
   }
 
   playDash() {
-    this.playNoiseBurst({ duration: 0.15, gain: 0.12, filterFreq: 760, filterType: 'bandpass' });
-    this._beep({ type: 'sine', f0: 260, f1: 540, duration: 0.13, gain: 0.09 });
+    const played = this._playSample('dash', {
+      gain: 0.58,
+      playbackRate: 0.95 + Math.random() * 0.12,
+      offset: 0,
+      fadeIn: 0.004,
+      fadeOut: 0.04,
+      trackPreview: true,
+    });
+    if (!played) {
+      this.playNoiseBurst({ duration: 0.15, gain: 0.12, filterFreq: 760, filterType: 'bandpass' });
+      this._beep({ type: 'sine', f0: 260, f1: 540, duration: 0.13, gain: 0.09 });
+    }
   }
 
   playHowlerScream() {
@@ -1608,8 +1878,19 @@ export class SoundFX {
   }
 
   playFlameWhoosh() {
-    this.playNoiseBurst({ duration: 0.45, gain: 0.18, filterFreq: 680, filterType: 'bandpass' });
-    this._beep({ type: 'sawtooth', f0: 150, f1: 280, duration: 0.32, gain: 0.08 });
+    const played = this._playSample('fire', {
+      gain: 0.64,
+      playbackRate: 1.1 + Math.random() * 0.1,
+      offset: 0.04,
+      duration: 0.95,
+      fadeIn: 0.01,
+      fadeOut: 0.12,
+      trackPreview: true,
+    });
+    if (!played) {
+      this.playNoiseBurst({ duration: 0.45, gain: 0.18, filterFreq: 680, filterType: 'bandpass' });
+      this._beep({ type: 'sawtooth', f0: 150, f1: 280, duration: 0.32, gain: 0.08 });
+    }
   }
 
   playExtinguishSpray() {
