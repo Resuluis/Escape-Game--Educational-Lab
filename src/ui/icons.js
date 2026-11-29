@@ -323,6 +323,16 @@ const SVG_PATHS = {
     <line x1="2.5" y1="9.5" x2="5" y2="9.5" stroke="currentColor" stroke-width="2"/>
     <line x1="2" y1="14.5" x2="5" y2="14.5" stroke="currentColor" stroke-width="2"/>
   `,
+  drift: `
+    <path d="M4 19C6 14 9 12 14 11L18 9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/>
+    <path d="M8 20C10 16 12.5 14.5 17 13.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-dasharray="2.5 2"/>
+    <polygon points="15.5,5.5 21.5,7.5 18.5,13" fill="currentColor"/>
+  `,
+  wiper: `
+    <path d="M3.5 15.5A10 10 0 0 1 20.5 15.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <line x1="12" y1="18.5" x2="17.5" y2="8.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/>
+    <circle cx="12" cy="18.5" r="2" fill="currentColor"/>
+  `,
 };
 
 export function icon(name, size = 18, className = '') {

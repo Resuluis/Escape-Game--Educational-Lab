@@ -9,10 +9,41 @@
   <body>
     <div id="canvas-root"></div>
 
-    <!-- Floating Comic World Popups, Survivor Shouts & On-Foot Zombie AI Tags -->
+    <!-- Floating Comic World Popups, Survivor Shouts, Proximity Action Circles & On-Foot Zombie AI Tags -->
     <div id="callout-layer"></div>
     <div id="zombie-tag-layer"></div>
+    <div id="world-prompts-layer">
+      <button id="wp-enter" class="world-circle-prompt wp-enter hidden" type="button" title="Araca Bin (E)">
+        <span class="wp-disc">
+          <svg class="wp-ring" viewBox="0 0 60 60" aria-hidden="true">
+            <circle class="wp-ring-track" cx="30" cy="30" r="26"></circle>
+            <circle class="wp-ring-fill" cx="30" cy="30" r="26"></circle>
+          </svg>
+          <span class="wp-key">E</span>
+        </span>
+        <span class="wp-caption">
+          <span id="ico-wp-enter" class="ico-slot"></span>
+          <span id="wp-enter-label">ARACA BİN</span>
+        </span>
+      </button>
+
+      <button id="wp-repair" class="world-circle-prompt wp-repair hidden" type="button" title="Aracı Tamir Et (R)">
+        <span class="wp-disc">
+          <svg class="wp-ring" viewBox="0 0 60 60" aria-hidden="true">
+            <circle class="wp-ring-track" cx="30" cy="30" r="26"></circle>
+            <circle id="wp-repair-ring" class="wp-ring-fill" cx="30" cy="30" r="26"></circle>
+          </svg>
+          <span id="wp-repair-key" class="wp-key">R</span>
+        </span>
+        <span class="wp-caption">
+          <span id="ico-wp-repair" class="ico-slot"></span>
+          <span id="wp-repair-label">TAMİR ET</span>
+        </span>
+      </button>
+    </div>
     <div id="popup-layer"></div>
+    <div id="hud-fx-layer"></div>
+    <div id="boost-vignette" class="boost-vignette"></div>
 
     <!-- Opening Cartoon Cinematic Overlay -->
     <div id="intro-overlay" class="intro-overlay hidden">
@@ -70,27 +101,28 @@
             </div>
 
             <div class="meters">
-              <div class="meter-row">
+              <div id="battery-row" class="meter-row" title="Araç Bataryası">
                 <span id="ico-battery" class="ico-slot m-ico c-teal"></span>
                 <div class="meter-track"><div id="bar-battery" class="meter-fill f-teal" style="width: 100%"></div></div>
                 <span id="val-battery" class="meter-num">100</span>
               </div>
-              <div class="meter-row">
+              <div id="hull-row" class="meter-row" title="Araç Gövde Dayanıklılığı">
                 <span id="ico-hull" class="ico-slot m-ico c-ochre"></span>
                 <div class="meter-track"><div id="bar-hull" class="meter-fill f-ochre" style="width: 100%"></div></div>
                 <span id="val-hull" class="meter-num">100</span>
               </div>
-              <div class="meter-row">
+              <div id="health-row" class="meter-row" title="Sürücü Canı">
                 <span id="ico-health" class="ico-slot m-ico c-pine"></span>
                 <div class="meter-track"><div id="bar-health" class="meter-fill f-pine" style="width: 100%"></div></div>
                 <span id="val-health" class="meter-num">100</span>
               </div>
-              <div id="nitro-row" class="meter-row">
+              <div id="nitro-row" class="meter-row" title="Nitro Enerjisi (SHIFT)">
                 <span id="ico-nitro" class="ico-slot m-ico c-sky"></span>
                 <div class="meter-track"><div id="bar-nitro" class="meter-fill f-nitro" style="width: 25%"></div></div>
                 <span id="val-nitro" class="meter-num">25</span>
               </div>
-              <div id="stamina-row" class="meter-row hidden">
+              <div id="nitro-ready-tag" class="nitro-ready-tag hidden">NİTRO DOLU · SHIFT</div>
+              <div id="stamina-row" class="meter-row hidden" title="Yaya Dayanıklılık (Stamina)">
                 <span id="ico-stamina" class="ico-slot m-ico c-moss"></span>
                 <div class="meter-track"><div id="bar-stamina" class="meter-fill f-moss" style="width: 100%"></div></div>
                 <span id="val-stamina" class="meter-num">100</span>
@@ -107,11 +139,14 @@
         <!-- Top-Right: STRICTLY Reputation + Camera -->
         <div class="hud-top-right">
           <div id="combo-pill" class="field-plate combo-pill hidden">
-            <span id="combo-count" class="combo-num">x2 COMBO</span>
+            <div class="combo-head">
+              <span id="combo-count" class="combo-num">x2 COMBO</span>
+              <span id="combo-gain" class="combo-gain">+18% NİTRO</span>
+            </div>
             <div class="combo-track"><div id="combo-bar-fill" class="combo-fill" style="width: 100%"></div></div>
           </div>
 
-          <div class="field-plate rep-plate" title="İtibar Puanı">
+          <div id="rep-plate" class="field-plate rep-plate" title="İtibar Puanı">
             <span id="ico-rep" class="ico-slot c-ochre"></span>
             <span class="rep-lbl">İTİBAR</span>
             <span id="val-rep" class="rep-val">50</span>
@@ -135,70 +170,31 @@
       <div id="toast-box" class="toast-box"></div>
       <div id="context-prompt" class="context-prompt hidden"></div>
 
-      <!-- Bottom Row: Compact Action Dock (Left) + Field Radar (Right) -->
+      <!-- Bottom Row: Mode-Aware 4-Skill Bar (Left) + Field Radar (Right) -->
       <div class="hud-bottom">
-        <div class="field-plate dock-compact">
-          <button id="btn-item-battery" class="dock-slot" title="Enerji Hücresi Kullan (1)">
-            <span class="slot-key">1</span>
-            <span id="ico-slot-battery" class="ico-slot c-teal"></span>
-            <span id="cnt-battery" class="slot-cnt">1</span>
-          </button>
-          <button id="btn-item-scrap" class="dock-slot" title="Tamir Kiti Kullan (2)">
-            <span class="slot-key">2</span>
-            <span id="ico-slot-scrap" class="ico-slot c-ochre"></span>
-            <span id="cnt-scrap" class="slot-cnt">1</span>
-          </button>
-          <button id="btn-item-medkit" class="dock-slot" title="Medkit Kullan (3)">
-            <span class="slot-key">3</span>
-            <span id="ico-slot-medkit" class="ico-slot c-pine"></span>
-            <span id="cnt-medkit" class="slot-cnt">1</span>
-          </button>
+        <div class="skill-dock-wrap">
+          <div id="skill-bar-plate" class="field-plate skill-bar-plate mode-vehicle">
+            <div class="skill-bar-head">
+              <span id="skill-mode-badge" class="skill-mode-badge">
+                <span id="ico-skill-mode" class="ico-slot"></span>
+                <span id="skill-mode-title">ARAÇ YETENEKLERİ</span>
+                <span class="skill-mode-cap">4/4</span>
+              </span>
+              <button id="btn-open-skills" class="skill-cfg-btn" type="button" title="Yetenek ve Tuş Atamalarını Düzenle">
+                <span id="ico-skill-cfg" class="ico-slot"></span>
+                <span>TUŞLAR</span>
+              </button>
+            </div>
+            <div id="skill-slots-row" class="skill-slots-row"></div>
+          </div>
 
-          <span class="dock-sep"></span>
-
-          <button id="btn-pulse" class="dock-action dock-teal" title="Araç Kornası (H) / Kaçınma (Space)">
-            <span id="ico-pulse" class="ico-slot"></span>
-            <span class="dock-meta">
-              <span id="pulse-label" class="dock-lbl">KORNA</span>
-              <span id="pulse-cd" class="dock-sub">H</span>
-            </span>
-          </button>
-
-          <button id="btn-toggle-car" class="dock-action dock-ochre" title="Araçtan İn / Araca Bin (E)">
+          <button id="btn-toggle-car" class="field-btn door-toggle-btn" title="Araçtan İn / Araca Bin (E)">
             <span id="ico-door" class="ico-slot"></span>
             <span class="dock-meta">
               <span id="car-toggle-label" class="dock-lbl">İN</span>
               <span class="dock-sub">E</span>
             </span>
           </button>
-
-          <span id="foot-dock-sep" class="dock-sep hidden"></span>
-
-          <div id="foot-dock-actions" class="dock-foot-group hidden">
-            <button id="btn-taunt" class="dock-action dock-ochre" title="Dikkat Çek / Taunt (T)">
-              <span id="ico-taunt" class="ico-slot"></span>
-              <span class="dock-meta">
-                <span class="dock-lbl">TAUNT</span>
-                <span id="taunt-cd" class="dock-sub">T</span>
-              </span>
-            </button>
-
-            <button id="btn-bottle" class="dock-action dock-teal" title="Şişe Fırlat: Dikkat Dağıt / Sersemlet (Q / Tık)">
-              <span id="ico-bottle" class="ico-slot"></span>
-              <span class="dock-meta">
-                <span class="dock-lbl">ŞİŞE</span>
-                <span id="cnt-bottle" class="dock-sub">5 · Q</span>
-              </span>
-            </button>
-
-            <button id="btn-firering" class="dock-action dock-alert" title="Güvenli Ateş Çemberi Kur (G)">
-              <span id="ico-firering" class="ico-slot"></span>
-              <span class="dock-meta">
-                <span class="dock-lbl">ATEŞ</span>
-                <span id="firering-cd" class="dock-sub">G</span>
-              </span>
-            </button>
-          </div>
         </div>
 
         <div class="radar-cluster">
@@ -258,7 +254,11 @@
             <span id="ico-resume" class="ico-slot"></span>
             <span>DEVAM ET</span>
           </button>
-          <button id="btn-pause-garage" class="cta-btn cta-ochre-soft">
+          <button id="btn-pause-skills" class="cta-btn cta-ochre-soft">
+            <span id="ico-pause-skills" class="ico-slot"></span>
+            <span>YETENEK &amp; TUŞ AYARLARI</span>
+          </button>
+          <button id="btn-pause-garage" class="cta-btn cta-secondary">
             <span id="ico-pause-garage" class="ico-slot"></span>
             <span>GARAJ &amp; MODİFİYE</span>
           </button>
@@ -314,19 +314,17 @@
           </p>
         </div>
 
-        <div class="key-grid">
+        <div id="title-key-grid" class="key-grid">
           <div class="key-item"><kbd>W A S D</kbd><span>Sürüş / Yürüyüş</span></div>
-          <div class="key-item"><kbd>SHIFT</kbd><span>Nitro (Araç) / Koşma (Yaya)</span></div>
-          <div class="key-item"><kbd>SPACE / H</kbd><span>Drift · Korna (Araç) / Kaçınma (Yaya)</span></div>
-          <div class="key-item"><kbd>E / G</kbd><span>İn-Bin / Garaj (Araç) · Ateş (Yaya)</span></div>
-          <div class="key-item"><kbd>F / T / Q</kbd><span>Etkileşim-Yetenek / Taunt / Şişe</span></div>
-          <div class="key-item"><kbd>C / 1 2 3</kbd><span>1./3. Kişi Kamera / Eşyalar</span></div>
+          <div class="key-item"><kbd>E / F</kbd><span>Araçtan İn-Bin / Etkileşim</span></div>
+          <div class="key-item"><kbd>C / G</kbd><span>1./3. Kişi Kamera / Garaj</span></div>
+          <div class="key-item"><kbd>1–5 · SHIFT</kbd><span>Özelleştirilebilir 4 Yetenek Slotu</span></div>
         </div>
 
         <div class="field-note">
-          <strong>Saha Notu:</strong> Sert çarpışmalarda araç parçaları hasar alıp kopabilir;
-          araçtan inip <strong>[F]</strong> ile düşen parçaları toplayıp bijon anahtarıyla takabilir,
-          ters dönen aracı ekibinle çevirebilirsin. Araç hasarı ile kendi canın ayrıdır.
+          <strong>Saha Notu:</strong> Araç ve Yaya modlarında farklı <strong>4'lü yetenek seti</strong>
+          kullanılır ve tüm tuşlar özelleştirilebilir. Araçtan indiğinde aracın yanına yaklaşınca ekranda
+          <strong>(E) Araca Bin</strong> ve hasar varsa <strong>(R) Tamir Et</strong> daireleri belirir.
         </div>
 
         <div class="start-actions-row">
@@ -334,13 +332,17 @@
             <span id="ico-start" class="ico-slot"></span>
             <span>KAÇIŞA BAŞLA</span>
           </button>
+          <button id="btn-start-skills" class="cta-btn cta-secondary" title="Yetenek ve Tuş Atamalarını Özelleştir">
+            <span id="ico-start-skills" class="ico-slot"></span>
+            <span>TUŞLAR</span>
+          </button>
           <button id="btn-start-garage" class="cta-btn cta-secondary">
             <span id="ico-start-garage" class="ico-slot"></span>
             <span>GARAJ</span>
           </button>
           <a href="./lab.html" class="cta-btn cta-secondary lab-entry-cta" title="Geliştirme Atölyesi &amp; Test Labları">
             <span id="ico-lab-entry" class="ico-slot"></span>
-            <span>ATÖLYE / LAB</span>
+            <span>LAB</span>
           </a>
         </div>
       </div>
@@ -435,6 +437,52 @@
           </button>
         </div>
       </aside>
+    </div>
+
+    <!-- Skill & Keybind Customization Modal -->
+    <div id="skills-overlay" class="overlay hidden">
+      <div class="sheet skills-sheet">
+        <div class="skills-head">
+          <div>
+            <div class="sheet-kicker">YETENEK DİZİLİMİ (MAX 4 / MOD)</div>
+            <h2>YETENEK &amp; TUŞ ATAMALARI</h2>
+          </div>
+          <button id="btn-skills-close" class="field-btn garage-done-btn" type="button">TAMAM</button>
+        </div>
+
+        <div class="skills-tabs">
+          <button id="tab-skills-vehicle" class="skills-tab active" type="button">
+            <span id="ico-tab-veh" class="ico-slot"></span>
+            <span>ARAÇ MODU (4/4)</span>
+          </button>
+          <button id="tab-skills-foot" class="skills-tab" type="button">
+            <span id="ico-tab-foot" class="ico-slot"></span>
+            <span>YAYA MODU (4/4)</span>
+          </button>
+        </div>
+
+        <div id="skills-mode-note" class="skills-mode-note"></div>
+        <div id="skills-feedback" class="skills-feedback hidden"></div>
+
+        <div id="skills-slot-list" class="skills-slot-list"></div>
+
+        <div class="skills-footer">
+          <div class="skills-presets">
+            <button id="btn-skills-preset-num" class="seg-btn" type="button" title="Aktif modun 4 slotunu 1-2-3-4 tuşlarına ata">
+              1-2-3-4 ATAMA
+            </button>
+            <button id="btn-skills-preset-rec" class="seg-btn" type="button" title="Bu mod için önerilen yetenek ve tuş düzeni">
+              ÖNERİLEN
+            </button>
+            <button id="btn-skills-reset" class="seg-btn" type="button" title="Tüm modları fabrika varsayılanına sıfırla">
+              TÜMÜNÜ SIFIRLA
+            </button>
+          </div>
+          <div class="skills-key-hint">
+            Atanabilir tuşlar: <strong>1–5</strong>, <strong>SHIFT</strong>, <strong>SPACE</strong>, <strong>Q T G H K V X Z B</strong> · (<strong>E</strong>: İn/Bin, <strong>R</strong>: Araç Tamiri)
+          </div>
+        </div>
+      </div>
     </div>
 
     <script type="module" src="/src/main.js"></script>

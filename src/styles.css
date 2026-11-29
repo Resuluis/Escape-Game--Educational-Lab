@@ -1257,11 +1257,29 @@ kbd {
   color: var(--paper);
   background: var(--slate-dark);
   border: 2px solid var(--ink);
-  padding: 2px 7px;
+  box-shadow: 0 3px 0 var(--ink);
+  padding: 2px 8px;
   border-radius: 3px;
   transform: translate(-50%, -50%);
-  animation: popUp 0.9s ease-out forwards;
+  animation: popUp 0.92s ease-out forwards;
   white-space: nowrap;
+}
+
+.comic-pop.is-combo {
+  font-size: 17px;
+  padding: 3px 10px;
+  border-width: 2.5px;
+  box-shadow: 0 4px 0 var(--ink);
+  animation: popUpPunch 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.comic-pop.is-big {
+  font-size: 19px;
+  padding: 4px 12px;
+  border-width: 2.5px;
+  background: #142228;
+  box-shadow: 0 4px 0 var(--ink);
+  animation: popUpPunch 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes popUp {
@@ -1279,16 +1297,358 @@ kbd {
   }
 }
 
+@keyframes popUpPunch {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -10%) scale(0.55) rotate(-4deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -72%) scale(1.18) rotate(2deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-50%, -108%) scale(1.02) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -150%) scale(0.92);
+  }
+}
+
+/* ==========================================================================
+   Kinetic HUD Gain Feedback: Flying Tokens, Delta Chips, Meter & Combo Pulses
+   ========================================================================== */
+
+#hud-fx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 22;
+}
+
+.boost-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(56, 242, 255, 0) 56%,
+    rgba(14, 165, 233, 0.16) 82%,
+    rgba(249, 115, 22, 0.28) 100%
+  );
+  transition: opacity 0.18s ease-out;
+}
+
+.boost-vignette.active {
+  opacity: 1;
+  animation: boostPulse 0.45s ease-in-out infinite alternate;
+}
+
+@keyframes boostPulse {
+  from {
+    filter: saturate(1);
+  }
+  to {
+    filter: saturate(1.25) brightness(1.08);
+  }
+}
+
+/* Flying Reward Token (3D World -> Target HUD Element) */
+.hud-fly-token {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  margin-top: -7px;
+  border-radius: 3px;
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink), 0 0 10px var(--tok-glow, rgba(56, 242, 255, 0.75));
+  background: var(--tok-color, #38f2ff);
+  will-change: transform, opacity;
+}
+
+.hud-fly-token.is-diamond {
+  border-radius: 2px;
+}
+
+/* Floating Delta Chip Anchored to HUD Meter / Slot / Rep Plate */
+.hud-delta-chip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  padding: 2px 7px;
+  border-radius: 3px;
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.35px;
+  line-height: 1.15;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--slate-dark);
+  animation: hudDeltaFloat 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.hud-delta-chip.tone-nitro {
+  background: #0284c7;
+  color: #f0f9ff;
+}
+.hud-delta-chip.tone-battery {
+  background: var(--teal);
+  color: #fff;
+}
+.hud-delta-chip.tone-hull {
+  background: var(--ochre);
+  color: #fff;
+}
+.hud-delta-chip.tone-health {
+  background: var(--pine);
+  color: #fff;
+}
+.hud-delta-chip.tone-rep {
+  background: var(--pine-deep);
+  color: #ecfccb;
+}
+.hud-delta-chip.tone-loss {
+  background: var(--alert);
+  color: #fff;
+}
+.hud-delta-chip.tone-bottle {
+  background: #0e7490;
+  color: #ecfeff;
+}
+
+@keyframes hudDeltaFloat {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.72);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -10px) scale(1.14);
+  }
+  72% {
+    opacity: 1;
+    transform: translate(-50%, -22px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -34px) scale(0.92);
+  }
+}
+
+/* Meter Row Gain Flash & Numeric Bump */
+.meter-row {
+  position: relative;
+  border-radius: 3px;
+  transition: transform 0.14s ease;
+}
+
+.meter-row.is-gain-flash .meter-track {
+  box-shadow: 0 0 0 2px var(--gain-ring, #38f2ff);
+}
+
+.meter-row.is-gain-flash .meter-fill {
+  filter: brightness(1.32);
+}
+
+.meter-row.is-gain-flash .meter-num {
+  color: var(--ink);
+  animation: numBump 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.meter-row.is-gain-flash .m-ico {
+  animation: icoPop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.meter-row.is-nitro-full .meter-track {
+  box-shadow: 0 0 0 2px #0ea5e9;
+  animation: nitroTrackGlow 0.9s ease-in-out infinite alternate;
+}
+
+.f-nitro.active {
+  filter: brightness(1.28);
+  background-size: 200% 100%;
+  animation: nitroFlow 0.38s linear infinite;
+}
+
+@keyframes nitroFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+@keyframes nitroTrackGlow {
+  from {
+    box-shadow: 0 0 0 1.5px #0ea5e9;
+  }
+  to {
+    box-shadow: 0 0 0 2.5px #f97316;
+  }
+}
+
+.nitro-ready-tag {
+  align-self: flex-end;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.65px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1.5px solid var(--ink);
+  background: linear-gradient(90deg, #0ea5e9, #f97316);
+  color: #fff;
+  box-shadow: 0 1.5px 0 var(--ink);
+  animation: readyTagPulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes readyTagPulse {
+  from {
+    transform: translateY(0);
+    filter: brightness(1);
+  }
+  to {
+    transform: translateY(-1px);
+    filter: brightness(1.16);
+  }
+}
+
+/* Dock Slot, Action Button, Skill Card, Rep Plate & Seat Pip Gain Pulses */
+.dock-slot.is-gain-pop,
+.dock-action.is-gain-pop,
+.skill-card.is-gain-pop {
+  animation: slotGainPop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.skill-card.is-gain-pop {
+  box-shadow: 0 0 0 2.5px #38f2ff, 0 3px 0 var(--ink);
+  filter: brightness(1.1);
+}
+
+.dock-slot.is-gain-pop {
+  background: #fef3c7;
+  box-shadow: 0 0 0 2px var(--ochre);
+}
+
+.rep-plate.is-gain-pop {
+  background: #e3f5d5;
+  animation: plateGainPop 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rep-plate.is-loss-pop {
+  background: #fde2df;
+  animation: plateShake 0.38s ease;
+}
+
+.seat-pip.is-new {
+  animation: seatPipPop 0.45s cubic-bezier(0.18, 1.4, 0.4, 1);
+}
+
+.foot-pill.is-state-pop {
+  animation: icoPop 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes numBump {
+  0% {
+    transform: scale(1);
+  }
+  38% {
+    transform: scale(1.34);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes icoPop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.3);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes slotGainPop {
+  0% {
+    transform: scale(1);
+  }
+  32% {
+    transform: scale(1.18) translateY(-3px);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes plateGainPop {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.11) translateY(-2px);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes plateShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  65% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes seatPipPop {
+  0% {
+    transform: scale(0.4);
+  }
+  55% {
+    transform: scale(1.45);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 /* Combo & Garage HUD Additions */
 .combo-pill {
   display: inline-flex;
   flex-direction: column;
   justify-content: center;
   gap: 3px;
+  min-width: 122px;
   height: 40px;
   padding: 0 11px;
   background: var(--slate-dark);
   color: #facc15;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+.combo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .combo-num {
   font-size: 12px;
@@ -1296,8 +1656,61 @@ kbd {
   letter-spacing: 0.6px;
   line-height: 1;
 }
+.combo-gain {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  padding: 1.5px 5px;
+  border-radius: 3px;
+  background: rgba(56, 242, 255, 0.16);
+  color: #7ae6de;
+  border: 1px solid rgba(56, 242, 255, 0.45);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.combo-pill.tier-3 {
+  background: #332016;
+  color: #fb923c;
+  border-color: #f97316;
+}
+.combo-pill.tier-3 .combo-fill {
+  background: linear-gradient(90deg, #f59e0b, #fb923c);
+}
+.combo-pill.tier-3 .combo-gain {
+  background: rgba(251, 146, 60, 0.22);
+  color: #fed7aa;
+  border-color: #fb923c;
+}
+.combo-pill.tier-max {
+  background: #102730;
+  color: #38f2ff;
+  border-color: #38f2ff;
+  box-shadow: 0 3px 0 var(--ink), 0 0 12px rgba(56, 242, 255, 0.42);
+}
+.combo-pill.tier-max .combo-fill {
+  background: linear-gradient(90deg, #38f2ff, #facc15);
+}
+.combo-pill.tier-max .combo-gain {
+  background: #38f2ff;
+  color: #102730;
+  border-color: #fff;
+}
+.combo-pill.is-bump {
+  animation: comboBump 0.34s cubic-bezier(0.18, 1.4, 0.36, 1);
+}
+@keyframes comboBump {
+  0% {
+    transform: scale(0.92);
+  }
+  38% {
+    transform: scale(1.16) rotate(-1.5deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
 .combo-track {
-  width: 78px;
+  width: 100%;
   height: 5px;
   background: rgba(255, 255, 255, 0.16);
   border-radius: 2px;
@@ -1876,4 +2289,740 @@ kbd {
   .intro-caption {
     font-size: 12.5px;
   }
+}
+
+
+/* ==========================================================================
+   Mode-Aware 4-Slot Skill Bar (Vehicle vs On-Foot) & Keybind Customizer
+   ========================================================================== */
+
+.skill-dock-wrap {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.skill-bar-plate {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 7px 7px;
+  min-width: 348px;
+  transition: border-color 0.16s ease;
+}
+
+.skill-bar-plate.mode-vehicle {
+  border-color: var(--ink);
+}
+
+.skill-bar-plate.mode-foot {
+  border-color: var(--ink);
+}
+
+.skill-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.skill-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.7px;
+  color: var(--ink);
+}
+
+.skill-bar-plate.mode-vehicle .skill-mode-badge .ico-slot {
+  color: var(--ochre-deep);
+}
+
+.skill-bar-plate.mode-foot .skill-mode-badge .ico-slot {
+  color: var(--pine-deep);
+}
+
+.skill-mode-cap {
+  background: var(--slate-dark);
+  color: var(--paper);
+  border-radius: 3px;
+  padding: 1px 5px;
+  font-size: 8.5px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.skill-cfg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  background: var(--paper-alt);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: background 0.12s ease, transform 0.08s ease;
+}
+
+.skill-cfg-btn:hover {
+  background: var(--ochre);
+  color: #fff;
+}
+
+.skill-cfg-btn:active {
+  transform: translateY(1px);
+}
+
+.skill-slots-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(76px, 1fr));
+  gap: 6px;
+}
+
+.skill-card {
+  position: relative;
+  height: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 5px 5px;
+  background: var(--paper-alt);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 0 var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.12s ease, opacity 0.14s ease;
+}
+
+.skill-card:hover {
+  background: #fff;
+}
+
+.skill-card:active,
+.skill-card.is-active {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.skill-card.is-active {
+  background: var(--slate-dark);
+  color: var(--paper);
+}
+
+.skill-card.accent-sky {
+  border-bottom: 3px solid #0284c7;
+}
+.skill-card.accent-ochre {
+  border-bottom: 3px solid var(--ochre-deep);
+}
+.skill-card.accent-teal {
+  border-bottom: 3px solid var(--teal-deep);
+}
+.skill-card.accent-pine {
+  border-bottom: 3px solid var(--pine-deep);
+}
+.skill-card.accent-alert {
+  border-bottom: 3px solid var(--alert-deep);
+}
+.skill-card.accent-slate {
+  border-bottom: 3px solid var(--slate-mid);
+}
+
+.skill-card.is-active.accent-sky {
+  border-color: #38f2ff;
+}
+.skill-card.is-active.accent-ochre {
+  border-color: var(--ochre);
+}
+.skill-card.is-active.accent-teal {
+  border-color: #5eead4;
+}
+
+.skill-card.is-cooldown,
+.skill-card.is-empty {
+  opacity: 0.56;
+  filter: saturate(0.42);
+}
+
+.skill-card.is-out-of-range {
+  opacity: 0.72;
+}
+
+.skill-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  z-index: 2;
+}
+
+.skill-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
+  background: #fff;
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.2px;
+}
+
+.skill-card.is-active .skill-keycap {
+  background: var(--ochre);
+  color: #fff;
+  border-color: #fff;
+}
+
+.skill-meta-tag {
+  font-size: 9px;
+  font-weight: 900;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.skill-card.is-active .skill-meta-tag {
+  color: #facc15;
+}
+
+.skill-card-ico {
+  z-index: 2;
+  line-height: 0;
+}
+
+.skill-card.accent-sky .skill-card-ico {
+  color: #0284c7;
+}
+.skill-card.accent-ochre .skill-card-ico {
+  color: var(--ochre-deep);
+}
+.skill-card.accent-teal .skill-card-ico {
+  color: var(--teal-deep);
+}
+.skill-card.accent-pine .skill-card-ico {
+  color: var(--pine-deep);
+}
+.skill-card.accent-alert .skill-card-ico {
+  color: var(--alert);
+}
+.skill-card.accent-slate .skill-card-ico {
+  color: var(--slate-dark);
+}
+.skill-card.is-active .skill-card-ico {
+  color: #fff;
+}
+
+.skill-card-lbl {
+  z-index: 2;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.35px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.skill-cd-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(30, 36, 31, 0.72);
+  color: var(--paper);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  z-index: 3;
+}
+
+.skill-gauge-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(30, 36, 31, 0.16);
+  z-index: 2;
+}
+
+.skill-gauge-fill {
+  height: 100%;
+  background: #0ea5e9;
+  transition: width 0.08s linear;
+}
+
+.door-toggle-btn {
+  height: 60px;
+  padding: 0 12px;
+  background: var(--ochre);
+  color: #fff;
+  gap: 7px;
+  align-self: flex-end;
+}
+
+.door-toggle-btn:hover {
+  background: #e99a31;
+}
+
+.door-toggle-btn.is-foot {
+  background: var(--pine);
+}
+
+.door-toggle-btn.is-foot:hover {
+  background: #79a734;
+}
+
+/* Skill & Keybind Customization Modal */
+.skills-sheet {
+  max-width: 600px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 20px 22px;
+}
+
+.skills-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.skills-head h2 {
+  margin: 0;
+  font-size: 21px;
+}
+
+.skills-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.skills-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  background: var(--paper-alt);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 0 var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+}
+
+.skills-tab.active {
+  background: var(--slate-dark);
+  color: var(--paper);
+}
+
+.skills-mode-note {
+  background: #e6ecd8;
+  border-left: 4px solid var(--pine);
+  border-radius: 2px;
+  padding: 7px 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.skills-mode-note.is-vehicle {
+  background: #f9e8d2;
+  border-left-color: var(--ochre);
+}
+
+.skills-feedback {
+  padding: 7px 11px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  font-weight: 800;
+  background: #dcfce7;
+  color: var(--pine-deep);
+}
+
+.skills-feedback.is-warn {
+  background: #fee2e2;
+  color: var(--alert-deep);
+}
+
+.skills-slot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.skill-slot-row {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.skill-slot-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--ink);
+  background: var(--paper-alt);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+}
+
+.skill-slot-ico.accent-sky {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+.skill-slot-ico.accent-ochre {
+  background: #fef3c7;
+  color: var(--ochre-deep);
+}
+.skill-slot-ico.accent-teal {
+  background: #ccfbf1;
+  color: var(--teal-deep);
+}
+.skill-slot-ico.accent-pine {
+  background: #dcfce7;
+  color: var(--pine-deep);
+}
+.skill-slot-ico.accent-alert {
+  background: #fee2e2;
+  color: var(--alert-deep);
+}
+
+.skill-slot-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.skill-slot-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.skill-slot-num {
+  font-size: 9.5px;
+  font-weight: 900;
+  color: var(--ink-soft);
+  letter-spacing: 0.5px;
+}
+
+.skill-select {
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+
+.skill-kind-pill {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: var(--paper-alt);
+  border: 1px solid var(--paper-deep);
+  color: var(--ink-soft);
+}
+
+.skill-kind-pill.is-hold {
+  background: #e0f2fe;
+  border-color: #38bdf8;
+  color: #0369a1;
+}
+
+.skill-slot-desc {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  line-height: 1.3;
+}
+
+.keybind-btn {
+  min-width: 82px;
+  height: 36px;
+  padding: 0 10px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 0 var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, transform 0.08s ease;
+}
+
+.keybind-btn:hover {
+  background: #fff8eb;
+}
+
+.keybind-btn.is-listening {
+  background: var(--ochre);
+  color: #fff;
+  animation: keyListenPulse 0.85s ease-in-out infinite;
+}
+
+@keyframes keyListenPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(224, 141, 34, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(224, 141, 34, 0);
+  }
+}
+
+.skills-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1.5px solid var(--paper-deep);
+}
+
+.skills-presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.skills-presets .seg-btn {
+  padding: 7px 6px;
+  font-size: 10.5px;
+}
+
+.skills-presets .seg-btn:hover {
+  background: var(--ochre);
+  color: #fff;
+}
+
+.skills-key-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .skill-bar-plate {
+    min-width: 0;
+  }
+  .skill-slots-row {
+    grid-template-columns: repeat(4, minmax(60px, 1fr));
+    gap: 4px;
+  }
+  .skill-card {
+    height: 54px;
+  }
+  .skill-slot-row {
+    grid-template-columns: 32px 1fr;
+  }
+  .keybind-btn {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+
+
+/* ==========================================================================
+   In-World Proximity Circular Prompts ((R) Repair, (E) Enter Vehicle, (F) Flip)
+   ========================================================================== */
+
+#world-prompts-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 14;
+}
+
+.world-circle-prompt {
+  position: absolute;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
+  transition: transform 0.12s ease;
+}
+
+.world-circle-prompt:hover {
+  transform: translate(-50%, -53%) scale(1.06);
+}
+
+.world-circle-prompt:active {
+  transform: translate(-50%, -48%) scale(0.96);
+}
+
+.wp-disc {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(30, 36, 31, 0.9);
+  border: 2.5px solid var(--paper);
+  box-shadow: 0 4px 0 rgba(20, 25, 21, 0.92), 0 0 0 3px rgba(30, 36, 31, 0.35);
+}
+
+.world-circle-prompt.wp-enter .wp-disc {
+  background: var(--pine-deep);
+  border-color: var(--paper);
+  animation: wpPulsePine 1.8s ease-in-out infinite;
+}
+
+.world-circle-prompt.wp-repair .wp-disc {
+  background: var(--ochre-deep);
+  border-color: var(--paper);
+  animation: wpPulseOchre 1.5s ease-in-out infinite;
+}
+
+.world-circle-prompt.wp-flip .wp-disc {
+  background: var(--teal-deep);
+  border-color: var(--paper);
+  animation: wpPulseTeal 1.5s ease-in-out infinite;
+}
+
+.world-circle-prompt.is-working .wp-disc {
+  animation: none;
+  background: var(--slate-dark);
+}
+
+@keyframes wpPulsePine {
+  0%,
+  100% {
+    box-shadow: 0 4px 0 var(--ink), 0 0 0 0 rgba(109, 152, 46, 0.58);
+  }
+  50% {
+    box-shadow: 0 4px 0 var(--ink), 0 0 0 9px rgba(109, 152, 46, 0);
+  }
+}
+
+@keyframes wpPulseOchre {
+  0%,
+  100% {
+    box-shadow: 0 4px 0 var(--ink), 0 0 0 0 rgba(224, 141, 34, 0.65);
+  }
+  50% {
+    box-shadow: 0 4px 0 var(--ink), 0 0 0 10px rgba(224, 141, 34, 0);
+  }
+}
+
+@keyframes wpPulseTeal {
+  0%,
+  100% {
+    box-shadow: 0 4px 0 var(--ink), 0 0 0 0 rgba(39, 148, 141, 0.62);
+  }
+  50% {
+    box-shadow: 0 4px 0 var(--ink), 0 0 0 9px rgba(39, 148, 141, 0);
+  }
+}
+
+.wp-ring {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.wp-ring-track {
+  fill: none;
+  stroke: rgba(243, 236, 224, 0.22);
+  stroke-width: 3.5;
+}
+
+.wp-ring-fill {
+  fill: none;
+  stroke: #facc15;
+  stroke-width: 3.8;
+  stroke-linecap: round;
+  stroke-dasharray: 163.36;
+  stroke-dashoffset: 163.36;
+  transition: stroke-dashoffset 0.08s linear;
+}
+
+.wp-key {
+  font-size: 23px;
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+}
+
+.wp-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 2px 0 var(--ink);
+  padding: 2px 9px;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
 }
