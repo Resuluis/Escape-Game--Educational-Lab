@@ -4425,7 +4425,17 @@ class VadiKacisiGame {
       this.ui.choiceButtons.appendChild(btn);
     };
 
-    if (!repOk) {
+    const vehStatus = this._getEncounterVehicleStatus(enc);
+    if (!vehStatus.usable) {
+      addBtn(
+        `Arabaya Al & Kurtar — Araç Gerekli`,
+        'Araç olmadan kurtarma yapılamaz — önce aracını getir',
+        'ARAÇ YOK',
+        'bad',
+        null,
+        true
+      );
+    } else if (!repOk) {
       addBtn(
         `Arabaya Al — ${cfg.shortName} Reddediyor`,
         `Gerekli İtibar: ${cfg.minRep} (Mevcut: ${this.reputation})`,
@@ -4578,8 +4588,20 @@ class VadiKacisiGame {
     );
 
     this.survivors.resolveEncounter(enc, true);
-    this._renderSeatPips();
+    this._renderSeatPips(1);
     this._closeEncounterModal();
+    if (repDelta) {
+      if (repDelta > 0) {
+        this._flyWorldGainToHud(enc.pos, this.ui.repPlate, {
+          color: '#a7de63',
+          glow: 'rgba(167,222,99,0.8)',
+          count: Math.min(3, Math.max(1, Math.round(repDelta / 10))),
+          onArrive: () => this._pulseReputation(repDelta),
+        });
+      } else {
+        this._pulseReputation(repDelta);
+      }
+    }
   }
 
   _rejectOrExposeEncounter(enc, exposed) {
@@ -5710,7 +5732,7 @@ class VadiKacisiGame {
         : '<li>Yolda kimseyle durmadan doğrudan devam ettin.</li>';
 
     if (this.ui.btnRespawnCheckpoint) {
-      const canRespawn = !won && !!this.savedCheckpoint;
+      const canRespawn = !isSuccess && !!this.savedCheckpoint;
       this.ui.btnRespawnCheckpoint.classList.toggle('hidden', !canRespawn);
       if (canRespawn && this.ui.respawnCpLabel) {
         this.ui.respawnCpLabel.textContent = `KONTROL NOKTASI ${this.savedCheckpoint.level}'DEN DEVAM ET`;

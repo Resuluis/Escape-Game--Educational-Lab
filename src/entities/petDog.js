@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getRoadCenterX, getTerrainHeight } from '../world/terrain.js';
+import { getRoadCenterX, getTerrainHeight, isInWaterFeature } from '../world/terrain.js';
 import { createStylizedDogMesh } from './characterMeshes.js';
 
 const DOG_NAMES = ['Pamuk', 'Karabaş', 'Zeytin', 'Pati', 'Rüzgâr', 'Çakıl', 'Fındık', 'Cesur'];
@@ -28,7 +28,12 @@ export class PetDogManager {
     const pool = [...DOG_NAMES].sort(() => Math.random() - 0.5);
 
     STRAY_SPOTS.forEach((spot, idx) => {
-      const x = getRoadCenterX(spot.z) + spot.sideOffset;
+      let sideOff = spot.sideOffset;
+      let x = getRoadCenterX(spot.z) + sideOff;
+      if (isInWaterFeature(x, spot.z, 3.0)) {
+        sideOff = -sideOff;
+        x = getRoadCenterX(spot.z) + sideOff;
+      }
       const y = getTerrainHeight(x, spot.z);
       const { dog, head, tail } = createStylizedDogMesh();
       const group = new THREE.Group();
@@ -47,7 +52,7 @@ export class PetDogManager {
       ring.position.y = 0.06;
       group.add(ring);
 
-      const dirToRoad = spot.sideOffset > 0 ? -1 : 1;
+      const dirToRoad = sideOff > 0 ? -1 : 1;
       const yaw = dirToRoad > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
       group.rotation.y = yaw;
 

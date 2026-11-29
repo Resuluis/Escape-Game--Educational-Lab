@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getRoadCenterX, getTerrainHeight } from '../world/terrain.js';
+import { getRoadCenterX, getTerrainHeight, isInWaterFeature } from '../world/terrain.js';
 import { createSpikedBatMesh, createSurvivorMeshParts } from './characterMeshes.js';
 import { generateNpcPhenotype } from '../systems/npcGenerator.js';
 
@@ -47,7 +47,12 @@ export class LuckyHelperManager {
     const names = [...HELPER_NAMES].sort(() => Math.random() - 0.5);
 
     chosenSpots.forEach((spot, idx) => {
-      const x = getRoadCenterX(spot.z) + spot.sideOffset;
+      let sideOff = spot.sideOffset;
+      let x = getRoadCenterX(spot.z) + sideOff;
+      if (isInWaterFeature(x, spot.z, 3.0)) {
+        sideOff = -sideOff;
+        x = getRoadCenterX(spot.z) + sideOff;
+      }
       const y = getTerrainHeight(x, spot.z);
 
       const group = new THREE.Group();
@@ -57,7 +62,7 @@ export class LuckyHelperManager {
       const hGender = hName.includes('Zehra') || hName.includes('İpek') ? 'female' : 'male';
       const phenotype = generateNpcPhenotype(hGender, 'helper', idx + 3);
       const fig = createSurvivorMeshParts(phenotype.coatHex || 0x15803d, 0xfacc15, 1.02, 'stand', 'helper', false, phenotype);
-      const dirToRoad = spot.sideOffset > 0 ? -1 : 1;
+      const dirToRoad = sideOff > 0 ? -1 : 1;
       const facingYaw = dirToRoad > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
       fig.group.rotation.y = facingYaw;
       group.add(fig.group);

@@ -3109,7 +3109,7 @@ export class EscapeVehicle {
         ? this._rampCooldown <= 0
           ? this.env.getRampImpulse(this.position.x, this.position.z, this.speed, this.airY)
           : null
-        : this._rampCooldown <= 0
+        : !this.env && this._rampCooldown <= 0
           ? getTerrainRampImpulse(this.position.x, this.position.z, this.speed, this.airY, this.yaw)
           : null;
     if (rampImp) {
