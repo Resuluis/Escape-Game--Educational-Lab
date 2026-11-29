@@ -1105,6 +1105,141 @@ kbd {
   color: var(--ochre-deep);
 }
 
+/* Compact Damaged/Detached Vehicle Part Alert Strip */
+.part-damage-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1.5px dashed var(--paper-deep);
+}
+
+.part-chip {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  border: 1.5px solid var(--ink);
+  background: #f9e2c4;
+  color: #6b3b06;
+  font-variant-numeric: tabular-nums;
+}
+
+.part-chip.is-detached {
+  background: var(--alert);
+  color: #fff;
+}
+
+/* Pause Menu Audio Settings Panel */
+.pause-audio-box {
+  background: var(--paper-alt);
+  border: 1.5px solid var(--paper-deep);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.audio-ctl-row {
+  display: grid;
+  grid-template-columns: 76px 1fr 38px;
+  align-items: center;
+  gap: 8px;
+}
+
+.audio-ctl-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.audio-ctl-val {
+  text-align: right;
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.field-range {
+  width: 100%;
+  accent-color: var(--ochre);
+  cursor: pointer;
+}
+
+.seg-toggle {
+  grid-column: 2 / span 2;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.seg-btn {
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.seg-btn.active {
+  background: var(--slate-dark);
+  color: var(--paper);
+}
+
+/* On-Foot Zombie AI Tactical State Micro-Badges */
+#zombie-tag-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 9;
+}
+
+.zombie-state-tag {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 2px 6px;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+  white-space: nowrap;
+}
+
+.zombie-state-tag.tag-search {
+  background: #f5d47a;
+  color: var(--ink);
+}
+
+.zombie-state-tag.tag-investigate {
+  background: #8ee6df;
+  color: var(--ink);
+}
+
+.zombie-state-tag.tag-stunned {
+  background: var(--ochre);
+  color: #fff;
+}
+
+.zombie-state-tag.tag-howl {
+  background: var(--alert);
+  color: #fff;
+}
+
 /* Floating Comic World Popups */
 #popup-layer {
   position: fixed;

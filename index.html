@@ -9,8 +9,9 @@
   <body>
     <div id="canvas-root"></div>
 
-    <!-- Floating Comic World Popups & Survivor Shout Callouts -->
+    <!-- Floating Comic World Popups, Survivor Shouts & On-Foot Zombie AI Tags -->
     <div id="callout-layer"></div>
+    <div id="zombie-tag-layer"></div>
     <div id="popup-layer"></div>
 
     <!-- Opening Cartoon Cinematic Overlay -->
@@ -98,6 +99,7 @@
                 <span id="pill-stealth" class="foot-pill">SESLİ</span>
                 <span id="pill-surface" class="foot-pill">PATİKA</span>
               </div>
+              <div id="part-damage-strip" class="part-damage-strip hidden"></div>
             </div>
           </div>
         </div>
@@ -230,6 +232,27 @@
           <div id="pause-crew-list" class="pause-crew-list"></div>
         </div>
 
+        <div class="pause-audio-box">
+          <div class="mini-head">SES AYARLARI</div>
+          <div class="audio-ctl-row">
+            <span class="audio-ctl-lbl">Genel Ses</span>
+            <input id="pause-vol-master" class="field-range" type="range" min="0" max="1.2" step="0.05" value="1" />
+            <span id="pause-vol-master-val" class="audio-ctl-val">100%</span>
+          </div>
+          <div class="audio-ctl-row">
+            <span class="audio-ctl-lbl">Müzik (BGM)</span>
+            <input id="pause-vol-bgm" class="field-range" type="range" min="0" max="0.8" step="0.02" value="0.22" />
+            <span id="pause-vol-bgm-val" class="audio-ctl-val">22%</span>
+          </div>
+          <div class="audio-ctl-row">
+            <span class="audio-ctl-lbl">Motor Sesi</span>
+            <div class="seg-toggle">
+              <button id="btn-eng-sample" class="seg-btn active" type="button">GERÇEK MP3</button>
+              <button id="btn-eng-synth" class="seg-btn" type="button">EV SYNTH</button>
+            </div>
+          </div>
+        </div>
+
         <div class="pause-actions">
           <button id="btn-resume" class="cta-btn cta-primary">
             <span id="ico-resume" class="ico-slot"></span>
@@ -301,9 +324,9 @@
         </div>
 
         <div class="field-note">
-          <strong>Saha Notu:</strong> Araç hasarı ile kendi canın ayrıdır. Pickup bozulursa yaya
-          kalırsın; yanında <strong>[2] Tamir Kiti</strong> kullanarak tekrar çalıştırabilir veya
-          yaya kaçmaya devam edebilirsin.
+          <strong>Saha Notu:</strong> Sert çarpışmalarda araç parçaları hasar alıp kopabilir;
+          araçtan inip <strong>[F]</strong> ile düşen parçaları toplayıp bijon anahtarıyla takabilir,
+          ters dönen aracı ekibinle çevirebilirsin. Araç hasarı ile kendi canın ayrıdır.
         </div>
 
         <div class="start-actions-row">

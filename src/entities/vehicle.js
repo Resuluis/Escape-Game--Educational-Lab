@@ -235,6 +235,7 @@ export class EscapeVehicle {
     this.broken = false;
     this.pulseTimer = 0;
     this.hitFlashTimer = 0;
+    this._crashSfxCooldown = 0;
     this.onTreeBreak = null;
 
     // Nitro & Combo System
@@ -2555,6 +2556,7 @@ export class EscapeVehicle {
 
   update(dt, input, isDriven, colliders, perks, passengerCount, time, callbacks = null) {
     if (this.pulseTimer > 0) this.pulseTimer = Math.max(0, this.pulseTimer - dt);
+    if (this._crashSfxCooldown > 0) this._crashSfxCooldown = Math.max(0, this._crashSfxCooldown - dt);
 
     if (this.comboTimer > 0) {
       this.comboTimer = Math.max(0, this.comboTimer - dt);
@@ -2798,6 +2800,15 @@ export class EscapeVehicle {
           const zone =
             localZ < -0.55 ? 'front' : localZ > 0.55 ? 'rear' : localX < 0 ? 'left' : 'right';
           callbacks.onCrashImpact(impactSpd, zone, c);
+        } else if (!c.damageWall && impactSpd > 4.5 && this._crashSfxCooldown <= 0 && callbacks && callbacks.onVehicleCrash) {
+          this._crashSfxCooldown = 0.42;
+          const relX = c.x - this.position.x;
+          const relZ = c.z - this.position.z;
+          const localX = relX * cosYaw - relZ * sinYaw;
+          const localZ = relX * sinYaw + relZ * cosYaw;
+          const zone =
+            localZ < -0.55 ? 'front' : localZ > 0.55 ? 'rear' : localX < 0 ? 'left' : 'right';
+          callbacks.onVehicleCrash(impactSpd, c, zone);
         }
         this.speed *= c.damageWall ? -0.22 : 0.82;
       }

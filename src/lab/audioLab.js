@@ -3,6 +3,7 @@ import { icon } from '../ui/icons.js';
 
 const FILTERS = [
   { id: 'all', label: 'Tümü' },
+  { id: 'sample', label: 'Ses Dosyaları (MP3)' },
   { id: 'active', label: 'Oyundaki Sesler' },
   { id: 'vehicle', label: 'Araç' },
   { id: 'combat', label: 'Çatışma' },
@@ -57,6 +58,7 @@ export class AudioLab {
   _filteredItems() {
     const all = this._allItems();
     if (this.activeFilter === 'all') return all;
+    if (this.activeFilter === 'sample') return all.filter((i) => i.isSample);
     if (this.activeFilter === 'active') return all.filter((i) => i.status === 'active');
     return all.filter((i) => i.category === this.activeFilter);
   }
@@ -73,6 +75,7 @@ export class AudioLab {
     this.engineOn = false;
     this.engineAutoSweep = false;
     this.ctx.sound.updateEngine(0, false, false);
+    this.ctx.sound.stopAllSamples();
   }
 
   reset() {
@@ -81,8 +84,11 @@ export class AudioLab {
     this.engineOn = false;
     this.engineAutoSweep = false;
     this.engineSpeedRatio = 0.45;
+    this.ctx.sound.stopAllSamples();
     this.ctx.sound.setMuted(false);
     this.ctx.sound.setVolume(1.0);
+    this.ctx.sound.setBgmVolume(0.22);
+    this.ctx.sound.setEngineMode('sample');
     this.ctx.sound.applyEngineConfig({
       waveform: 'triangle',
       baseFreq: 72,
@@ -114,6 +120,9 @@ export class AudioLab {
   _playItem(item) {
     this.ctx.sound.unlock();
     item.play(this.ctx.sound);
+    if (item.id === 'backgroundMusic') {
+      this._syncBgmUI();
+    }
     const card = document.querySelector(`.sound-card[data-sid="${item.id}"]`);
     if (card) {
       card.classList.add('playing');
@@ -154,7 +163,7 @@ export class AudioLab {
   _playSequenceAll() {
     this._stopSequence();
     this.ctx.sound.unlock();
-    const list = this._filteredItems();
+    const list = this._filteredItems().filter((item) => item.id !== 'backgroundMusic');
     this.ctx.toast(`${list.length} ses sırayla test ediliyor...`, 'audio');
     list.forEach((item, idx) => {
       const t = setTimeout(() => this._playItem(item), idx * 520);
@@ -217,7 +226,9 @@ export class AudioLab {
       this.engineOn = false;
       this.engineAutoSweep = false;
       this.ctx.sound.updateEngine(0, false, false);
+      this.ctx.sound.stopAllSamples();
       this._syncEngineUI();
+      this._syncBgmUI();
       this.ctx.toast('Tüm ses testleri durduruldu.', 'stop');
     });
     document.getElementById('audio-btn-mute').addEventListener('click', () => {
@@ -301,6 +312,15 @@ export class AudioLab {
     });
   }
 
+  _syncBgmUI() {
+    const btn = document.getElementById('audio-btn-bgm');
+    if (btn) {
+      const playing = this.ctx.sound.isBgmPlaying();
+      btn.className = `lab-btn full ${playing ? 'btn-alert' : 'btn-pine'}`;
+      btn.innerHTML = `${icon(playing ? 'stop' : 'play', 12)} ${playing ? 'Müziği Durdur' : 'Arka Plan Müziğini Çal'}`;
+    }
+  }
+
   _syncEngineUI() {
     const btn = document.getElementById('audio-btn-engine');
     if (btn) {
@@ -309,9 +329,15 @@ export class AudioLab {
     }
     const pill = document.getElementById('audio-engine-pill');
     if (pill) {
+      const isSample = this.ctx.sound.engineMode === 'sample';
       const cfg = this.ctx.sound.engineConfig;
       const curHz = Math.round(cfg.baseFreq + this.engineSpeedRatio * cfg.freqSpan);
-      pill.textContent = this.engineOn ? `MOTOR: ${curHz} Hz (${Math.round(this.engineSpeedRatio * 78)} KM/S)` : 'MOTOR: KAPALI';
+      const kmh = Math.round(this.engineSpeedRatio * 78);
+      pill.textContent = this.engineOn
+        ? isSample
+          ? `MOTOR (MP3): ${kmh} KM/S`
+          : `MOTOR (EV): ${curHz} Hz (${kmh} KM/S)`
+        : 'MOTOR: KAPALI';
       pill.style.background = this.engineOn ? 'var(--ochre)' : 'var(--slate-mid)';
     }
   }
@@ -320,21 +346,36 @@ export class AudioLab {
     const body = this.ctx.inspectorBody;
     const ec = this.ctx.sound.engineConfig;
     const s = this.synth;
+    const bgmPlaying = this.ctx.sound.isBgmPlaying();
 
     body.innerHTML = `
       <div class="lab-card">
         <div class="lab-card-head">
-          <span class="lab-card-title">${icon('soundOn', 13)} Master Çıkış</span>
+          <span class="lab-card-title">${icon('soundOn', 13)} Master Çıkış &amp; Müzik</span>
           <span id="aud-vol-val" class="lab-card-meta">${Math.round(this.ctx.sound.masterVolume * 100)}%</span>
         </div>
         <input id="aud-vol" class="lab-range" type="range" min="0" max="1.4" step="0.05" value="${this.ctx.sound.masterVolume}" />
+        <button id="audio-btn-bgm" class="lab-btn full ${bgmPlaying ? 'btn-alert' : 'btn-pine'}" style="margin-top:8px">
+          ${icon(bgmPlaying ? 'stop' : 'play', 12)} ${bgmPlaying ? 'Müziği Durdur' : 'Arka Plan Müziğini Çal'}
+        </button>
+        <div class="slider-row" style="margin-top:6px">
+          <div class="slider-top">
+            <span class="slider-lbl">Müzik Seviyesi (BGM)</span>
+            <span id="aud-bgm-val" class="slider-val">${Math.round(this.ctx.sound.bgmVolume * 100)}%</span>
+          </div>
+          <input id="aud-bgm-vol" class="lab-range" type="range" min="0" max="0.8" step="0.02" value="${this.ctx.sound.bgmVolume}" />
+        </div>
       </div>
 
       <div class="lab-card">
         <div class="lab-card-head">
-          <span class="lab-card-title">${icon('car', 13)} EV Motor Sesi Tezgahı</span>
+          <span class="lab-card-title">${icon('car', 13)} Araç Motor Sesi Tezgahı</span>
           <button id="aud-copy-eng" class="lab-btn" style="min-height:24px;padding:2px 7px;font-size:10px">${icon('copy', 11)} JSON</button>
         </div>
+        <select id="eng-mode" class="lab-select" style="margin-bottom:6px">
+          <option value="sample" ${this.ctx.sound.engineMode === 'sample' ? 'selected' : ''}>Kaynak: Gerçek Motor (car-sound.mp3)</option>
+          <option value="synth" ${this.ctx.sound.engineMode === 'synth' ? 'selected' : ''}>Kaynak: Prosedürel EV Synth</option>
+        </select>
         <div class="lab-btn-grid">
           <button id="audio-btn-engine" class="lab-btn ${this.engineOn ? 'btn-alert' : 'btn-ochre'}">
             ${icon(this.engineOn ? 'stop' : 'play', 12)} ${this.engineOn ? 'Motoru Durdur' : 'Motoru Çalıştır'}
@@ -397,12 +438,28 @@ export class AudioLab {
       </div>
     `;
 
-    // Master Volume
+    // Master Volume & Background Music
     document.getElementById('aud-vol').addEventListener('input', (e) => {
       const v = parseFloat(e.target.value);
       this.ctx.sound.unlock();
       this.ctx.sound.setVolume(v);
       document.getElementById('aud-vol-val').textContent = `${Math.round(v * 100)}%`;
+    });
+    document.getElementById('audio-btn-bgm').addEventListener('click', () => {
+      this.ctx.sound.unlock();
+      this.ctx.sound.setBgmActive(!this.ctx.sound.isBgmPlaying());
+      this._syncBgmUI();
+    });
+    document.getElementById('aud-bgm-vol').addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      this.ctx.sound.unlock();
+      this.ctx.sound.setBgmVolume(v);
+      document.getElementById('aud-bgm-val').textContent = `${Math.round(v * 100)}%`;
+    });
+    document.getElementById('eng-mode').addEventListener('change', (e) => {
+      this.ctx.sound.unlock();
+      this.ctx.sound.setEngineMode(e.target.value);
+      this._syncEngineUI();
     });
 
     // Engine bench events

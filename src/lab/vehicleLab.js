@@ -1506,9 +1506,14 @@ export class VehicleLab {
     const driveInput = !this.doorAnim && this.inVehicle ? input : { forward: false, backward: false, left: false, right: false, sprint: false };
     this.vehicle.update(dt, driveInput, this.inVehicle && !this.doorAnim, this.colliders, this.perks, this.passengerCount, elapsed, {
       onCrashImpact: (spd, zone) => {
-        this.ctx.sound.playDamage();
+        this.ctx.sound.playCarCrash(Math.min(1.25, Math.max(0.55, spd / 14)));
         this.cameraRig.shake(0.55, 0.25);
         this._applyImpactPartDamage(spd, zone);
+      },
+      onVehicleCrash: (spd) => {
+        const intensity = Math.min(1.15, Math.max(0.45, spd / 16));
+        this.ctx.sound.playCarCrash(intensity);
+        this.cameraRig.shake(0.24 * intensity, 0.14);
       },
       onRolloverLand: (impactVel, flipped, landedCleanFlip) => {
         if (landedCleanFlip) {
@@ -1520,7 +1525,7 @@ export class VehicleLab {
           this.ctx.toast('Temiz takla inişi! Nitro %100 doldu!', 'nitro');
           return;
         }
-        this.ctx.sound.playDamage();
+        this.ctx.sound.playCarCrash(Math.min(1.3, Math.max(0.6, impactVel / 10)));
         this.cameraRig.shake(0.65, 0.3);
         this._applyImpactPartDamage(impactVel + (flipped ? 11 : 4), 'rollover');
         if (flipped) {

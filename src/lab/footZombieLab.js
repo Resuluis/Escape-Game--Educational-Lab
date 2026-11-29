@@ -1824,6 +1824,8 @@ export class FootZombieLab {
         onZombieKoPoof: (pos) => this.particles.spawnKoPoof(pos),
         onZombieHit: (z, hitCar) => {
           this.ctx.sound.playDamage();
+          const zPitch = z.classType === 'behemoth' ? 0.76 : z.classType === 'howler' ? 1.2 : z.type === 'runner' ? 1.14 : 1.0;
+          this.ctx.sound.playZombieVoice({ intense: true, pitch: zPitch, volumeScale: 0.85 });
           this.cameraRig.shake(0.35, 0.18);
           if (this.godMode) return;
           const dmg = z.getAttackDamage();
