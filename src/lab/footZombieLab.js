@@ -21,6 +21,17 @@ import {
 } from '../world/props.js';
 import { icon } from '../ui/icons.js';
 
+// Ölüyken oyuncuya verilen boş giriş
+const NO_INPUT = Object.freeze({
+  forward: false,
+  backward: false,
+  left: false,
+  right: false,
+  up: false,
+  down: false,
+  sprint: false,
+});
+
 const DEFAULT_CONFIG_SNAPSHOT = {
   PLAYER: { ...PLAYER },
   TERRAIN_SPEED: { ...TERRAIN_SPEED },
@@ -231,6 +242,9 @@ export class FootZombieLab {
       (dx, dy) => this.player.applyLookDelta(dx, dy)
     );
     if (import.meta.env.DEV) window.__footLab = this; // Konsoldan inceleme / otomatik test için (yalnızca geliştirme)
+    this.playerDead = false;
+    this.currentScenario = 'broken-loop';
+    this._buildDeathPanel();
     this.bottles = new BottleSystem(this.scene, this.env);
     this.fireRings = new FireRingSystem(this.scene, this.env);
 
@@ -491,7 +505,53 @@ export class FootZombieLab {
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // Ölüm: can 0 olunca otomatik doldurma YOK — oyuncu düşer, zombiler bırakır,
+  // "ÖLDÜN" paneli çıkar; senaryo aynı ayarlarla yeniden başlatılabilir.
+  // (Ölümsüz test için "Hasarsızlık (God Mode)" anahtarı kullanılır.)
+  // ---------------------------------------------------------------------------
+  _buildDeathPanel() {
+    const host = this.ctx.canvasHost.parentElement || this.ctx.canvasHost;
+    this.deathPanel = document.createElement('div');
+    this.deathPanel.className = 'foot-death-panel hidden';
+    this.deathPanel.innerHTML = `
+      <div class="fdp-title">ÖLDÜN</div>
+      <div class="fdp-sub"></div>
+      <button type="button" class="lab-btn btn-alert fdp-retry">Tekrar Dene (Enter)</button>
+    `;
+    this.deathPanel.querySelector('.fdp-retry').addEventListener('click', () => this._retryScenario());
+    host.appendChild(this.deathPanel);
+  }
+
+  _killPlayer(cause) {
+    if (this.playerDead) return;
+    this.playerDead = true;
+    this.player.health = 0;
+    this.player.velX = 0;
+    this.player.velZ = 0;
+    if (this.fpLook) this.fpLook.release();
+    const scenBtn = document.querySelector(`[data-scen="${this.currentScenario}"]`);
+    const scenName = scenBtn ? scenBtn.textContent.trim() : this.currentScenario;
+    this.deathPanel.querySelector('.fdp-sub').textContent = `${cause ? cause.toUpperCase() + ' seni yakaladı. ' : ''}Senaryo: ${scenName}`;
+    this.deathPanel.classList.remove('hidden');
+    this.ctx.sound.playDamage();
+    this.cameraRig.shake(0.6, 0.35);
+  }
+
+  _setAlive() {
+    this.playerDead = false;
+    if (this.deathPanel) this.deathPanel.classList.add('hidden');
+    this.player.group.rotation.z = 0;
+  }
+
+  _retryScenario() {
+    this._loadScenario(this.currentScenario || 'broken-loop');
+    this.ctx.toast('Senaryo yeniden başladı (ayarların korundu).', 'restart');
+  }
+
   _loadScenario(scenarioId) {
+    this.currentScenario = scenarioId;
+    this._setAlive();
     this.zombies.clearAll();
     this.bottles.clearAll();
     this._spawnMapFireRing();
@@ -640,6 +700,7 @@ export class FootZombieLab {
   }
 
   _toggleVehicle() {
+    if (this.playerDead) return; // Ölüyken eylem yok
     this.ctx.sound.unlock();
     if (this.inVehicle) {
       this.vehicle.speed *= 0.2;
@@ -674,6 +735,7 @@ export class FootZombieLab {
    * Space tuşu: Araçta Sonik Korna, Yaya modunda Stamina tüketen Kaçınma / Zıplama (Dash/Dodge).
    */
   _triggerSpaceAction() {
+    if (this.playerDead) return; // Ölüyken eylem yok
     this.ctx.sound.unlock();
     if (this.inVehicle) {
       if (this.vehicle.pulseTimer > 0) return;
@@ -703,6 +765,7 @@ export class FootZombieLab {
    * [F] Özel Yetenek: Seçili moda göre Nişangâha Şişe At / Taunt / Ateş Çemberi uygular ve bekleme süresi başlatır.
    */
   _triggerFAbility() {
+    if (this.playerDead) return; // Ölüyken eylem yok
     if (this.inVehicle) {
       this.ctx.toast('[F] Özel yetenek yaya modundayken kullanılır.', 'bottle');
       return;
@@ -757,6 +820,7 @@ export class FootZombieLab {
   }
 
   _triggerTaunt() {
+    if (this.playerDead) return; // Ölüyken eylem yok
     if (this.inVehicle) {
       this.ctx.toast('Taunt yaya modundayken kullanılabilir.', 'taunt');
       return;
@@ -773,6 +837,7 @@ export class FootZombieLab {
   }
 
   _throwBottle(targetPos = null) {
+    if (this.playerDead) return; // Ölüyken eylem yok
     if (this.inVehicle) {
       this.ctx.toast('Şişe atmak için araçtan in (E).', 'bottle');
       return;
@@ -790,6 +855,7 @@ export class FootZombieLab {
   }
 
   _placeFireRing() {
+    if (this.playerDead) return; // Ölüyken eylem yok
     if (this.inVehicle) {
       this.ctx.toast('Ateş çemberini yaya modunda kurabilirsin.', 'fire');
       return;
@@ -819,6 +885,7 @@ export class FootZombieLab {
   }
 
   _useItem(type) {
+    if (this.playerDead) return; // Ölüyken eylem yok
     this.ctx.sound.unlock();
     if (this.inventory[type] <= 0) {
       this.ctx.toast('Bu malzemeden kalmadı.', 'horde');
@@ -889,6 +956,7 @@ export class FootZombieLab {
 
   mount() {
     this._initScene();
+    if (this.playerDead) this.deathPanel.classList.remove('hidden');
     this._renderInspector();
     this._updateKeyHints();
     this.cameraRig.initialized = false;
@@ -898,6 +966,7 @@ export class FootZombieLab {
     this.ctx.sound.updateEngine(0, false, false);
     this._clearOverlayTags();
     if (this.fpLook) this.fpLook.release(); // Başka bölüme geçerken imleci serbest bırak
+    if (this.deathPanel) this.deathPanel.classList.add('hidden'); // Diğer lab bölümlerinde görünmesin
   }
 
   reset() {
@@ -1145,9 +1214,13 @@ export class FootZombieLab {
     });
 
     document.getElementById('foot-btn-dmg25').addEventListener('click', () => {
+      if (this.playerDead) return;
       this.player.takeDamage(25);
-      if (this.player.health <= 0) this.player.health = 5;
       this.ctx.sound.playDamage();
+      if (this.player.health <= 0) {
+        this._killPlayer('Test hasarı');
+        return;
+      }
       this.ctx.toast(`-25 Hasar (Can: ${Math.round(this.player.health)} — Hız cezası arttı).`, 'health');
     });
     document.getElementById('foot-btn-heal25').addEventListener('click', () => {
@@ -1323,6 +1396,11 @@ export class FootZombieLab {
   }
 
   onKeyDown(code) {
+    if (this.playerDead) {
+      // Ölüyken yalnızca yeniden deneme (kamera değiştirmeye izin ver)
+      if (code === 'Enter' || code === 'NumpadEnter') this._retryScenario();
+      if (code !== 'KeyC') return;
+    }
     if (code === 'KeyE') this._toggleVehicle();
     else if (code === 'Space') this._triggerSpaceAction();
     else if (code === 'KeyF') this._triggerFAbility();
@@ -1356,7 +1434,7 @@ export class FootZombieLab {
   }
 
   onPointerDown(e) {
-    if (e.button !== 0 || this.inVehicle) return;
+    if (e.button !== 0 || this.inVehicle || this.playerDead) return;
     if (this.cameraMode === 'fp') {
       if (this.fpLook.handleDown()) return; // İlk tıklama imleci kilitler, şişe atmaz
       this._throwBottle();
@@ -1571,12 +1649,18 @@ export class FootZombieLab {
     this.vehicle.update(dt, input, this.inVehicle, this.colliders, this.perks, 0, elapsed);
     this.player.update(
       dt,
-      input,
+      this.playerDead ? NO_INPUT : input, // Ölüyken kıpırdamaz
       this.cameraMode === 'fp' ? 'fp' : 'top3p',
       this.colliders,
       this.vehicle,
       this.perks
     );
+    if (this.playerDead) {
+      // Yana devrilmiş beden
+      const g = this.player.group;
+      g.rotation.z += (Math.PI / 2 - g.rotation.z) * Math.min(1, dt * 6);
+      g.position.y += 0.3;
+    }
 
     if (!this.inVehicle && this.player.isMoving && (this.player.currentSurface === 'mud' || this.player.currentSurface === 'swamp')) {
       this._splashTimer -= dt;
@@ -1678,12 +1762,10 @@ export class FootZombieLab {
               this.ctx.toast('Araç bozuldu — yaya kaldın!', 'horde');
             }
           } else {
+            if (this.playerDead) return;
             this.player.takeDamage(dmg);
             this.ctx.toast(`${z.type.toUpperCase()} vurdu (-${dmg} Can)`, 'horde');
-            if (this.player.health <= 0) {
-              this.player.health = PLAYER.MAX_HEALTH;
-              this.ctx.toast('Can 0 oldu — Lab otomatik yeniledi.', 'health');
-            }
+            if (this.player.health <= 0) this._killPlayer(z.type);
           }
         },
       },
@@ -1694,7 +1776,7 @@ export class FootZombieLab {
         fireZones: this.fireRings.getActiveZones(),
         visionRange: ZOMBIE_AI.VISION_RANGE,
         visionFovDeg: ZOMBIE_AI.VISION_FOV_DEG,
-        ignorePlayer: this.ignorePlayer,
+        ignorePlayer: this.ignorePlayer || this.playerDead, // Ölü oyuncuyu kovalamazlar
         freezeAI: this.freezeAI,
       }
     );
