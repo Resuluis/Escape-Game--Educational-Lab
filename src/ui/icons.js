@@ -298,6 +298,31 @@ const SVG_PATHS = {
     <path d="M18 8.5C19.5 10.2 19.5 13.8 18 15.5" fill="none" stroke="currentColor" stroke-width="2.1"/>
     <path d="M20.5 6C22.8 9.2 22.8 14.8 20.5 18" fill="none" stroke="currentColor" stroke-width="2"/>
   `,
+  taunt: `
+    <polygon points="3,10 8,10 14,5.5 14,18.5 8,14 3,14" fill="currentColor"/>
+    <path d="M17 8.5L20 11.2V12.8L17 15.5" fill="none" stroke="currentColor" stroke-width="2.1"/>
+    <line x1="18.5" y1="5.5" x2="21.5" y2="7" stroke="currentColor" stroke-width="2"/>
+    <line x1="18.5" y1="18.5" x2="21.5" y2="17" stroke="currentColor" stroke-width="2"/>
+  `,
+  bottle: `
+    <rect x="9.8" y="3" width="4.4" height="3.2" fill="currentColor"/>
+    <path d="M9.8 6.5L7.5 10.2V20.5H16.5V10.2L14.2 6.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/>
+    <line x1="8" y1="14.5" x2="16" y2="14.5" stroke="currentColor" stroke-width="1.8"/>
+  `,
+  fire: `
+    <polygon points="12,2.5 17.5,10 15.2,10.5 19,16.5 15,21 9,21 5,16.5 8.8,10.5 6.5,10" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/>
+    <polygon points="12,11.5 15,16.5 12,20 9,16.5" fill="currentColor"/>
+  `,
+  stealth: `
+    <path d="M3 12C5.5 7.5 8.8 5.5 12 5.5C15.2 5.5 18.5 7.5 21 12C18.5 16.5 15.2 18.5 12 18.5C8.8 18.5 5.5 16.5 3 12Z" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="12" cy="12" r="2.2" fill="currentColor"/>
+    <line x1="4" y1="4" x2="20" y2="20" stroke="currentColor" stroke-width="2.1"/>
+  `,
+  dash: `
+    <polygon points="14,4 21,12 14,20 14,15 7,15 7,9 14,9" fill="currentColor"/>
+    <line x1="2.5" y1="9.5" x2="5" y2="9.5" stroke="currentColor" stroke-width="2"/>
+    <line x1="2" y1="14.5" x2="5" y2="14.5" stroke="currentColor" stroke-width="2"/>
+  `,
 };
 
 export function icon(name, size = 18, className = '') {

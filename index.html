@@ -94,6 +94,10 @@
                 <div class="meter-track"><div id="bar-stamina" class="meter-fill f-moss" style="width: 100%"></div></div>
                 <span id="val-stamina" class="meter-num">100</span>
               </div>
+              <div id="foot-status-strip" class="foot-status-strip hidden">
+                <span id="pill-stealth" class="foot-pill">SESLİ</span>
+                <span id="pill-surface" class="foot-pill">PATİKA</span>
+              </div>
             </div>
           </div>
         </div>
@@ -150,7 +154,7 @@
 
           <span class="dock-sep"></span>
 
-          <button id="btn-pulse" class="dock-action dock-teal" title="Araç Kornası (H) / İtme (Space)">
+          <button id="btn-pulse" class="dock-action dock-teal" title="Araç Kornası (H) / Kaçınma (Space)">
             <span id="ico-pulse" class="ico-slot"></span>
             <span class="dock-meta">
               <span id="pulse-label" class="dock-lbl">KORNA</span>
@@ -165,6 +169,34 @@
               <span class="dock-sub">E</span>
             </span>
           </button>
+
+          <span id="foot-dock-sep" class="dock-sep hidden"></span>
+
+          <div id="foot-dock-actions" class="dock-foot-group hidden">
+            <button id="btn-taunt" class="dock-action dock-ochre" title="Dikkat Çek / Taunt (T)">
+              <span id="ico-taunt" class="ico-slot"></span>
+              <span class="dock-meta">
+                <span class="dock-lbl">TAUNT</span>
+                <span id="taunt-cd" class="dock-sub">T</span>
+              </span>
+            </button>
+
+            <button id="btn-bottle" class="dock-action dock-teal" title="Şişe Fırlat: Dikkat Dağıt / Sersemlet (Q / Tık)">
+              <span id="ico-bottle" class="ico-slot"></span>
+              <span class="dock-meta">
+                <span class="dock-lbl">ŞİŞE</span>
+                <span id="cnt-bottle" class="dock-sub">5 · Q</span>
+              </span>
+            </button>
+
+            <button id="btn-firering" class="dock-action dock-alert" title="Güvenli Ateş Çemberi Kur (G)">
+              <span id="ico-firering" class="ico-slot"></span>
+              <span class="dock-meta">
+                <span class="dock-lbl">ATEŞ</span>
+                <span id="firering-cd" class="dock-sub">G</span>
+              </span>
+            </button>
+          </div>
         </div>
 
         <div class="radar-cluster">
@@ -261,11 +293,11 @@
 
         <div class="key-grid">
           <div class="key-item"><kbd>W A S D</kbd><span>Sürüş / Yürüyüş</span></div>
-          <div class="key-item"><kbd>SHIFT</kbd><span>Nitro Boost (Combo ile Dolar)</span></div>
-          <div class="key-item"><kbd>OKLAR / FARE</kbd><span>1. Kişi İç Bakış &amp; Aynalar</span></div>
-          <div class="key-item"><kbd>E / G</kbd><span>İn-Bin / Garaj (Durunca)</span></div>
-          <div class="key-item"><kbd>SPACE / H / C</kbd><span>Drift / Korna / Kamera</span></div>
-          <div class="key-item"><kbd>1 2 3 / P</kbd><span>Enerji-Tamir-Medkit / Durdur</span></div>
+          <div class="key-item"><kbd>SHIFT</kbd><span>Nitro (Araç) / Koşma (Yaya)</span></div>
+          <div class="key-item"><kbd>SPACE / H</kbd><span>Drift · Korna (Araç) / Kaçınma (Yaya)</span></div>
+          <div class="key-item"><kbd>E / G</kbd><span>İn-Bin / Garaj (Araç) · Ateş (Yaya)</span></div>
+          <div class="key-item"><kbd>F / T / Q</kbd><span>Etkileşim-Yetenek / Taunt / Şişe</span></div>
+          <div class="key-item"><kbd>C / 1 2 3</kbd><span>1./3. Kişi Kamera / Eşyalar</span></div>
         </div>
 
         <div class="field-note">
@@ -283,9 +315,9 @@
             <span id="ico-start-garage" class="ico-slot"></span>
             <span>GARAJ</span>
           </button>
-          <a href="./lab.html#vehicle" class="cta-btn cta-secondary lab-entry-cta" title="Araç &amp; Geliştirme Labı">
+          <a href="./lab.html" class="cta-btn cta-secondary lab-entry-cta" title="Geliştirme Atölyesi &amp; Test Labları">
             <span id="ico-lab-entry" class="ico-slot"></span>
-            <span>ARAÇ LABI</span>
+            <span>ATÖLYE / LAB</span>
           </a>
         </div>
       </div>

@@ -355,6 +355,18 @@ body.lab-body {
   background: var(--alert);
   color: #fff;
 }
+.z-state-tag.st-howl {
+  background: #9333ea;
+  color: #fff;
+}
+.z-state-tag.st-investigate {
+  background: #0284c7;
+  color: #fff;
+}
+.z-state-tag.st-wait_fire {
+  background: #ea580c;
+  color: #fff;
+}
 .z-state-tag.st-stagger {
   background: var(--ochre);
   color: #fff;
@@ -366,6 +378,78 @@ body.lab-body {
 .z-state-tag.st-ko {
   background: var(--slate-dark);
   color: var(--paper);
+}
+/* Ek zombi AI durumları (arama / ateşte bekleme) */
+.z-state-tag.st-search {
+  background: #a78bfa;
+  color: #fff;
+}
+.z-state-tag.st-investigate {
+  background: #38bdf8;
+  color: var(--ink);
+}
+.z-state-tag.st-blocked,
+.z-state-tag.st-patrol {
+  background: #fb923c;
+  color: var(--ink);
+}
+
+.lab-zone-tag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 7px;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  background: rgba(37, 45, 38, 0.86);
+  color: var(--paper);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+.speed-breakdown {
+  background: var(--paper-alt);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.speed-eq {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.speed-pill {
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: var(--paper);
+  border: 1px solid var(--paper-deep);
+}
+
+.speed-pill.final {
+  background: var(--pine);
+  color: #fff;
+  border-color: var(--ink);
+  font-weight: 900;
+}
+
+.hud-chip.accent-stealth {
+  background: #dcfce7;
+  border-color: var(--pine-deep);
+}
+.hud-chip.accent-stealth .chip-val {
+  color: var(--pine-deep);
 }
 
 /* ==========================================================================
@@ -1111,4 +1195,40 @@ body.lab-body {
     border-left: none;
     border-top: 2.5px solid var(--ink);
   }
+}
+
+/* Yaya labı: ölüm paneli (can 0 → otomatik doldurma yok) */
+.foot-death-panel {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 240px;
+  padding: 18px 22px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: 0 4px 0 var(--ink);
+  text-align: center;
+  pointer-events: auto;
+}
+.foot-death-panel.hidden {
+  display: none;
+}
+.foot-death-panel .fdp-title {
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: var(--alert);
+}
+.foot-death-panel .fdp-sub {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.8;
 }

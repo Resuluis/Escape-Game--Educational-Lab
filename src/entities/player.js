@@ -1,18 +1,63 @@
 import * as THREE from 'three';
-import { PLAYER, WORLD } from '../config.js';
-import { getRoadCenterX, getTerrainHeight } from '../world/terrain.js';
+import { BOTTLE, FIRE_RING, PLAYER, TERRAIN_SPEED, WORLD } from '../config.js';
+import { getRoadCenterX, getSurfaceInfo, getTerrainHeight } from '../world/terrain.js';
+import { SpeedModifierSystem } from '../systems/speedModifier.js';
 import { testCircleVsVehicleOBB } from './vehicle.js';
 
+// (vx, vz) hızını (tx, tz) hedefine en fazla maxDelta kadar yaklaştırır — yönden bağımsız ivme
+function moveTowards2D(vx, vz, tx, tz, maxDelta) {
+  const dx = tx - vx;
+  const dz = tz - vz;
+  const d = Math.hypot(dx, dz);
+  if (d <= maxDelta || d < 1e-6) return [tx, tz];
+  return [vx + (dx / d) * maxDelta, vz + (dz / d) * maxDelta];
+}
+
+/**
+ * Yaya Oyuncu Karakteri
+ *
+ * Desteklenen sistemler:
+ * - WASD hareket + Fare (Mouse) ile bakış/nişangâh kontrolü (Top-Down/TPS/FPS)
+ * - Space tuşu ile Stamina tüketen Hızlı Kaçınma / Zıplama (Dash/Dodge)
+ * - Ortak Hız Hesaplama Sistemi (SpeedModifierSystem): sprint, arazi ve can cezası çarpanları
+ * - %0 - %100 Stamina ve %0'da tükenme kilidi
+ * - Hareketsizlik / Sessizlik (Stealth) sayacı ve Taunt / Şişe / Ateş / [F] bekleme süreleri
+ */
 export class PlayerCharacter {
   constructor(scene, env = null) {
     this.scene = scene;
-    this.env = env; // Optional environment override for Workshop/Lab arenas
+    this.env = env;
     this.group = new THREE.Group();
     this.position = new THREE.Vector3();
     this.yaw = 0;
+    this.lookPitch = 0;
+    this.aimWorldPos = null;
+
     this.health = PLAYER.MAX_HEALTH;
     this.stamina = PLAYER.MAX_STAMINA;
+    this.staminaExhausted = false;
+
+    // Kaçınma / Zıplama (Dash/Dodge) durumu
+    this.dashTimer = 0;
+    this.dashDuration = PLAYER.DASH_DURATION;
+    this.dashCooldown = 0;
+    this.dashDirX = 0;
+    this.dashDirZ = -1;
+
+    // Aksiyon ve gizlilik durumları
     this.shoveTimer = 0;
+    this.tauntCooldown = 0;
+    this.tauntTimer = 0;
+    this.bottleCooldown = 0;
+    this.bottleAmmo = BOTTLE.MAX_AMMO;
+    this.fireRingCooldown = 0;
+    this.fAbilityCooldown = 0;
+    this.throwAnimTimer = 0;
+
+    this.stillTimer = 0;
+    this.isSilent = false;
+    this.noiseRadius = 0;
+
     this.walkCycle = 0;
     this.isMoving = false;
     this.isSprinting = false;
@@ -20,6 +65,20 @@ export class PlayerCharacter {
     this.repairAnimActive = false;
     this.repairAnimClock = 0;
     this.carriedPartMesh = null;
+
+    // Zemin & ortak hız değiştirici durumu
+    this.currentSurface = 'trail';
+    this.currentTerrainMult = 1.0;
+    this.currentHealthMult = 1.0;
+    this.currentSpeed = 0;
+    this.maxMoveSpeed = PLAYER.WALK_SPEED;
+    this.speedSystem = new SpeedModifierSystem(PLAYER.WALK_SPEED, { minSpeed: 0.6, maxSpeed: 30 });
+
+    // İvme (inertia) için anlık hız vektörü & yorgunluk duruşu zamanlayıcısı
+    this.velX = 0;
+    this.velZ = 0;
+    this.currentMud = 0; // 0–1 çamur yoğunluğu (çamurda kayma için)
+    this.breathTime = 0;
 
     this._buildMesh();
     this.carryPivot = new THREE.Group();
@@ -29,8 +88,16 @@ export class PlayerCharacter {
     scene.add(this.group);
   }
 
+  get isDashing() {
+    return this.dashTimer > 0;
+  }
+
   _getTerrainHeight(x, z) {
     return this.env && this.env.getTerrainHeight ? this.env.getTerrainHeight(x, z) : getTerrainHeight(x, z);
+  }
+
+  _getSurfaceInfo(x, z) {
+    return this.env && this.env.getSurfaceInfo ? this.env.getSurfaceInfo(x, z) : getSurfaceInfo(x, z);
   }
 
   _clampPosition() {
@@ -49,7 +116,7 @@ export class PlayerCharacter {
 
   _buildMesh() {
     const jacketMat = new THREE.MeshStandardMaterial({
-      color: 0xe84a43, // Vibrant coral-red explorer jacket so player pops against green forest!
+      color: 0xe84a43,
       roughness: 0.72,
       flatShading: true,
     });
@@ -66,9 +133,9 @@ export class PlayerCharacter {
       emissiveIntensity: 1.4,
       flatShading: true,
     });
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111827, flatShading: true });
+    this.packLightMat = glowMat;
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
 
-    // Legs
     this.legL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.64, 0.26), pantsMat);
     this.legL.position.set(-0.15, 0.32, 0);
     this.legL.castShadow = true;
@@ -102,7 +169,6 @@ export class PlayerCharacter {
     packLight.position.set(0, 1.12, 0.42);
     this.group.add(packLight);
 
-    // Arms
     this.armL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.58, 0.22), jacketMat);
     this.armL.position.set(-0.42, 0.94, 0);
     this.armL.castShadow = true;
@@ -134,9 +200,48 @@ export class PlayerCharacter {
     this.group.add(this.headGroup);
   }
 
+  resetState() {
+    this.health = PLAYER.MAX_HEALTH;
+    this.stamina = PLAYER.MAX_STAMINA;
+    this.staminaExhausted = false;
+    this.lookPitch = 0;
+    this.aimWorldPos = null;
+    this.dashTimer = 0;
+    this.dashCooldown = 0;
+    this.shoveTimer = 0;
+    this.tauntCooldown = 0;
+    this.tauntTimer = 0;
+    this.bottleCooldown = 0;
+    this.bottleAmmo = BOTTLE.MAX_AMMO;
+    this.fireRingCooldown = 0;
+    this.fAbilityCooldown = 0;
+    this.throwAnimTimer = 0;
+    this.stillTimer = 0;
+    this.isSilent = false;
+    this.noiseRadius = 0;
+    this.walkCycle = 0;
+    this.isMoving = false;
+    this.isSprinting = false;
+    this.hitFlashTimer = 0;
+    this.currentSurface = 'trail';
+    this.currentTerrainMult = 1.0;
+    this.currentHealthMult = 1.0;
+    this.currentSpeed = 0;
+    this.velX = 0;
+    this.velZ = 0;
+    this.speedSystem.clear();
+  }
+
   spawnAt(pos, yaw) {
     this.position.copy(pos);
     this.yaw = yaw;
+    this.lookPitch = 0;
+    this.stillTimer = 0;
+    this.isSilent = false;
+    this.dashTimer = 0;
+    this.velX = 0;
+    this.velZ = 0;
+    this.currentSpeed = 0;
     this.group.position.copy(pos);
     this.group.rotation.y = yaw;
     this.group.visible = true;
@@ -147,6 +252,13 @@ export class PlayerCharacter {
     this.isMoving = false;
     this.isSprinting = false;
     this.repairAnimActive = false;
+    this.dashTimer = 0;
+    this.stillTimer = 0;
+    this.isSilent = false;
+    this.noiseRadius = 0;
+    this.currentSpeed = 0;
+    this.velX = 0;
+    this.velZ = 0;
   }
 
   setCarriedPart(meshOrNull) {
@@ -177,11 +289,191 @@ export class PlayerCharacter {
     this.hitFlashTimer = 0.24;
   }
 
+  setAimWorldPos(pos) {
+    if (!pos) {
+      this.aimWorldPos = null;
+      return;
+    }
+    if (!this.aimWorldPos) this.aimWorldPos = new THREE.Vector3();
+    this.aimWorldPos.copy(pos);
+  }
+
+  applyLookDelta(deltaX, deltaY = 0) {
+    this.yaw -= deltaX * 0.0042;
+    this.lookPitch = THREE.MathUtils.clamp(this.lookPitch - deltaY * 0.0025, -0.45, 0.45);
+  }
+
+  breakStealth() {
+    this.stillTimer = 0;
+    this.isSilent = false;
+  }
+
+  /**
+   * Space tuşu ile Stamina tüketen Hızlı Kaçınma / Zıplama (Dash/Dodge) tetikler.
+   */
+  triggerDash(input = null, cameraMode = 'top3p') {
+    if (!this.group.visible) return { ok: false, reason: 'hidden' };
+    if (this.dashTimer > 0 || this.dashCooldown > 0) return { ok: false, reason: 'cooldown' };
+    const cost = Math.max(0, PLAYER.DASH_STAMINA_COST);
+    if (this.staminaExhausted || this.stamina < cost) {
+      return { ok: false, reason: 'no_stamina' };
+    }
+
+    const { moveX, moveZ, len } = this._computeMoveVector(input, cameraMode);
+    if (len > 0.01) {
+      this.dashDirX = moveX / len;
+      this.dashDirZ = moveZ / len;
+    } else {
+      this.dashDirX = -Math.sin(this.yaw);
+      this.dashDirZ = -Math.cos(this.yaw);
+    }
+
+    this.stamina = Math.max(0, this.stamina - cost);
+    if (this.stamina <= 0) {
+      this.stamina = 0;
+      this.staminaExhausted = true;
+    }
+
+    this.dashDuration = Math.max(0.08, PLAYER.DASH_DURATION);
+    this.dashTimer = this.dashDuration;
+    this.dashCooldown = PLAYER.DASH_COOLDOWN;
+    this.breakStealth();
+    return { ok: true };
+  }
+
+  /**
+   * [F] Özel yetenek bekleme süresini tüketir.
+   */
+  consumeFAbilityCooldown(cooldown = PLAYER.F_ABILITY_COOLDOWN) {
+    if (!this.group.visible || this.fAbilityCooldown > 0) return false;
+    this.fAbilityCooldown = Math.max(0.1, cooldown);
+    return true;
+  }
+
+  triggerTaunt() {
+    if (!this.group.visible || this.tauntCooldown > 0) return false;
+    this.tauntCooldown = PLAYER.TAUNT_COOLDOWN;
+    this.tauntTimer = PLAYER.TAUNT_DURATION;
+    this.breakStealth();
+    return true;
+  }
+
+  consumeBottle(unlimited = false) {
+    if (!this.group.visible || this.bottleCooldown > 0) return false;
+    if (!unlimited && this.bottleAmmo <= 0) return false;
+    if (!unlimited) this.bottleAmmo = Math.max(0, this.bottleAmmo - 1);
+    this.bottleCooldown = BOTTLE.THROW_COOLDOWN;
+    this.throwAnimTimer = 0.26;
+    return true;
+  }
+
+  consumeFireRingCooldown() {
+    if (!this.group.visible || this.fireRingCooldown > 0) return false;
+    this.fireRingCooldown = FIRE_RING.COOLDOWN;
+    return true;
+  }
+
+  _computeMoveVector(input, cameraMode) {
+    let moveX = 0;
+    let moveZ = 0;
+    if (!input) return { moveX: 0, moveZ: 0, len: 0 };
+
+    if (cameraMode === 'fp') {
+      // FPS modunda W/S ileri-geri, A/D sağa-sola yan adım (strafe)
+      let fwd = 0;
+      let strafe = 0;
+      if (input.forward) fwd += 1;
+      if (input.backward) fwd -= 1;
+      if (input.right) strafe += 1;
+      if (input.left) strafe -= 1;
+      const fwdX = -Math.sin(this.yaw);
+      const fwdZ = -Math.cos(this.yaw);
+      const rightX = Math.cos(this.yaw);
+      const rightZ = -Math.sin(this.yaw);
+      moveX = fwdX * fwd + rightX * strafe;
+      moveZ = fwdZ * fwd + rightZ * strafe;
+    } else {
+      // Top-Down / TPS modunda dünya/ekran ekseninde WASD
+      if (input.forward) moveZ -= 1;
+      if (input.backward) moveZ += 1;
+      if (input.left) moveX -= 1;
+      if (input.right) moveX += 1;
+    }
+
+    return { moveX, moveZ, len: Math.hypot(moveX, moveZ) };
+  }
+
+  _syncSpeedModifiers(isSprinting) {
+    this.speedSystem.setBaseSpeed(PLAYER.WALK_SPEED);
+
+    const sprintMult =
+      isSprinting && PLAYER.WALK_SPEED > 0 ? PLAYER.SPRINT_SPEED / PLAYER.WALK_SPEED : 1.0;
+    this.speedSystem.setModifier('sprint', {
+      label: isSprinting ? 'Koşma (Sprint)' : 'Yürüme',
+      type: 'mul',
+      value: sprintMult,
+      order: 1,
+    });
+
+    const surf = this._getSurfaceInfo(this.position.x, this.position.z);
+    const surfaceKey = surf && surf.surface ? surf.surface : 'trail';
+    let terrainMult =
+      TERRAIN_SPEED[surfaceKey] !== undefined
+        ? TERRAIN_SPEED[surfaceKey]
+        : surf && surf.speedMult !== undefined
+          ? surf.speedMult
+          : 1.0;
+    this.currentMud = surf && surf.mud ? THREE.MathUtils.clamp(surf.mud, 0, 1) : 0;
+    if (PLAYER.SMOOTH_TERRAIN && surf) {
+      // Yumuşak geçiş: çamur/kayalık yoğunluğu (0–1) biliniyorsa kenarlarda kademeli yavaşla.
+      // Zeminin kendi türü (yol dışı, yüksek ot, bataklık) ile yoğunluk çarpanlarından en yavaşı kazanır.
+      const lerp = THREE.MathUtils.lerp;
+      const mudMult = lerp(1, TERRAIN_SPEED.mud, this.currentMud);
+      const rockyMult = lerp(1, TERRAIN_SPEED.rocky, THREE.MathUtils.clamp(surf.rocky || 0, 0, 1));
+      const groundMult =
+        surfaceKey === 'mud' || surfaceKey === 'rocky' ? 1 : TERRAIN_SPEED[surfaceKey] ?? terrainMult;
+      terrainMult = Math.min(groundMult, mudMult, rockyMult);
+    }
+    this.currentSurface = surfaceKey;
+    this.currentTerrainMult = terrainMult;
+    this.speedSystem.setModifier('terrain', {
+      label: `Zemin (${surfaceKey})`,
+      type: 'mul',
+      value: terrainMult,
+      order: 2,
+    });
+
+    const hpRatio = THREE.MathUtils.clamp(this.health / Math.max(1, PLAYER.MAX_HEALTH), 0, 1);
+    const minHpMult = THREE.MathUtils.clamp(PLAYER.MIN_HEALTH_SPEED_MULT, 0.2, 1.0);
+    const healthMult = THREE.MathUtils.lerp(minHpMult, 1.0, hpRatio);
+    this.currentHealthMult = healthMult;
+    this.speedSystem.setModifier('health', {
+      label: `Can (%${Math.round(hpRatio * 100)})`,
+      type: 'mul',
+      value: healthMult,
+      order: 3,
+    });
+
+    // Stamina tükenmişken (koşu kilitliyken) yorgun yürüyüş
+    this.speedSystem.setModifier('exhaust', {
+      label: 'Yorgunluk',
+      type: 'mul',
+      value: this.staminaExhausted ? PLAYER.EXHAUST_SPEED_MULT : 1.0,
+      order: 4,
+    });
+
+    this.maxMoveSpeed = this.speedSystem.computeSpeed();
+  }
+
+  getSpeedBreakdown() {
+    return this.speedSystem.getBreakdown();
+  }
+
   getFirstPersonPose() {
     const eye = new THREE.Vector3(this.position.x, this.position.y + 1.62, this.position.z);
     const look = new THREE.Vector3(
       this.position.x - Math.sin(this.yaw) * 12,
-      this.position.y + 1.5,
+      this.position.y + 1.56 + Math.sin(this.lookPitch) * 6,
       this.position.z - Math.cos(this.yaw) * 12
     );
     return { eye, look };
@@ -189,74 +481,139 @@ export class PlayerCharacter {
 
   update(dt, input, cameraMode, colliders, vehicle, perks) {
     if (this.shoveTimer > 0) this.shoveTimer = Math.max(0, this.shoveTimer - dt);
+    if (this.tauntCooldown > 0) this.tauntCooldown = Math.max(0, this.tauntCooldown - dt);
+    if (this.tauntTimer > 0) this.tauntTimer = Math.max(0, this.tauntTimer - dt);
+    if (this.bottleCooldown > 0) this.bottleCooldown = Math.max(0, this.bottleCooldown - dt);
+    if (this.fireRingCooldown > 0) this.fireRingCooldown = Math.max(0, this.fireRingCooldown - dt);
+    if (this.fAbilityCooldown > 0) this.fAbilityCooldown = Math.max(0, this.fAbilityCooldown - dt);
+    if (this.throwAnimTimer > 0) this.throwAnimTimer = Math.max(0, this.throwAnimTimer - dt);
+    if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
 
-    // Medic passive regeneration!
-    if (perks.has('medic') && this.health < PLAYER.MAX_HEALTH && this.health > 0) {
+    if (perks && perks.has('medic') && this.health < PLAYER.MAX_HEALTH && this.health > 0) {
       this.health = Math.min(PLAYER.MAX_HEALTH, this.health + 2.5 * dt);
     }
 
     if (!this.group.visible) {
-      this.stamina = Math.min(PLAYER.MAX_STAMINA, this.stamina + PLAYER.STAMINA_REGEN * dt);
+      this.stamina = Math.min(PLAYER.MAX_STAMINA, this.stamina + PLAYER.STAMINA_REGEN_IDLE * dt);
+      if (this.staminaExhausted && this.stamina >= PLAYER.STAMINA_EXHAUST_RECOVER_THRESHOLD) {
+        this.staminaExhausted = false;
+      }
+      this._syncSpeedModifiers(false);
+      this.currentSpeed = 0;
       return;
     }
 
-    let moveX = 0;
-    let moveZ = 0;
+    const { moveX, moveZ, len } = this._computeMoveVector(input, cameraMode);
+    this.isMoving = len > 0.01 || this.dashTimer > 0;
 
-    if (cameraMode === 'fp') {
-      // Intuitive tank/FP steering when in 1st-person mode on foot
-      if (input.left) this.yaw += 2.35 * dt;
-      if (input.right) this.yaw -= 2.35 * dt;
-      let fwd = 0;
-      if (input.forward) fwd += 1;
-      if (input.backward) fwd -= 1;
-      moveX = -Math.sin(this.yaw) * fwd;
-      moveZ = -Math.cos(this.yaw) * fwd;
-    } else {
-      // Crisp 3rd-person world-aligned movement (W goes up valley toward -Z)
-      if (input.forward) moveZ -= 1;
-      if (input.backward) moveZ += 1;
-      if (input.left) moveX -= 1;
-      if (input.right) moveX += 1;
-    }
-
-    const len = Math.hypot(moveX, moveZ);
-    this.isMoving = len > 0.01;
-
-    const wantsSprint = input.sprint && this.isMoving && this.stamina > 4;
+    // --- STAMINA (%0 - %100 ve Tükenme Kilidi) ---
+    const canSprint = !this.staminaExhausted && this.stamina > 0;
+    const wantsSprint = !!(input && input.sprint && len > 0.01 && canSprint && this.dashTimer <= 0);
     this.isSprinting = wantsSprint;
+
     if (wantsSprint) {
-      const drain = perks.has('medic') ? PLAYER.STAMINA_DRAIN * 0.72 : PLAYER.STAMINA_DRAIN;
+      const drain = perks && perks.has('medic') ? PLAYER.STAMINA_DRAIN * 0.72 : PLAYER.STAMINA_DRAIN;
       this.stamina = Math.max(0, this.stamina - drain * dt);
-    } else {
-      const regen = perks.has('medic') ? PLAYER.STAMINA_REGEN * 1.45 : PLAYER.STAMINA_REGEN;
+      if (this.stamina <= 0) {
+        this.stamina = 0;
+        this.staminaExhausted = true;
+        this.isSprinting = false;
+      }
+    } else if (this.dashTimer <= 0) {
+      const baseRegen = len > 0.01 ? PLAYER.STAMINA_REGEN_WALK : PLAYER.STAMINA_REGEN_IDLE;
+      const regen = perks && perks.has('medic') ? baseRegen * 1.45 : baseRegen;
       this.stamina = Math.min(PLAYER.MAX_STAMINA, this.stamina + regen * dt);
+      if (this.staminaExhausted && this.stamina >= PLAYER.STAMINA_EXHAUST_RECOVER_THRESHOLD) {
+        this.staminaExhausted = false;
+      }
     }
 
-    if (this.isMoving) {
-      moveX /= len;
-      moveZ /= len;
-      const speed = wantsSprint ? PLAYER.SPRINT_SPEED : PLAYER.WALK_SPEED;
-      this.position.x += moveX * speed * dt;
-      this.position.z += moveZ * speed * dt;
+    // --- ORTAK HIZ HESAPLAMA SİSTEMİ ---
+    this._syncSpeedModifiers(this.isSprinting);
 
-      if (cameraMode !== 'fp') {
-        const targetYaw = Math.atan2(-moveX, -moveZ);
+    let dashLift = 0;
+    if (this.dashTimer > 0) {
+      this.dashTimer = Math.max(0, this.dashTimer - dt);
+      const progress = 1 - this.dashTimer / Math.max(0.01, this.dashDuration);
+      dashLift = Math.sin(progress * Math.PI) * PLAYER.DASH_JUMP_HEIGHT;
+      this.currentSpeed = PLAYER.DASH_SPEED;
+      this.position.x += this.dashDirX * PLAYER.DASH_SPEED * dt;
+      this.position.z += this.dashDirZ * PLAYER.DASH_SPEED * dt;
+      // Kaçınma bitince hamle yönünde normal hızla devam etsin (ani durma olmasın)
+      this.velX = this.dashDirX * this.maxMoveSpeed;
+      this.velZ = this.dashDirZ * this.maxMoveSpeed;
+    } else {
+      // Hedef hız: ortak hız sisteminden gelen maxMoveSpeed × giriş yönü
+      const targetVX = len > 0.01 ? (moveX / len) * this.maxMoveSpeed : 0;
+      const targetVZ = len > 0.01 ? (moveZ / len) * this.maxMoveSpeed : 0;
+      if (PLAYER.USE_INERTIA) {
+        // İvme: çamurda zemin kaygan → hem hızlanma hem durma gecikir
+        const grip = THREE.MathUtils.lerp(1, 0.55, this.currentMud);
+        const rate = (len > 0.01 ? PLAYER.ACCEL : PLAYER.DECEL) * grip;
+        [this.velX, this.velZ] = moveTowards2D(this.velX, this.velZ, targetVX, targetVZ, rate * dt);
+      } else {
+        this.velX = targetVX;
+        this.velZ = targetVZ;
+      }
+      this.position.x += this.velX * dt;
+      this.position.z += this.velZ * dt;
+      this.currentSpeed = Math.hypot(this.velX, this.velZ);
+
+      if (this.currentSpeed > 0.4) {
+        this.isMoving = true; // Kayarak dururken de adım sesi var
+        const animSpeedScale = THREE.MathUtils.clamp(this.currentSpeed / Math.max(1, PLAYER.WALK_SPEED), 0.45, 1.8);
+        this.walkCycle += dt * 10 * animSpeedScale;
+      } else {
+        this.walkCycle = 0;
+      }
+    }
+
+    // --- FARE (MOUSE) İLE BAKIŞ YÖNÜ / NİŞANGÂH KONTROLÜ ---
+    if (cameraMode !== 'fp') {
+      if (this.aimWorldPos) {
+        const adx = this.aimWorldPos.x - this.position.x;
+        const adz = this.aimWorldPos.z - this.position.z;
+        if (Math.hypot(adx, adz) > 0.2) {
+          const targetYaw = Math.atan2(-adx, -adz);
+          let diff = targetYaw - this.yaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          this.yaw += diff * Math.min(1, dt * 22);
+        }
+      } else if (len > 0.01) {
+        const targetYaw = Math.atan2(-(moveX / len), -(moveZ / len));
         let diff = targetYaw - this.yaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         this.yaw += diff * Math.min(1, dt * 12);
       }
-
-      this.walkCycle += dt * (wantsSprint ? 15 : 10);
-    } else {
-      this.walkCycle = 0;
     }
 
-    // Clamp to valley or lab arena bounds
+    // --- SESSİZLİK / İZ KAYBETTİRME ---
+    if (this.isMoving || this.tauntTimer > 0) {
+      this.stillTimer = 0;
+      this.isSilent = false;
+    } else {
+      this.stillTimer += dt;
+      this.isSilent = this.stillTimer >= PLAYER.STILLNESS_SILENCE_DELAY;
+    }
+
+    if (this.tauntTimer > 0) {
+      this.noiseRadius = PLAYER.TAUNT_RADIUS;
+    } else if (this.isSilent) {
+      this.noiseRadius = 0;
+    } else if (this.dashTimer > 0) {
+      this.noiseRadius = PLAYER.WALK_NOISE_RADIUS * 1.15;
+    } else if (this.isSprinting) {
+      this.noiseRadius = PLAYER.SPRINT_NOISE_RADIUS;
+    } else if (len > 0.01) {
+      this.noiseRadius = PLAYER.WALK_NOISE_RADIUS;
+    } else {
+      this.noiseRadius = PLAYER.IDLE_NOISE_RADIUS;
+    }
+
     this._clampPosition();
 
-    // Collisions with props & parked vehicle
     const pRadius = 0.58;
     for (let i = 0; i < colliders.length; i++) {
       const c = colliders[i];
@@ -274,7 +631,6 @@ export class PlayerCharacter {
       }
     }
 
-    // Exact OBB collision against parked vehicle (snug around doors, hood & tailgate — zero clipping!)
     if (vehicle) {
       const carHit = testCircleVsVehicleOBB(
         this.position.x,
@@ -293,33 +649,72 @@ export class PlayerCharacter {
     }
 
     this.position.y = this._getTerrainHeight(this.position.x, this.position.z);
-    this.group.position.copy(this.position);
+    this.group.position.set(this.position.x, this.position.y + dashLift, this.position.z);
     this.group.rotation.y = this.yaw;
 
-    // Hide own head/body in 1st person so camera doesn't clip inside head
     this.headGroup.visible = cameraMode !== 'fp';
     this.torso.visible = cameraMode !== 'fp';
 
-    // Cartoon swing animation + carrying / repair animation
-    const swing = this.isMoving ? Math.sin(this.walkCycle) * 0.62 : 0;
-    this.legL.rotation.x = swing;
-    this.legR.rotation.x = -swing;
+    if (this.tauntTimer > 0) {
+      this.packLightMat.color.setHex(0xf97316);
+      this.packLightMat.emissive.setHex(0xea580c);
+      this.packLightMat.emissiveIntensity = 1.8;
+    } else if (this.isSilent) {
+      this.packLightMat.color.setHex(0x4ade80);
+      this.packLightMat.emissive.setHex(0x16a34a);
+      this.packLightMat.emissiveIntensity = 0.45;
+    } else {
+      this.packLightMat.color.setHex(0x38f2ff);
+      this.packLightMat.emissive.setHex(0x22d3ee);
+      this.packLightMat.emissiveIntensity = 1.4;
+    }
+
     if (this.repairAnimActive) {
       this.repairAnimClock += 0.16;
+      this.legL.rotation.x = 0;
+      this.legR.rotation.x = 0;
       this.torso.rotation.x = 0.36;
       this.headGroup.rotation.x = 0.22;
       this.armL.rotation.x = 0.72 + Math.sin(this.repairAnimClock * 1.4) * 0.18;
       this.armR.rotation.x = 0.85 + Math.sin(this.repairAnimClock * 2.5) * 0.55;
-    } else if (this.carriedPartMesh) {
-      this.torso.rotation.x = 0.08;
+    } else if (this.dashTimer > 0) {
       this.headGroup.rotation.x = 0;
-      this.armL.rotation.x = 1.15;
-      this.armR.rotation.x = 1.15;
+      this.torso.rotation.x = -0.32;
+      this.legL.rotation.x = 0.55;
+      this.legR.rotation.x = -0.65;
+      this.armL.rotation.x = 0.55;
+      this.armR.rotation.x = 0.55;
     } else {
-      this.torso.rotation.x = 0;
       this.headGroup.rotation.x = 0;
-      this.armL.rotation.x = -swing * 0.85;
-      this.armR.rotation.x = swing * 0.85;
+      // Duruş: koşarken öne eğil, stamina tükenince kambur & nefes nefese
+      this.breathTime += dt;
+      let leanTarget = this.carriedPartMesh ? 0.08 : 0;
+      if (this.staminaExhausted) leanTarget = -0.3 + Math.sin(this.breathTime * 9) * 0.04;
+      else if (this.isSprinting && !this.carriedPartMesh) leanTarget = -0.15;
+      this.torso.rotation.x += (leanTarget - this.torso.rotation.x) * Math.min(1, dt * 10);
+
+      const swing = this.currentSpeed > 0.4 ? Math.sin(this.walkCycle) * 0.62 : 0;
+      const armAmp = this.staminaExhausted ? 0.35 : 0.85; // Yorgunken kollar sarkık
+      this.legL.rotation.x = swing;
+      this.legR.rotation.x = -swing;
+      if (this.carriedPartMesh) {
+        this.armL.rotation.x = 1.15;
+        this.armR.rotation.x = 1.15;
+      } else {
+        this.armL.rotation.x = -swing * armAmp;
+        this.armR.rotation.x = swing * armAmp;
+      }
+    }
+    this.headGroup.position.z = this.torso.rotation.x * 0.35;
+    this.headGroup.position.y = 1.54 + this.torso.rotation.x * 0.12;
+
+    if (!this.repairAnimActive && !this.carriedPartMesh) {
+      if (this.throwAnimTimer > 0) {
+        this.armR.rotation.x = -Math.PI * 0.72 * (this.throwAnimTimer / 0.26);
+      } else if (this.tauntTimer > PLAYER.TAUNT_DURATION - 0.55) {
+        this.armL.rotation.x = -2.2;
+        this.armR.rotation.x = -2.2;
+      }
     }
 
     if (this.hitFlashTimer > 0) {
