@@ -171,6 +171,80 @@ export class ParticleSystem {
     });
   }
 
+  // Şişe kırılması cam parçacıkları
+  spawnGlassShatter(pos, count = 8) {
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0x7dd3fc : 0xe0f2fe,
+        transparent: true,
+        opacity: 0.95,
+      });
+      const mesh = new THREE.Mesh(this.starGeo, mat);
+      mesh.position.set(pos.x, Math.max(0.25, pos.y + 0.35), pos.z);
+      mesh.scale.setScalar(0.5 + Math.random() * 0.45);
+      this.scene.add(mesh);
+
+      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.5;
+      const spd = 2.8 + Math.random() * 3.4;
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(Math.cos(angle) * spd, 3.2 + Math.random() * 2.4, Math.sin(angle) * spd),
+        life: 0.52,
+        maxLife: 0.52,
+        grow: -0.45,
+        spin: 11.0,
+        gravity: 13.5,
+      });
+    }
+  }
+
+  // Ateş çemberi yükselen sıcak kıvılcımlar
+  spawnEmber(pos) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: Math.random() < 0.5 ? 0xfb923c : 0xfde047,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const mesh = new THREE.Mesh(this.starGeo, mat);
+    mesh.position.set(pos.x + (Math.random() - 0.5) * 0.35, pos.y, pos.z + (Math.random() - 0.5) * 0.35);
+    mesh.scale.setScalar(0.35 + Math.random() * 0.25);
+    this.scene.add(mesh);
+
+    this.particles.push({
+      mesh,
+      vel: new THREE.Vector3((Math.random() - 0.5) * 0.65, 1.8 + Math.random() * 1.4, (Math.random() - 0.5) * 0.65),
+      life: 0.75,
+      maxLife: 0.75,
+      grow: -0.28,
+      spin: 4.5,
+    });
+  }
+
+  // Çamur veya bataklık adım sıçraması
+  spawnFootSplash(pos, color = 0x523b26, count = 2) {
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.85,
+      });
+      const mesh = new THREE.Mesh(this.dustGeo, mat);
+      mesh.position.set(pos.x + (Math.random() - 0.5) * 0.45, pos.y + 0.14, pos.z + (Math.random() - 0.5) * 0.45);
+      mesh.scale.setScalar(0.32 + Math.random() * 0.22);
+      this.scene.add(mesh);
+
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 2.0, 1.8 + Math.random() * 1.1, (Math.random() - 0.5) * 2.0),
+        life: 0.42,
+        maxLife: 0.42,
+        grow: -0.35,
+        spin: 5.0,
+        gravity: 9.5,
+      });
+    }
+  }
+
   update(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];

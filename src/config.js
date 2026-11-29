@@ -34,16 +34,123 @@ export const VEHICLE = {
 };
 
 export const PLAYER = {
-  WALK_SPEED: 7.4,
-  SPRINT_SPEED: 11.4,
-  MAX_HEALTH: 100,
-  MAX_STAMINA: 100,
-  STAMINA_DRAIN: 24,
-  STAMINA_REGEN: 19,
+  WALK_SPEED: 7.4,                    // Baz yürüme hızı (m/s)
+  SPRINT_SPEED: 11.4,                 // Koşu (sprint) hızı (m/s)
+  MAX_HEALTH: 100,                    // Maksimum oyuncu canı
+  MAX_STAMINA: 100,                   // Maksimum dayanıklılık (%100)
+  STAMINA_DRAIN: 24,                  // Koşarken saniyedeki stamina tüketimi (%/sn)
+  STAMINA_REGEN: 19,                  // Genel/araç içi stamina yenilenme hızı (%/sn)
+  STAMINA_REGEN_WALK: 13,             // Yürürken stamina yenilenme hızı (%/sn)
+  STAMINA_REGEN_IDLE: 24,             // Hareketsiz dururken stamina yenilenme hızı (%/sn)
+  STAMINA_EXHAUST_RECOVER_THRESHOLD: 25, // %0'a düşünce tekrar koşabilmek için gereken minimum eşik (%)
+  MIN_HEALTH_SPEED_MULT: 0.55,        // Can %0'a yaklaştığında uygulanacak en düşük hız çarpanı
+  STILLNESS_SILENCE_DELAY: 2.2,       // Hareketsiz kalınca sessizliğe geçme süresi (X saniye)
+  WALK_NOISE_RADIUS: 12.0,            // Yürürken oluşan ses yarıçapı (m)
+  SPRINT_NOISE_RADIUS: 21.0,          // Koşarken oluşan ses yarıçapı (m)
+  IDLE_NOISE_RADIUS: 6.5,             // Durduktan hemen sonraki (sessizleşmeden önceki) ses yarıçapı (m)
+  TAUNT_COOLDOWN: 3.5,                // Taunt (dikkat çekme) bekleme süresi (sn)
+  TAUNT_RADIUS: 26.0,                 // Taunt ses/uyarı etki yarıçapı (m)
+  TAUNT_DURATION: 1.2,                // Taunt görsel/ses dalgası süresi (sn)
+  F_ABILITY_COOLDOWN: 2.5,            // [F] Özel yetenek bekleme süresi (sn)
+  DASH_STAMINA_COST: 25,              // [Space] Kaçınma/Zıplama stamina tüketimi (%)
+  DASH_SPEED: 21.0,                   // [Space] Kaçınma hamle hızı (m/s)
+  DASH_DURATION: 0.24,                // [Space] Kaçınma süresi (sn)
+  DASH_COOLDOWN: 0.85,                // [Space] Kaçınma bekleme süresi (sn)
+  DASH_JUMP_HEIGHT: 0.72,             // [Space] Kaçınma sıçrama yüksekliği (m)
   SHOVE_COOLDOWN: 2.4,
   SHOVE_RADIUS: 4.6,
   ENTER_EXIT_RADIUS: 5.2,
   LOOT_RADIUS: 3.6,
+};
+
+// Yaya hareketi için zemin / arazi yavaşlama çarpanları (1.0 = tam hız)
+export const TERRAIN_SPEED = {
+  trail: 1.0,       // Normal toprak yol / patika
+  offroad: 0.78,    // Yol dışı çayır
+  tall_grass: 0.72, // Yüksek otluk alan
+  mud: 0.54,        // Çamur birikintisi
+  swamp: 0.44,      // Derin bataklık
+  rocky: 0.84,      // Engebeli kayalık zemin
+};
+
+// Şişe fırlatma, sesle dikkat dağıtma ve doğrudan isabet sersemletme ayarları
+export const BOTTLE = {
+  MAX_AMMO: 5,              // Başlangıç / maksimum taşınabilir şişe sayısı
+  THROW_COOLDOWN: 0.9,      // Şişe fırlatma bekleme süresi (sn)
+  THROW_SPEED: 19.5,        // Şişe yatay uçuş hızı (m/sn)
+  THROW_ARC_HEIGHT: 3.1,    // Parabolik uçuş tepe yüksekliği (m)
+  MAX_THROW_RANGE: 18.0,    // Maksimum fırlatma menzili (m)
+  HIT_RADIUS: 1.0,          // Doğrudan düşman çarpışma algılama yarıçapı (m)
+  SOUND_RADIUS: 18.0,       // Boş alana düşünce oluşan ses/uyarı alanı yarıçapı (m)
+  DISTRACT_DURATION: 5.5,   // Düşmanların şişe sesine yönelip araştırma süresi (sn)
+  STUN_DURATION: 3.5,       // Doğrudan isabette düşman sersemleme (stun) süresi (Y saniye)
+  DIRECT_DAMAGE: 1,         // Çoklu cana sahip düşmanlara verilen darbe hasarı
+};
+
+// Güvenli Bölge (Ateş Çemberi) ayarları
+export const FIRE_RING = {
+  RADIUS: 6.2,              // Ateş çemberi güvenli alan yarıçapı (m)
+  DURATION: 18.0,           // Oyuncunun kurduğu çemberin yanma süresi (sn)
+  COOLDOWN: 10.0,           // Yeni ateş çemberi kurma bekleme süresi (sn)
+  BORDER_MARGIN: 0.45,      // Zombi çarpışma sınırı için ek güvenlik payı (m)
+  WAIT_DISTANCE: 1.1,       // Düşmanların çember dışında bekleme mesafesi (m)
+  WAIT_TIMEOUT: 4.5,        // Çember dışında bekledikten sonra devriyeye dönüş süresi (sn)
+};
+
+// Zombi algılama (görüş konisi + ses) ve yapay zeka parametreleri
+export const ZOMBIE_AI = {
+  VISION_RANGE: 16.0,             // Varsayılan doğrudan görüş menzili (m)
+  VISION_FOV_DEG: 120,            // İleri yön görüş açısı (derece)
+  TAUNT_AGGRO_DURATION: 6.0,      // Taunt sonrası düşmanın oyuncuya kilitlenme süresi (sn)
+  ALERT_AGGRO_DURATION: 6.5,      // Howler uluması sonrası diğer zombilerin takip süresi (sn)
+  INVESTIGATE_ARRIVE_RADIUS: 1.4, // Şişe ses noktasına varış eşiği (m)
+  INVESTIGATE_SPEED_MULT: 0.88,   // Şişe sesine yönelme hız çarpanı
+  PATROL_RADIUS: 4.2,             // Devriye / bekleme gezinme yarıçapı (m)
+  PATROL_SPEED: 1.4,              // Devriye yürüyüş hızı (m/sn)
+};
+
+// Kalıtım tabanlı 3 ana düşman sınıfının düzenlenebilir parametreleri
+export const ENEMY_CLASSES = {
+  crawler: {
+    id: 'crawler',
+    label: 'Crawler',
+    speed: 3.2,             // Yavaş kambur yürüyüş hızı (m/s)
+    turnRate: 9.0,          // Dönüş hızı (rad/sn)
+    visionRange: 14.0,      // Algılama / görüş menzili (m)
+    hp: 3,                  // Temel can değeri
+    damage: 12,             // Yakın mesafe standart saldırı hasarı
+    attackCooldown: 1.35,   // Saldırı aralığı (sn)
+    scale: 0.96,            // Model ölçeği
+    knockbackResist: 1.0,   // İtme/sendeleme çarpanı
+  },
+  howler: {
+    id: 'howler',
+    label: 'Howler',
+    speed: 4.1,             // Hareket hızı (m/s)
+    turnRate: 10.0,         // Dönüş hızı (rad/sn)
+    visionRange: 19.0,      // Geniş algılama menzili (m)
+    hp: 2,                  // Can değeri
+    damage: 6,              // Zayıf yakın mesafe hasarı (ana rolü alarm)
+    attackCooldown: 1.6,    // Saldırı aralığı (sn)
+    scale: 1.04,            // İnce uzun siluet ölçeği
+    howlRadius: 28.0,       // Uluma ile diğer zombileri çekme yarıçapı (m)
+    howlCooldown: 7.0,      // İki uluma arasındaki bekleme süresi (sn)
+    howlWindup: 0.65,       // Uluma öncesi hazırlık/uyarı süresi (sn)
+    preferredDistance: 9.0, // Alarmcı zombinin korumak istediği güvenli mesafe (m)
+    knockbackResist: 1.1,
+  },
+  behemoth: {
+    id: 'behemoth',
+    label: 'Behemoth',
+    speed: 2.15,            // Çok ağır ve yavaş hareket hızı (m/s)
+    turnRate: 1.85,         // Yavaş dönüş hızı (rad/sn) — arkasına kaçınma taktiği!
+    visionRange: 15.0,      // Algılama / görüş menzili (m)
+    hp: 10,                 // Oldukça yüksek can değeri (HP)
+    damage: 34,             // Ağır yakın mesafe darbe hasarı
+    attackCooldown: 1.9,    // Ağır vuruş aralığı (sn)
+    scale: 1.68,            // Dev mutant gövde ölçeği
+    knockbackResist: 0.35,  // Yüksek darbe direnci
+  },
 };
 
 export const HORDE = {
