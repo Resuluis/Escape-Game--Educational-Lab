@@ -81,6 +81,7 @@ export class PlayerCharacter {
     this.velZ = 0;
     this.currentMud = 0; // 0–1 çamur yoğunluğu (çamurda kayma için)
     this.breathTime = 0;
+    this.ambientDarkness = 0;
 
     this._buildMesh();
     this.carryPivot = new THREE.Group();
@@ -113,7 +114,7 @@ export class PlayerCharacter {
       roadX - WORLD.MAX_X_OFFSET,
       roadX + WORLD.MAX_X_OFFSET
     );
-    this.position.z = THREE.MathUtils.clamp(this.position.z, WORLD.GOAL_Z - 26, 22);
+    this.position.z = THREE.MathUtils.clamp(this.position.z, WORLD.GOAL_Z - 31, 22);
   }
 
   _buildMesh() {
@@ -152,6 +153,26 @@ export class PlayerCharacter {
     this.wrenchGroup.add(shaft, crossBar, socket);
     this.wrenchGroup.visible = false;
     this.armR.add(this.wrenchGroup);
+
+    // Headlamp SpotLight + soft local fill light for night / midnight levels
+    this.headlampLight = new THREE.SpotLight(0xfff1cc, 0, 34, 0.56, 0.55, 1.3);
+    this.headlampLight.position.set(0, 1.65, -0.15);
+    this.headlampTarget = new THREE.Object3D();
+    this.headlampTarget.position.set(0, 0.3, -15);
+    this.group.add(this.headlampLight, this.headlampTarget);
+    this.headlampLight.target = this.headlampTarget;
+
+    this.footLanternLight = new THREE.PointLight(0xffdfb0, 0, 13, 1.5);
+    this.footLanternLight.position.set(0, 1.5, 0.2);
+    this.group.add(this.footLanternLight);
+  }
+
+  setEnvironmentTime(darkness = 0) {
+    this.ambientDarkness = THREE.MathUtils.clamp(darkness, 0, 1);
+    const on = this.group.visible && this.ambientDarkness > 0.18;
+    const power = on ? (this.ambientDarkness - 0.18) / 0.82 : 0;
+    if (this.headlampLight) this.headlampLight.intensity = power * 26;
+    if (this.footLanternLight) this.footLanternLight.intensity = power * 5.5;
   }
 
   resetState() {
@@ -473,7 +494,14 @@ export class PlayerCharacter {
       }
       this._syncSpeedModifiers(false);
       this.currentSpeed = 0;
+      if (this.headlampLight) this.headlampLight.intensity = 0;
+      if (this.footLanternLight) this.footLanternLight.intensity = 0;
       return;
+    }
+    if (this.headlampLight && this.footLanternLight) {
+      const power = this.ambientDarkness > 0.18 ? (this.ambientDarkness - 0.18) / 0.82 : 0;
+      this.headlampLight.intensity = power * 26;
+      this.footLanternLight.intensity = power * 5.5;
     }
 
     const { moveX, moveZ, len } = this._computeMoveVector(input, cameraMode);

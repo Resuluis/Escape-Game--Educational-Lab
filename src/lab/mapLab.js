@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD, ZONES, ENCOUNTERS } from '../config.js';
+import { WORLD, ZONES, ENCOUNTERS, getLevelConfig } from '../config.js';
 import {
   TERRAIN_ZONES,
   RIVER_CONFIG,
@@ -11,8 +11,13 @@ import {
   getSurfaceInfo,
   getTerrainHeight,
   getTerrainNormal,
+  getSideTrails,
+  getSideTrailPoint,
+  getRampRoutes,
+  getRampRoutePoint,
+  getLevelEncounterConfigs,
 } from '../world/terrain.js';
-import { buildWorld } from '../world/worldBuilder.js';
+import { buildWorld, updateWorldProps, cullWorldByCamera, disposeWorld } from '../world/worldBuilder.js';
 import { RiverAndBridge } from '../world/bridge.js';
 import { SurvivorManager } from '../entities/survivor.js';
 import {
@@ -35,9 +40,15 @@ import {
   createRockCave,
   createWatchtower,
   createSupplyPickup,
+  createWreckedCar,
+  createOilBarrelCluster,
+  createSpikeBarricade,
+  createChainedGateBarrier,
+  createWaterTower,
 } from '../world/props.js';
 import {
   createEVStation,
+  createGasStation,
   createRuinedHouse,
   createMilitaryBarrack,
   createBarn,
@@ -53,7 +64,13 @@ const PROP_CATALOG = [
   { id: 'broadleaf', label: 'Geniş Yapraklı', build: (s) => createBroadleafTree(s, true) },
   { id: 'poplar', label: 'Kavak Ağacı', build: (s) => createPoplarTree(s) },
   { id: 'deadtree', label: 'Devrik Kuru Ağaç', build: (s) => createDeadFallenTree(6.2 * s, 0.38) },
+  { id: 'gas_station', label: 'Klasik Benzinlik', build: (s) => { const g = createGasStation(); g.scale.setScalar(s); return g; } },
   { id: 'ev_station', label: 'EV Dolum İstasyonu', build: (s) => { const g = createEVStation(); g.scale.setScalar(s); return g; } },
+  { id: 'wreck_car', label: 'Hurda Araba', build: (s) => { const g = createWreckedCar(0, 0x8b4a32); g.scale.setScalar(s); return g; } },
+  { id: 'barrels', label: 'Varil Kümesi', build: (s) => { const g = createOilBarrelCluster(3); g.scale.setScalar(s); return g; } },
+  { id: 'spike_bar', label: 'Çivili Barikat', build: (s) => { const g = createSpikeBarricade(3.8 * s); return g; } },
+  { id: 'chained_gate', label: 'Zincirli Çelik Kapı', build: (s) => { const g = createChainedGateBarrier(4.4 * s); return g; } },
+  { id: 'water_tower', label: 'Su Kulesi', build: (s) => { const g = createWaterTower(); g.scale.setScalar(s); return g; } },
   { id: 'ruined_house', label: 'Yıkık Ev', build: (s) => { const g = createRuinedHouse(0); g.scale.setScalar(s); return g; } },
   { id: 'military_barrack', label: 'Askeri Baraka', build: (s) => { const g = createMilitaryBarrack(); g.scale.setScalar(s); return g; } },
   { id: 'barn', label: 'Ahır / Barn', build: (s) => { const g = createBarn(); g.scale.setScalar(s); return g; } },
@@ -78,14 +95,16 @@ const TELEPORTS = [
   { id: 'bridge', label: 'Nehir & Köprü', z: RIVER_CONFIG.Z },
   { id: 'cave', label: 'Kayalıklar', z: -555 },
   { id: 'pass', label: 'Sürü Geçidi', z: -920 },
-  { id: 'goal', label: 'Tahliye Üssü', z: WORLD.GOAL_Z + 8 },
+  { id: 'goal', label: 'Askeri Üs', z: WORLD.GOAL_Z + 8 },
 ];
 
 const ATMOSPHERE_PRESETS = [
-  { id: 'pine', label: 'Çamlı Vadi', sky: ZONES[0].skyColor, fog: ZONES[0].fogColor, sunElev: 52, sunAzim: 36, fogFar: 225 },
-  { id: 'rocky', label: 'Kayalıklar', sky: ZONES[1].skyColor, fog: ZONES[1].fogColor, sunElev: 45, sunAzim: 52, fogFar: 215 },
-  { id: 'horde', label: 'Sürü Geçidi', sky: ZONES[2].skyColor, fog: ZONES[2].fogColor, sunElev: 26, sunAzim: 70, fogFar: 185 },
-  { id: 'mist', label: 'Sabah Sisi', sky: 0xbcd0d9, fog: 0xcbd9de, sunElev: 22, sunAzim: -35, fogFar: 135 },
+  { id: 'dawn', label: 'Şafak (05:40)', sky: 0x6a799f, fog: 0xb69996, sunColor: 0xffb37c, sunInt: 0.88, hemiSky: 0x8ea3d2, hemiGnd: 0x3b482b, hemiInt: 0.62, sunElev: 13, sunAzim: -65, fogFar: 185, exp: 1.1 },
+  { id: 'pine', label: 'Sabah (08:30)', sky: ZONES[0].skyColor, fog: ZONES[0].fogColor, sunColor: 0xfff5dc, sunInt: 1.55, hemiSky: 0xd9ecff, hemiGnd: 0x627a34, hemiInt: 0.94, sunElev: 38, sunAzim: 36, fogFar: 225, exp: 1.08 },
+  { id: 'noon', label: 'Öğlen (13:00)', sky: 0x7db8eb, fog: 0xb0d3ef, sunColor: 0xfffbf0, sunInt: 1.82, hemiSky: 0xeaf5ff, hemiGnd: 0x748f3c, hemiInt: 1.05, sunElev: 70, sunAzim: 18, fogFar: 250, exp: 1.08 },
+  { id: 'sunset', label: 'Gün Batımı (18:15)', sky: 0xd47b55, fog: 0xe09f7a, sunColor: 0xff9445, sunInt: 1.26, hemiSky: 0xf0a47a, hemiGnd: 0x4b3b27, hemiInt: 0.70, sunElev: 13, sunAzim: 75, fogFar: 192, exp: 1.14 },
+  { id: 'night', label: 'Gece (21:10)', sky: 0x132036, fog: 0x192944, sunColor: 0x7fa2db, sunInt: 0.52, hemiSky: 0x2a3f66, hemiGnd: 0x121922, hemiInt: 0.42, sunElev: 30, sunAzim: -115, fogFar: 165, exp: 1.18 },
+  { id: 'midnight', label: 'Gece Yarısı (00:30)', sky: 0x070c16, fog: 0x0c1424, sunColor: 0x6b89bd, sunInt: 0.36, hemiSky: 0x1e2c4a, hemiGnd: 0x0d1218, hemiInt: 0.32, sunElev: 40, sunAzim: -155, fogFar: 145, exp: 1.2 },
 ];
 
 export class MapLab {
@@ -125,6 +144,8 @@ export class MapLab {
     this.propScale = 1.0;
     this.randomYaw = true;
     this.placedProps = []; // { id, type, x, z, roadOffset, scale, yaw, mesh }
+    this.previewLevel = 1;
+    this.previewSeed = 203509;
 
     // Lighting State
     this.sunElevation = 52;
@@ -167,18 +188,11 @@ export class MapLab {
     this.scene.add(this.sunLight.target);
 
     // Build actual game world + river drawbridge + survivor shelters
-    this.world = buildWorld(this.scene);
+    this.world = buildWorld(this.scene, { level: this.previewLevel, seed: this.previewSeed });
     this.bridge = new RiverAndBridge(this.scene, this.world.colliders);
     this.survivors = new SurvivorManager(this.scene, this.world.colliders);
 
-    // Grab terrain mesh reference for raycasting & wireframe toggle
-    this.terrainMesh = null;
-    this.scene.traverse((obj) => {
-      if (obj.isMesh && obj.geometry && obj.geometry.attributes.color && obj.receiveShadow && !this.terrainMesh) {
-        this.terrainMesh = obj;
-      }
-    });
-
+    this.terrainMeshes = this.world.terrainChunks || [];
     // Build Debug Visual Layers
     this._buildTrailOverlay();
     this._buildColliderOverlay();
@@ -220,14 +234,49 @@ export class MapLab {
     const rightLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(rightPts), edgeMat);
     this.trailOverlay.add(centerLine, leftLine, rightLine);
 
-    // Highlight Mud & Rocky TERRAIN_ZONES
+    // Side Trails (Foothill / Forest / Service paths)
+    getSideTrails().forEach((st) => {
+      const pts = [];
+      for (let z = st.zStart; z >= st.zEnd; z -= 4) {
+        const p = getSideTrailPoint(st, z);
+        pts.push(new THREE.Vector3(p.worldX, getTerrainHeight(p.worldX, z) + 0.45, z));
+      }
+      const col = st.kind === 'foothill' ? 0xf97316 : st.kind === 'service' ? 0x94a3b8 : 0x4ade80;
+      if (pts.length >= 2) {
+        this.trailOverlay.add(
+          new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints(pts),
+            new THREE.LineBasicMaterial({ color: col })
+          )
+        );
+      }
+    });
+    getRampRoutes().forEach((rr) => {
+      const pts = [];
+      for (let z = rr.zStart; z >= rr.zEnd; z -= 3) {
+        const p = getRampRoutePoint(rr, z);
+        pts.push(new THREE.Vector3(p.worldX, getTerrainHeight(p.worldX, z) + 0.55, z));
+      }
+      if (pts.length >= 2) {
+        this.trailOverlay.add(
+          new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints(pts),
+            new THREE.LineBasicMaterial({ color: 0xfacc15 })
+          )
+        );
+      }
+    });
+
+    // Highlight Mud, Rocky, Pothole & Broken Road zones
     TERRAIN_ZONES.forEach((tz) => {
-      const cx = getRoadCenterX(tz.z) + (tz.lateralBias || 0);
-      const cy = getTerrainHeight(cx, tz.z) + 0.4;
+      const cx = tz.onSideTrail
+        ? getSideTrailPoint(tz.onSideTrail, tz.z).worldX + (tz.lateralBias || 0)
+        : getRoadCenterX(tz.z) + (tz.lateralBias || 0);
+      const cy = getTerrainHeight(cx, tz.z) + 0.45;
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(tz.type === 'mud' ? tz.width * 0.72 : 4.2, tz.type === 'mud' ? tz.width * 0.85 : 4.7, 20),
+        new THREE.RingGeometry(tz.type === 'mud' ? tz.width * 0.72 : 3.8, tz.type === 'mud' ? tz.width * 0.85 : 4.3, 20),
         new THREE.MeshBasicMaterial({
-          color: tz.type === 'mud' ? 0xd97706 : 0xa78bfa,
+          color: tz.type === 'mud' ? 0xd97706 : tz.type === 'pothole' ? 0xef4444 : 0xa78bfa,
           side: THREE.DoubleSide,
         })
       );
@@ -235,7 +284,6 @@ export class MapLab {
       ring.position.set(cx, cy, tz.z);
       this.trailOverlay.add(ring);
     });
-
     this.trailOverlay.visible = this.showTrailGuides;
     this.scene.add(this.trailOverlay);
   }
@@ -276,7 +324,9 @@ export class MapLab {
       transparent: true,
       opacity: 0.42,
     });
-    ENCOUNTERS.forEach((enc) => {
+    const levelEncs = getLevelEncounterConfigs();
+    const list = levelEncs && levelEncs.length > 0 ? levelEncs.map((ec) => ec.cfg) : ENCOUNTERS;
+    list.forEach((enc) => {
       const ex = getRoadCenterX(enc.z) + enc.sideOffset;
       const ey = getTerrainHeight(ex, enc.z);
       const beam = new THREE.Mesh(beamGeo, beamMat);
@@ -366,6 +416,19 @@ export class MapLab {
     this.scene.background.setHex(preset.sky);
     this.scene.fog.color.setHex(preset.fog);
     this.scene.fog.far = preset.fogFar;
+    if (preset.sunColor !== undefined) this.sunLight.color.setHex(preset.sunColor);
+    if (preset.sunInt !== undefined) this.sunLight.intensity = preset.sunInt;
+    if (preset.hemiSky !== undefined) this.hemiLight.color.setHex(preset.hemiSky);
+    if (preset.hemiGnd !== undefined) this.hemiLight.groundColor.setHex(preset.hemiGnd);
+    if (preset.hemiInt !== undefined) this.hemiLight.intensity = preset.hemiInt;
+    if (preset.exp !== undefined) {
+      this.exposure = preset.exp;
+      this.ctx.renderer.toneMappingExposure = preset.exp;
+      const expEl = document.getElementById('map-exp');
+      const expVal = document.getElementById('map-exp-val');
+      if (expEl) expEl.value = preset.exp;
+      if (expVal) expVal.textContent = preset.exp.toFixed(2);
+    }
     this._syncInspectorSliders();
   }
 
@@ -412,6 +475,16 @@ export class MapLab {
           ${icon('outpost', 13)}
           <span id="map-bridge-lbl">${this.bridge && this.bridge.isLowered ? 'Asma Köprü: AÇIK (Kaldır)' : 'Asma Köprü: KALKIK (İndir)'
       }</span>
+        </button>
+        <div class="slider-row" style="margin-top:8px">
+          <div class="slider-top">
+            <span class="slider-lbl">Rastgele Seviye Üretimi</span>
+            <span id="map-lvl-val" class="slider-val">SEVİYE ${this.previewLevel} (Sürtünme x${getLevelConfig(this.previewLevel).frictionMult.toFixed(2)})</span>
+          </div>
+          <input id="map-lvl-slider" class="lab-range" type="range" min="1" max="5" step="1" value="${this.previewLevel}" />
+        </div>
+        <button id="map-btn-regen" class="lab-btn full btn-pine">
+          ${icon('restart', 13)} <span>Yeni Rastgele Harita Üret</span>
         </button>
       </div>
 
@@ -555,6 +628,19 @@ export class MapLab {
         }
       });
     }
+    const lvlSlider = document.getElementById('map-lvl-slider');
+    if (lvlSlider) {
+      lvlSlider.addEventListener('input', (e) => {
+        this.previewLevel = parseInt(e.target.value, 10) || 1;
+        this._regenerateMap(this.previewSeed);
+      });
+    }
+    const regenBtn = document.getElementById('map-btn-regen');
+    if (regenBtn) {
+      regenBtn.addEventListener('click', () => {
+        this._regenerateMap(Math.floor(Math.random() * 0x7fffffff));
+      });
+    }
 
     document.getElementById('map-tog-trail').addEventListener('change', (e) => {
       this.showTrailGuides = e.target.checked;
@@ -570,9 +656,10 @@ export class MapLab {
     });
     document.getElementById('map-tog-wire').addEventListener('change', (e) => {
       this.showWireframe = e.target.checked;
-      if (this.terrainMesh) this.terrainMesh.material.wireframe = this.showWireframe;
+      this.terrainMeshes.forEach((m) => {
+        if (m.material) m.material.wireframe = this.showWireframe;
+      });
     });
-
     document.getElementById('map-btn-placemode').addEventListener('click', () => this._togglePlaceMode());
     document.getElementById('map-prop-select').addEventListener('change', (e) => {
       this.selectedPropId = e.target.value;
@@ -616,6 +703,30 @@ export class MapLab {
       this.ctx.renderer.toneMappingExposure = this.exposure;
       document.getElementById('map-exp-val').textContent = this.exposure.toFixed(2);
     });
+  }
+
+  _regenerateMap(newSeed) {
+    this.previewSeed = newSeed;
+    if (this.bridge) this.bridge.dispose();
+    disposeWorld(this.scene, this.world);
+    if (this.trailOverlay) this.scene.remove(this.trailOverlay);
+    if (this.colliderOverlay) this.scene.remove(this.colliderOverlay);
+    if (this.beaconGroup) this.scene.remove(this.beaconGroup);
+
+    this.world = buildWorld(this.scene, { level: this.previewLevel, seed: this.previewSeed });
+    this.bridge = new RiverAndBridge(this.scene, this.world.colliders);
+    this.survivors.spawnAll(true);
+
+    this.terrainMeshes = this.world.terrainChunks || [];
+    this.terrainMeshes.forEach((m) => {
+      if (m.material) m.material.wireframe = this.showWireframe;
+    });
+    this._buildTrailOverlay();
+    this._buildColliderOverlay();
+    this._buildEncounterBeacons();
+    this._teleportToZ(this.target.z);
+    this._renderInspector();
+    this.ctx.toast(`Seviye ${this.previewLevel} (Seed: ${this.previewSeed}) oluşturuldu.`, 'map');
   }
 
   _syncBridgeButton() {
@@ -710,15 +821,14 @@ export class MapLab {
   }
 
   _raycastTerrain(clientX, clientY) {
-    if (!this.terrainMesh) return null;
+    if (!this.terrainMeshes || this.terrainMeshes.length === 0) return null;
     const rect = this.ctx.canvas.getBoundingClientRect();
     this.pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
-    const hits = this.raycaster.intersectObject(this.terrainMesh, false);
+    const hits = this.raycaster.intersectObjects(this.terrainMeshes, false);
     return hits.length > 0 ? hits[0].point : null;
   }
-
   onKeyDown(code) {
     if (code === 'KeyB') {
       this._togglePlaceMode();
@@ -825,8 +935,7 @@ export class MapLab {
 
     this.target.z = THREE.MathUtils.clamp(this.target.z, WORLD.GOAL_Z - 40, 40);
     const roadX = getRoadCenterX(this.target.z);
-    this.target.x = THREE.MathUtils.clamp(this.target.x, roadX - 88, roadX + 88);
-
+    this.target.x = THREE.MathUtils.clamp(this.target.x, roadX - 145, roadX + 145);
     const groundY = getTerrainHeight(this.target.x, this.target.z);
     if (input.up) {
       this.target.y += 24 * dt;
@@ -845,6 +954,7 @@ export class MapLab {
 
     this.survivors.update(dt, elapsed);
     if (this.bridge) this.bridge.update(dt, elapsed, null, this.ctx.sound);
+    updateWorldProps(this.world, dt, elapsed);
     this.world.pickups.forEach((p, i) => {
       p.mesh.position.y = p.baseY + Math.sin(elapsed * 2.8 + i) * 0.14;
       p.mesh.rotation.y += dt * 1.1;
@@ -873,8 +983,8 @@ export class MapLab {
           accent: surf.surface === 'mud' ? 'ochre' : surf.surface === 'rocky' ? 'alert' : 'teal',
         },
         { label: 'ÇAMUR/KAYA', value: `${Math.round(haz.mud * 100)}% / ${Math.round(haz.rocky * 100)}%` },
+        { label: 'GÖRÜNÜR', value: `${this.world.visibleChunks}/${this.world.totalChunks} chunk` },
       ]);
-
       const setTxt = (id, v) => {
         const el = document.getElementById(id);
         if (el) el.textContent = v;
@@ -887,6 +997,10 @@ export class MapLab {
   }
 
   render(renderer) {
+    cullWorldByCamera(this.world, this.camera, {
+      encounters: this.survivors ? this.survivors.encounters : null,
+      bridge: this.bridge,
+    });
     renderer.render(this.scene, this.camera);
   }
 }

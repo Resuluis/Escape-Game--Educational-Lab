@@ -226,6 +226,32 @@ export class EscapeVehicle {
     this.wheelSpin = 0;
     this.currentSurface = 'trail';
     this.lastSurfaceInfo = { surface: 'trail', speedMult: 1, dragMult: 1, gripMult: 1, bumpiness: 0.22 };
+    this.partHealth = {
+      hood: 100,
+      engine: 100,
+      bumper: 100,
+      tailgate: 100,
+      rearBumper: 100,
+      doorL: 100,
+      doorR: 100,
+      wheelFL: 100,
+      wheelFR: 100,
+      wheelRL: 100,
+      wheelRR: 100,
+    };
+    this.ambientDarkness = 0;
+    this.solarEfficiency = 1.0;
+    this.upgradeHealth = {
+      snowPlow: 100,
+      monsterWheels: 100,
+      armoredDoors: 100,
+      roofFuelRack: 100,
+      dualExhaust: 100,
+      roofLightBar: 100,
+      policeBeacon: 100,
+      rearRollCage: 100,
+      frontWinch: 100,
+    };
 
     const stats = this.getEffectiveStats();
     this.maxBattery = stats.maxBattery;
@@ -263,32 +289,15 @@ export class EscapeVehicle {
     this.wiperAngle = 0.08;
     this.wiperClock = 0;
     this.prevGroundY = this.position.y;
+    this.worldPosY = this.position.y;
+    this.prevSlopeVelY = 0;
+    this.lastGroundPitch = 0;
+    this.lastGroundRoll = 0;
+    this.airPitch = 0;
+    this.airRoll = 0;
+    this.airborneMode = 'none';
     this.doorOpenProgress = 0;
 
-    this.partHealth = {
-      hood: 100,
-      engine: 100,
-      bumper: 100,
-      tailgate: 100,
-      rearBumper: 100,
-      doorL: 100,
-      doorR: 100,
-      wheelFL: 100,
-      wheelFR: 100,
-      wheelRL: 100,
-      wheelRR: 100,
-    };
-    this.upgradeHealth = {
-      snowPlow: 100,
-      monsterWheels: 100,
-      armoredDoors: 100,
-      roofFuelRack: 100,
-      dualExhaust: 100,
-      roofLightBar: 100,
-      policeBeacon: 100,
-      rearRollCage: 100,
-      frontWinch: 100,
-    };
     // 4-Wheel Independent Terrain Adaptation
     this.wheelSuspensionY = [0, 0, 0, 0];
     this.wheelContactHeights = [0, 0, 0, 0];
@@ -336,8 +345,7 @@ export class EscapeVehicle {
     this._hazardTex = createHazardStripeTexture();
 
     this._rebuildVehicleMesh();
-    this.group.position.copy(this.position);
-    this.group.rotation.y = this.yaw;
+    this._snapToInitialSlope();
     scene.add(this.group);
   }
 
@@ -359,7 +367,7 @@ export class EscapeVehicle {
 
   // Climbable prop height support when monsterWheels is equipped
   isUpgradeActive(key) {
-    return !!(this.upgrades[key] && this.upgradeHealth[key] > 0);
+    return !!(this.upgrades[key] && (!this.upgradeHealth || this.upgradeHealth[key] > 0));
   }
 
   // Climbable prop height support when active monsterWheels is equipped
@@ -582,6 +590,43 @@ export class EscapeVehicle {
     };
   }
 
+  _snapToInitialSlope() {
+    const cosY = Math.cos(this.yaw);
+    const sinY = Math.sin(this.yaw);
+    const h = [0, 0, 0, 0];
+    if (this.wheelMountCoords && this.wheelMountCoords.length === 4) {
+      for (let i = 0; i < 4; i++) {
+        const wc = this.wheelMountCoords[i];
+        const wx = this.position.x + wc.x * cosY + wc.z * sinY;
+        const wz = this.position.z - wc.x * sinY + wc.z * cosY;
+        h[i] = this._getTerrainHeight(wx, wz);
+      }
+    } else {
+      const base = this._getTerrainHeight(this.position.x, this.position.z);
+      h[0] = h[1] = h[2] = h[3] = base;
+    }
+    const avgWheelH = (h[0] + h[1] + h[2] + h[3]) * 0.25;
+    const hCenter = this._getTerrainHeight(this.position.x, this.position.z);
+    const groundY = Math.max(avgWheelH, hCenter - 0.08);
+    const wheelbase = Math.max(1.2, this.spec.rearZ - this.spec.frontZ);
+    const trackWidth = Math.max(1.2, this.spec.trackX * 2);
+    const pitch = Math.atan2((h[0] + h[1]) * 0.5 - (h[2] + h[3]) * 0.5, wheelbase);
+    const roll = -Math.atan2((h[0] + h[2]) * 0.5 - (h[1] + h[3]) * 0.5, trackWidth);
+    const clear = this.getRollGroundClearance(roll, pitch);
+    this.position.y = groundY + clear;
+    this.prevGroundY = groundY;
+    this.worldPosY = groundY;
+    this.prevSlopeVelY = 0;
+    this.lastGroundPitch = pitch;
+    this.lastGroundRoll = roll;
+    this.airPitch = pitch;
+    this.airRoll = roll;
+    this.airborneMode = 'none';
+    this.group.position.copy(this.position);
+    this._tmpEuler.set(pitch, this.yaw, roll, 'YXZ');
+    this.group.quaternion.setFromEuler(this._tmpEuler);
+  }
+
   setPose(x, z, yaw = 0) {
     this.position.set(x, this._getTerrainHeight(x, z), z);
     this.yaw = yaw;
@@ -602,10 +647,8 @@ export class EscapeVehicle {
     this.driftAngle = 0;
     this.isLaunching = false;
     this.isHardBraking = false;
-    this.prevGroundY = this.position.y;
     this.wheelSuspensionY = [0, 0, 0, 0];
-    this.group.position.copy(this.position);
-    this.group.rotation.set(0, this.yaw, 0);
+    this._snapToInitialSlope();
   }
 
   flipUpright(pusherCount = 1) {
@@ -946,6 +989,9 @@ export class EscapeVehicle {
     this.beaconRedMat = null;
     this.beaconBlueMat = null;
     this.wiperPivots = [];
+    this.headLightL = null;
+    this.headLightR = null;
+    this.roofBeamLight = null;
     this.partMeshes = {};
     this.paintMat = new THREE.MeshStandardMaterial({
       color: this.paintHex,
@@ -1070,6 +1116,8 @@ export class EscapeVehicle {
     // Build selected garage upgrade attachments
     this._buildUpgradeAttachments(layout, mats);
 
+    this._buildRealHeadlights(layout);
+
     // Sync passengers, driver visibility, hands, door hinge & damage states
     this._syncPassengersFromRoster();
     this.setDriverVisible(this._driverVisible);
@@ -1082,6 +1130,41 @@ export class EscapeVehicle {
     const v = new THREE.Vector3(x, y, z);
     v.userData = { inCabin };
     return v;
+  }
+
+  _buildRealHeadlights(L) {
+    const frontZ = (L.frontBumperZ || -2.7) + 0.12;
+    const lampY = (L.floorY || 0.8) + 0.36;
+    const lampX = Math.max(0.65, (L.cabW || 2.0) * 0.36);
+
+    const makeSpot = (x, y, z, color, dist, angle) => {
+      const spot = new THREE.SpotLight(color, 0, dist, angle, 0.55, 1.25);
+      spot.position.set(x, y, z);
+      const target = new THREE.Object3D();
+      target.position.set(x * 0.75, Math.max(0, y - 1.15), z - 28);
+      this.bodyPivot.add(spot, target);
+      spot.target = target;
+      return spot;
+    };
+
+    this.headLightL = makeSpot(-lampX, lampY, frontZ, 0xfff3d1, 76, 0.52);
+    this.headLightR = makeSpot(lampX, lampY, frontZ, 0xfff3d1, 76, 0.52);
+    this.roofBeamLight = makeSpot(0, (L.roofY || 2.2) + 0.24, (L.cabStartZ || -1.0) + 0.2, 0xe8f6ff, 112, 0.64);
+  }
+
+  setEnvironmentTime(darkness = 0, solarEfficiency = 1.0, isDriven = true) {
+    this.ambientDarkness = THREE.MathUtils.clamp(darkness, 0, 1);
+    this.solarEfficiency = Math.max(0, solarEfficiency);
+    const beamPower = !this.broken && isDriven && this.ambientDarkness > 0.12 ? (this.ambientDarkness - 0.12) / 0.88 : 0;
+    const spotIntensity = beamPower * (this.battery <= 0.1 ? 16 : 44);
+    if (this.headLightL) this.headLightL.intensity = spotIntensity;
+    if (this.headLightR) this.headLightR.intensity = spotIntensity;
+    if (this.roofBeamLight) {
+      this.roofBeamLight.intensity = this.isUpgradeActive('roofLightBar') ? beamPower * 62 : 0;
+    }
+    if (this.headlightMat) {
+      this.headlightMat.emissiveIntensity = isDriven ? 1.25 + this.ambientDarkness * 1.45 : 0.55;
+    }
   }
 
   _buildEngineBay(L, m) {
@@ -2554,10 +2637,9 @@ export class EscapeVehicle {
     }
   }
 
-  update(dt, input, isDriven, colliders, perks, passengerCount, time, callbacks = null) {
+  update(dt, input, isDriven, colliders, perks, passengerCount, time, callbacks = null, levelFrictionMult = 1.0) {
     if (this.pulseTimer > 0) this.pulseTimer = Math.max(0, this.pulseTimer - dt);
     if (this._crashSfxCooldown > 0) this._crashSfxCooldown = Math.max(0, this._crashSfxCooldown - dt);
-
     if (this.comboTimer > 0) {
       this.comboTimer = Math.max(0, this.comboTimer - dt);
       if (this.comboTimer === 0) this.comboCount = 0;
@@ -2577,7 +2659,7 @@ export class EscapeVehicle {
     if (!this.broken && Math.abs(this.speed) < 0.8 && this.battery < this.maxBattery) {
       this.battery = Math.min(
         this.maxBattery,
-        this.battery + VEHICLE.SOLAR_TRICKLE * stats.solarTrickleMult * dt
+        this.battery + VEHICLE.SOLAR_TRICKLE * stats.solarTrickleMult * this.solarEfficiency * dt
       );
     }
 
@@ -2585,12 +2667,12 @@ export class EscapeVehicle {
     this.currentSurface = surf.surface;
     this.lastSurfaceInfo = surf;
 
+    const friction = Math.max(1.0, levelFrictionMult || 1.0);
     let surfSpeedMult = surf.speedMult;
     if (surf.surface === 'mud') surfSpeedMult = Math.min(1.02, surf.speedMult * stats.mudMult);
     else if (surf.surface === 'offroad') surfSpeedMult = Math.min(1.04, surf.speedMult * stats.offroadMult);
     else if (surf.surface === 'rocky') surfSpeedMult = Math.min(1.04, surf.speedMult * stats.rockyMult);
-
-    // Asymmetric Wheel & Engine Damage Physics
+    surfSpeedMult /= (1 + (friction - 1) * 0.28);
     const flMissing = this.partHealth.wheelFL <= 0;
     const frMissing = this.partHealth.wheelFR <= 0;
     const rlMissing = this.partHealth.wheelRL <= 0;
@@ -2668,7 +2750,7 @@ export class EscapeVehicle {
       }
     } else {
       const extraScrapDrag = totalMissing * 3.2;
-      const drag = (isDriven && !this.broken ? VEHICLE.DRAG_ROAD * surf.dragMult : 14.0) + extraScrapDrag;
+      const drag = (isDriven && !this.broken ? VEHICLE.DRAG_ROAD * surf.dragMult * friction : 14.0) + extraScrapDrag;
       const sign = Math.sign(this.speed);
       this.speed -= sign * drag * dt * (1 + Math.abs(this.speed) * 0.18);
       if (Math.sign(this.speed) !== sign) this.speed = 0;
@@ -2676,13 +2758,28 @@ export class EscapeVehicle {
         this.battery = Math.max(0, this.battery - VEHICLE.BATTERY_DRAIN_IDLE * dt);
       }
     }
+    // Natural terrain slope acceleration/resistance while grounded (downhill momentum + uphill weight)
+    const fwdHeadingX = -Math.sin(this.yaw);
+    const fwdHeadingZ = -Math.cos(this.yaw);
+    const hAhead = this._getTerrainHeight(this.position.x + fwdHeadingX * 1.4, this.position.z + fwdHeadingZ * 1.4);
+    const hBehind = this._getTerrainHeight(this.position.x - fwdHeadingX * 1.4, this.position.z - fwdHeadingZ * 1.4);
+    const roadSlopeSin = THREE.MathUtils.clamp((hAhead - hBehind) / 2.8, -0.52, 0.52);
+    if (this.airY <= 0.02 && !this.isFlipped && !this.broken && !tooManyMissing) {
+      const slopeAccel = roadSlopeSin < 0 ? -roadSlopeSin * 7.8 : -roadSlopeSin * 4.2;
+      this.speed += slopeAccel * dt;
+    }
 
     if (this.isFlipped || this.broken || tooManyMissing) {
       this.speed *= Math.exp(-5.0 * dt);
       if (Math.abs(this.speed) < 0.15) this.speed = 0;
     }
 
-    this.speed = THREE.MathUtils.clamp(this.speed, -stats.reverseSpeed * engineMult * rearSpeedMult, maxSpeed);
+    const downhillMaxBonus = roadSlopeSin < 0 ? -roadSlopeSin * 5.2 : 0;
+    this.speed = THREE.MathUtils.clamp(
+      this.speed,
+      -stats.reverseSpeed * engineMult * rearSpeedMult,
+      maxSpeed + downhillMaxBonus
+    );
 
     // Drift & Launch state
     const canDriveNow = isDriven && !this.broken && !this.isFlipped && !this.flipAnim && !engineBroken && !tooManyMissing;
@@ -2739,8 +2836,8 @@ export class EscapeVehicle {
         this.position.z = 22;
         this.speed *= 0.5;
       }
-      if (this.position.z < WORLD.GOAL_Z - 26) {
-        this.position.z = WORLD.GOAL_Z - 26;
+      if (this.position.z < WORLD.GOAL_Z - 31) {
+        this.position.z = WORLD.GOAL_Z - 31;
         this.speed *= 0.5;
       }
     }
@@ -2753,7 +2850,7 @@ export class EscapeVehicle {
     for (let i = 0; i < colliders.length; i++) {
       const c = colliders[i];
       if (c.radius <= 0) continue;
-      if (monsterActive && c.climbable) continue;
+      if (monsterActive && c.climbable && !c.destructibleProp) continue;
       const dz = this.position.z - c.z;
       if (Math.abs(dz) > 10) continue;
       const dx = this.position.x - c.x;
@@ -2761,6 +2858,53 @@ export class EscapeVehicle {
       const minDist = carRadius + c.radius;
       const distSq = dx * dx + dz * dz;
       if (distSq < minDist * minDist && distSq > 0.0001) {
+        // Destructible & Upgrade-Gated Environmental Props / Road Obstacles
+        if (c.destructibleProp && !c.destructibleProp.broken) {
+          const dp = c.destructibleProp;
+          const absSpd = Math.abs(this.speed);
+          const hasUpgrade =
+            !dp.requiredUpgrades ||
+            dp.requiredUpgrades.length === 0 ||
+            dp.requiredUpgrades.some((u) => this.isUpgradeActive(u));
+          const fastEnough = absSpd >= dp.minSpeed || this.nitroActive;
+
+          if (hasUpgrade && fastEnough) {
+            dp.broken = true;
+            c.radius = 0;
+            const dirSign = this.speed >= 0 ? 1 : -1;
+            const fwdX = -Math.sin(this.yaw) * dirSign;
+            const fwdZ = -Math.cos(this.yaw) * dirSign;
+            const sidePush = (Math.random() - 0.5) * 4.5;
+            const launchSpd = Math.max(9.0, absSpd * 0.85);
+            dp.vel.set(fwdX * launchSpd + fwdZ * sidePush, 4.5 + Math.random() * 2.5, fwdZ * launchSpd - fwdX * sidePush);
+            dp.rotVel.set((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9);
+            this.speed *= dp.speedRetention || 0.86;
+            this.addNitro(6);
+            if (!dp.requiredUpgrades) {
+              this.takeDamage(1.5, true);
+            } else {
+              this.takeDamage(3.0, true);
+            }
+            if (callbacks && callbacks.onPropBreak) {
+              callbacks.onPropBreak(dp, true, null);
+            }
+            continue;
+          } else if (monsterActive && c.climbable) {
+            // Monster wheels roll smoothly over climbable boulders/logs when not smashing them
+            continue;
+          } else if (absSpd >= 3.2 && this._crashSfxCooldown <= 0) {
+            this._crashSfxCooldown = 0.45;
+            const reason = !hasUpgrade
+              ? (dp.upgradeHint || 'Özel yükseltme gerekir!')
+              : `Kırmak için daha hızlı çarp (${Math.round(dp.minSpeed * 3.1)} km/s)`;
+            if (callbacks && callbacks.onPropBreak) {
+              callbacks.onPropBreak(dp, false, reason);
+            }
+          }
+        }
+
+        if (monsterActive && c.climbable) continue;
+
         // High-speed tree smash: Break the tree forward in the direction of impact!
         if (c.tree && !c.tree.broken && Math.abs(this.speed) >= 8.0) {
           c.tree.broken = true;
@@ -2782,7 +2926,6 @@ export class EscapeVehicle {
           }
           continue;
         }
-
         const dist = Math.sqrt(distSq);
         const nx = dx / dist;
         const nz = dz / dist;
@@ -2814,17 +2957,7 @@ export class EscapeVehicle {
       }
     }
 
-    // Optional Stunt / Rollover Ramp Triggers in Proving Ground!
-    if (this.env && this.env.getRampImpulse) {
-      const imp = this.env.getRampImpulse(this.position.x, this.position.z, this.speed, this.airY);
-      if (imp) {
-        if (imp.vy && this.velY < imp.vy) this.velY = imp.vy;
-        if (imp.rollVel) this.rollVel += imp.rollVel;
-        if (imp.pitchVel) this.pitchVel += imp.pitchVel;
-      }
-    }
-
-    // === 4-WHEEL TERRAIN-ADAPTIVE HEIGHT, AIRBORNE LAUNCH & ROLLOVER ===
+    // === 4-WHEEL TERRAIN-ADAPTIVE HEIGHT, BALLISTIC CRESTS & STUNT ROLLOVER ===
     const cosY = Math.cos(this.yaw);
     const sinY = Math.sin(this.yaw);
     const wheelHeights = this.wheelContactHeights;
@@ -2843,80 +2976,6 @@ export class EscapeVehicle {
     const avgWheelH = (hFL + hFR + hRL + hRR) * 0.25;
     const hCenter = this._getWheelSupportHeight(this.position.x, this.position.z, colliders);
     const groundY = this.isFlipped || this.flipAnim ? Math.max(avgWheelH, hCenter) : Math.max(avgWheelH, hCenter - 0.08);
-    // Natural launch off sharp hill crests when moving fast!
-    const groundDrop = this.prevGroundY - groundY;
-    if (this.airY <= 0.01 && groundDrop > 0.22 && Math.abs(this.speed) > 13) {
-      this.velY = Math.min(8.5, Math.abs(this.speed) * 0.28);
-    }
-    this.prevGroundY = groundY;
-
-    if (this.flipAnim) {
-      this.flipAnim.t += dt;
-      const u = Math.min(1, this.flipAnim.t / this.flipAnim.duration);
-      const ease = THREE.MathUtils.smoothstep(u, 0, 1);
-      this.rollAngle = THREE.MathUtils.lerp(this.flipAnim.startRoll, 0, ease);
-      this.airY = Math.sin(u * Math.PI) * 1.15;
-      this.isFlipped = u < 0.75;
-      if (u >= 1) {
-        this.rollAngle = 0;
-        this.rollVel = 0;
-        this.pitchAngle = 0;
-        this.pitchVel = 0;
-        this.airY = 0;
-        this.isFlipped = false;
-        this.flipAnim = null;
-        this.setPassengersVisible(true);
-        if (callbacks && callbacks.onFlipComplete) callbacks.onFlipComplete();
-      }
-    } else if (this.airY > 0 || this.velY > 0.1) {
-      this.velY -= 21.0 * dt;
-      this.airY += this.velY * dt;
-      this.rollAngle += this.rollVel * dt;
-      this.pitchAngle += this.pitchVel * dt;
-      this.rollVel *= Math.exp(-0.55 * dt);
-      this.pitchVel *= Math.exp(-0.85 * dt);
-      this.airRollPeak = Math.max(this.airRollPeak, Math.abs(this.rollAngle));
-
-      if (this.airY <= 0) {
-        const impactVel = Math.abs(this.velY);
-        this.airY = 0;
-        this.velY = 0;
-        while (this.rollAngle > Math.PI) this.rollAngle -= Math.PI * 2;
-        while (this.rollAngle < -Math.PI) this.rollAngle += Math.PI * 2;
-
-        if (Math.abs(this.rollAngle) > 1.32) {
-          this.isFlipped = true;
-          this.rollAngle = Math.sign(this.rollAngle) * Math.PI;
-          this.rollVel = 0;
-          this.pitchAngle = 0;
-          this.airRollPeak = 0;
-          if (callbacks && callbacks.onRolloverLand) {
-            callbacks.onRolloverLand(impactVel, true, false);
-          }
-        } else {
-          const landedCleanFlip = this.airRollPeak >= 2.2;
-          this.airRollPeak = 0;
-          if (landedCleanFlip) {
-            this.nitro = VEHICLE.MAX_NITRO;
-          }
-          if ((impactVel > 6.5 || landedCleanFlip) && callbacks && callbacks.onRolloverLand) {
-            callbacks.onRolloverLand(impactVel, false, landedCleanFlip);
-          }
-          this.rollAngle *= 0.35;
-          this.pitchAngle *= 0.35;
-          this.rollVel = 0;
-          this.pitchVel = 0;
-        }
-      }
-    } else {
-      this.airRollPeak = 0;
-      if (!this.isFlipped) {
-        this.rollAngle = THREE.MathUtils.lerp(this.rollAngle, 0, Math.min(1, dt * 9));
-        this.pitchAngle = THREE.MathUtils.lerp(this.pitchAngle, 0, Math.min(1, dt * 9));
-      } else {
-        this.rollAngle = Math.PI;
-      }
-    }
 
     const avgFront = (hFL + hFR) * 0.5;
     const avgRear = (hRL + hRR) * 0.5;
@@ -2924,22 +2983,170 @@ export class EscapeVehicle {
     const avgRight = (hFR + hRR) * 0.5;
     const wheelbase = Math.max(1.2, this.spec.rearZ - this.spec.frontZ);
     const trackWidth = Math.max(1.2, this.spec.trackX * 2);
+    const terrainPitch = Math.atan2(avgFront - avgRear, wheelbase);
+    const terrainRoll = -Math.atan2(avgLeft - avgRight, trackWidth);
 
-    const groundPitch = this.airY > 0 || this.isFlipped || this.flipAnim ? this.pitchAngle : Math.atan2(avgFront - avgRear, wheelbase) + this.pitchAngle;
-    const groundRoll = this.airY > 0 || this.isFlipped || this.flipAnim ? this.rollAngle : -Math.atan2(avgLeft - avgRight, trackWidth) + this.rollAngle;
+    const curSlopeVelY = dt > 0.0005 ? THREE.MathUtils.clamp((groundY - this.prevGroundY) / dt, -16, 16) : 0;
+
+    // Optional Stunt / Rollover Ramp Triggers in Proving Ground!
+    if (this.env && this.env.getRampImpulse) {
+      const imp = this.env.getRampImpulse(this.position.x, this.position.z, this.speed, this.airY);
+      if (imp) {
+        if (imp.vy && this.velY < imp.vy) this.velY = imp.vy;
+        if (imp.rollVel) this.rollVel += imp.rollVel;
+        if (imp.pitchVel) this.pitchVel += imp.pitchVel;
+        this.airborneMode = 'stunt';
+        this.airPitch = this.lastGroundPitch;
+        this.airRoll = this.lastGroundRoll;
+        this.worldPosY = Math.max(this.worldPosY, groundY) + 0.05;
+        this.airY = this.worldPosY - groundY;
+      }
+    }
+
+    if (this.flipAnim) {
+      this.flipAnim.t += dt;
+      const u = Math.min(1, this.flipAnim.t / this.flipAnim.duration);
+      const ease = THREE.MathUtils.smoothstep(u, 0, 1);
+      this.rollAngle = THREE.MathUtils.lerp(this.flipAnim.startRoll, 0, ease);
+      this.airY = Math.sin(u * Math.PI) * 1.15;
+      this.worldPosY = groundY + this.airY;
+      this.airborneMode = 'none';
+      this.isFlipped = u < 0.75;
+      if (u >= 1) {
+        this.rollAngle = 0;
+        this.rollVel = 0;
+        this.pitchAngle = 0;
+        this.pitchVel = 0;
+        this.airY = 0;
+        this.worldPosY = groundY;
+        this.velY = 0;
+        this.isFlipped = false;
+        this.flipAnim = null;
+        this.setPassengersVisible(true);
+        if (callbacks && callbacks.onFlipComplete) callbacks.onFlipComplete();
+      }
+    } else if (this.airY > 0 || this.airborneMode !== 'none') {
+      this.velY -= 25.0 * dt;
+      this.worldPosY += this.velY * dt;
+      this.airY = this.worldPosY - groundY;
+
+      if (this.airborneMode === 'stunt') {
+        this.rollAngle += this.rollVel * dt;
+        this.pitchAngle += this.pitchVel * dt;
+        this.rollVel *= Math.exp(-0.55 * dt);
+        this.pitchVel *= Math.exp(-0.85 * dt);
+        this.airRollPeak = Math.max(this.airRollPeak, Math.abs(this.rollAngle));
+      } else {
+        // Crest flight keeps launch pitch & softly follows ballistic trajectory instead of snapping flat horizontal!
+        const flightPitch = Math.atan2(this.velY, Math.max(6, Math.abs(this.speed))) * (this.speed >= 0 ? 1 : -1);
+        this.airPitch = THREE.MathUtils.lerp(this.airPitch, flightPitch, Math.min(1, dt * 4.2));
+        this.airRoll *= Math.exp(-1.8 * dt);
+      }
+
+      if (this.airY <= 0) {
+        const relImpactVel = Math.max(0, curSlopeVelY - this.velY);
+        const wasStunt = this.airborneMode === 'stunt';
+        this.airY = 0;
+        this.worldPosY = groundY;
+        this.velY = curSlopeVelY;
+        this.airborneMode = 'none';
+
+        if (wasStunt) {
+          while (this.rollAngle > Math.PI) this.rollAngle -= Math.PI * 2;
+          while (this.rollAngle < -Math.PI) this.rollAngle += Math.PI * 2;
+
+          if (Math.abs(this.rollAngle) > 1.32) {
+            this.isFlipped = true;
+            this.rollAngle = Math.sign(this.rollAngle) * Math.PI;
+            this.rollVel = 0;
+            this.pitchAngle = 0;
+            this.airRollPeak = 0;
+            if (callbacks && callbacks.onRolloverLand) {
+              callbacks.onRolloverLand(relImpactVel, true, false);
+            }
+          } else {
+            const landedCleanFlip = this.airRollPeak >= 2.2;
+            this.airRollPeak = 0;
+            if (landedCleanFlip) {
+              this.nitro = VEHICLE.MAX_NITRO;
+            }
+            if ((relImpactVel > 6.5 || landedCleanFlip) && callbacks && callbacks.onRolloverLand) {
+              callbacks.onRolloverLand(relImpactVel, false, landedCleanFlip);
+            }
+            this.rollAngle *= 0.35;
+            this.pitchAngle *= 0.35;
+            this.rollVel = 0;
+            this.pitchVel = 0;
+          }
+        } else {
+          this.airRollPeak = 0;
+          if (relImpactVel > 8.5 && callbacks && callbacks.onRolloverLand) {
+            callbacks.onRolloverLand(relImpactVel, false, false);
+          }
+          this.rollAngle *= 0.35;
+          this.pitchAngle = THREE.MathUtils.clamp((this.airPitch - terrainPitch) * 0.45, -0.25, 0.25);
+          this.rollVel = 0;
+          this.pitchVel = 0;
+        }
+      }
+    } else {
+      this.airRollPeak = 0;
+      // Check genuine high-speed ballistic separation over sharp convex crests (NEVER triggers on normal downhill slopes!)
+      const ballisticY = this.prevGroundY + (this.prevSlopeVelY - 25.0 * dt) * dt;
+      const crestGap = ballisticY - groundY;
+      if (!this.isFlipped && Math.abs(this.speed) > 17.0 && crestGap > 0.16 && this.prevSlopeVelY > curSlopeVelY + 3.5) {
+        this.worldPosY = ballisticY;
+        this.airY = crestGap;
+        this.velY = this.prevSlopeVelY - 25.0 * dt;
+        this.airborneMode = 'crest';
+        this.airPitch = this.lastGroundPitch;
+        this.airRoll = this.lastGroundRoll;
+      } else {
+        this.airY = 0;
+        this.worldPosY = groundY;
+        this.velY = curSlopeVelY;
+        this.airborneMode = 'none';
+      }
+
+      if (!this.isFlipped) {
+        this.rollAngle = THREE.MathUtils.lerp(this.rollAngle, 0, Math.min(1, dt * 10));
+        this.pitchAngle = THREE.MathUtils.lerp(this.pitchAngle, 0, Math.min(1, dt * 10));
+      } else {
+        this.rollAngle = Math.PI;
+      }
+    }
+
+    this.prevGroundY = groundY;
+    this.prevSlopeVelY = THREE.MathUtils.lerp(this.prevSlopeVelY, curSlopeVelY, Math.min(1, dt * 24));
+
+    let groundPitch;
+    let groundRoll;
+    if (this.isFlipped || this.flipAnim) {
+      groundPitch = this.pitchAngle;
+      groundRoll = this.rollAngle;
+    } else if (this.airY > 0) {
+      groundPitch = this.airPitch + this.pitchAngle;
+      groundRoll = this.airRoll + this.rollAngle;
+    } else {
+      groundPitch = terrainPitch + this.pitchAngle;
+      groundRoll = terrainRoll + this.rollAngle;
+      this.lastGroundPitch = terrainPitch;
+      this.lastGroundRoll = terrainRoll;
+      this.airPitch = terrainPitch;
+      this.airRoll = terrainRoll;
+    }
     const visualDriftRoll = this.driftAngle * -0.14;
 
     const rollClearance = this.getRollGroundClearance(groundRoll, groundPitch);
-    const targetPosY = groundY + rollClearance + this.airY;
-    this.position.y = this.airY > 0 || this.flipAnim || rollClearance > 0.25 ? targetPosY : THREE.MathUtils.lerp(this.position.y, targetPosY, Math.min(1, dt * 18));
+    this.position.y = this.worldPosY + rollClearance;
 
     this._tmpEuler.set(groundPitch, this.yaw, groundRoll + visualDriftRoll, 'YXZ');
     this._targetQuat.setFromEuler(this._tmpEuler);
     this.group.position.copy(this.position);
-    if (this.airY > 0) {
+    if (this.airborneMode === 'stunt') {
       this.group.quaternion.copy(this._targetQuat);
     } else {
-      this.group.quaternion.slerp(this._targetQuat, Math.min(1, dt * 13));
+      this.group.quaternion.slerp(this._targetQuat, Math.min(1, dt * 18));
     }
 
     // Per-wheel independent suspension
@@ -3051,6 +3258,7 @@ export class EscapeVehicle {
       mat.color.setHex(this.nitroActive ? 0x7dd3fc : 0x38f2ff);
     });
 
+    const nightBoost = this.ambientDarkness;
     if (this.broken) {
       const blink = Math.sin(time * 8) > 0 ? 1.5 : 0.15;
       this.headlightMat.emissiveIntensity = 0.15;
@@ -3058,15 +3266,24 @@ export class EscapeVehicle {
       this.chargeStripMat.color.setHex(0xd64c3b);
       this.chargeStripMat.emissive.setHex(0xd64c3b);
       this.chargeStripMat.emissiveIntensity = blink;
+      if (this.headLightL) this.headLightL.intensity = 0;
+      if (this.headLightR) this.headLightR.intensity = 0;
+      if (this.roofBeamLight) this.roofBeamLight.intensity = 0;
     } else {
-      this.headlightMat.emissiveIntensity = isDriven ? 1.25 : 0.55;
-      this.taillightMat.emissiveIntensity = throttle < 0 ? 1.85 : 0.85;
+      const beamPower = isDriven && nightBoost > 0.12 ? (nightBoost - 0.12) / 0.88 : 0;
+      this.headlightMat.emissiveIntensity = isDriven ? 1.25 + nightBoost * 1.45 : 0.55;
+      this.taillightMat.emissiveIntensity = throttle < 0 ? 1.85 : 0.85 + nightBoost * 0.45;
       const ready = this.pulseTimer <= 0;
       this.chargeStripMat.color.setHex(this.nitroActive ? 0xf97316 : ready ? 0x45c4b0 : 0xe08d22);
       this.chargeStripMat.emissive.setHex(this.nitroActive ? 0xea580c : ready ? 0x27948d : 0xb4620a);
       this.chargeStripMat.emissiveIntensity = this.nitroActive ? 2.0 : ready ? 1.25 : 0.5;
+      const spotIntensity = beamPower * (this.battery <= 0.1 ? 16 : 44);
+      if (this.headLightL) this.headLightL.intensity = spotIntensity;
+      if (this.headLightR) this.headLightR.intensity = spotIntensity;
+      if (this.roofBeamLight) {
+        this.roofBeamLight.intensity = this.isUpgradeActive('roofLightBar') ? beamPower * 62 : 0;
+      }
     }
-
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer -= dt;
       this.paintMat.emissive.setHex(0xd9382d);

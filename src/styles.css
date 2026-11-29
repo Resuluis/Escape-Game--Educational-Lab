@@ -339,6 +339,60 @@ body {
   height: 40px;
   padding: 0 12px;
 }
+.level-plate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 11px;
+  background: var(--slate-dark);
+  color: var(--paper);
+}
+
+.lvl-val {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.7px;
+  color: #facc15;
+}
+
+.lvl-fric {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+.time-plate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 11px;
+  background: var(--slate-dark);
+  color: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+.time-clock {
+  font-size: 12px;
+  font-weight: 900;
+  color: #7ae6de;
+}
+.time-phase {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: var(--paper-alt);
+  opacity: 0.92;
+}
+.time-plate.is-night .time-clock {
+  color: #facc15;
+}
+.time-plate.is-sunset .time-clock {
+  color: #fb923c;
+}
 
 .rep-lbl {
   font-size: 10px;
@@ -782,6 +836,11 @@ kbd {
   color: #fff;
 }
 
+.cta-pine {
+  background: var(--pine);
+  color: #fff;
+}
+
 .cta-secondary {
   background: var(--paper-alt);
   color: var(--ink);
@@ -791,7 +850,6 @@ kbd {
   background: #fff;
   color: var(--ink);
 }
-
 .start-cta {
   width: 100%;
 }
@@ -1176,6 +1234,9 @@ kbd {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
+}
+.seg-toggle.time-toggle {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .seg-btn {

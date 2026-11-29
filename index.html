@@ -111,6 +111,16 @@
             <div class="combo-track"><div id="combo-bar-fill" class="combo-fill" style="width: 100%"></div></div>
           </div>
 
+          <div class="field-plate level-plate" title="Seviye &amp; Zemin Sürtünmesi">
+            <span id="val-level" class="lvl-val">SEVİYE 1</span>
+            <span id="val-friction" class="lvl-fric">x1.00</span>
+          </div>
+
+          <div class="field-plate time-plate" title="Günün Saati &amp; Zaman Döngüsü">
+            <span id="val-time-clock" class="time-clock">08:30</span>
+            <span id="val-time-phase" class="time-phase">SABAH</span>
+          </div>
+
           <div class="field-plate rep-plate" title="İtibar Puanı">
             <span id="ico-rep" class="ico-slot c-ochre"></span>
             <span class="rep-lbl">İTİBAR</span>
@@ -206,7 +216,7 @@
             <canvas id="minimap" width="132" height="132"></canvas>
           </div>
           <div class="radar-readout">
-            <span class="rad-stat" title="Tahliye Tepesi Mesafesi">
+            <span class="rad-stat" title="Askeri Üs Mesafesi">
               <span id="ico-goal" class="ico-slot c-pine"></span>
               <span id="goal-dist">1150m</span>
             </span>
@@ -249,6 +259,17 @@
             <div class="seg-toggle">
               <button id="btn-eng-sample" class="seg-btn active" type="button">GERÇEK MP3</button>
               <button id="btn-eng-synth" class="seg-btn" type="button">EV SYNTH</button>
+            </div>
+          </div>
+          <div class="audio-ctl-row" style="margin-top:6px">
+            <span class="audio-ctl-lbl">Günün Zamanı</span>
+            <div id="pause-time-group" class="seg-toggle time-toggle">
+              <button class="seg-btn time-btn" data-tod="dawn" type="button">ŞAFAK</button>
+              <button class="seg-btn time-btn" data-tod="morning" type="button">SABAH</button>
+              <button class="seg-btn time-btn" data-tod="noon" type="button">ÖĞLE</button>
+              <button class="seg-btn time-btn" data-tod="sunset" type="button">BATIM</button>
+              <button class="seg-btn time-btn" data-tod="night" type="button">GECE</button>
+              <button class="seg-btn time-btn" data-tod="midnight" type="button">YARISI</button>
             </div>
           </div>
         </div>
@@ -378,6 +399,10 @@
         </div>
 
         <div class="end-actions-row">
+          <button id="btn-next-level" class="cta-btn cta-pine hidden">
+            <span id="ico-next-level" class="ico-slot"></span>
+            <span>SONRAKİ SEVİYE</span>
+          </button>
           <button id="btn-restart" class="cta-btn cta-primary">
             <span id="ico-restart" class="ico-slot"></span>
             <span>YENİDEN OYNA</span>
