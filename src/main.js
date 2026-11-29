@@ -1317,7 +1317,7 @@ class VadiKacisiGame {
           : `Son etabı yaya tamamlayarak Tahliye Tepesi'ne ulaştın! ${this.passengers.length > 0 ? `Tahliye ekibi gerideki ${this.passengers.length} yolcun için kurtarma aracı çıkardı.` : ''}`;
         this.endGame(true, finishNote);
       } else if (this.player.health <= 0) {
-        this.endGame(false, 'Yaya mücadele sırasında enfekteler seni durdurdu. Medkit (3) ve İtme (Space) ile mesafeni koru.');
+        this.endGame(false, 'Yaya mücadele sırasında enfekteler seni durdurdu. Medkit (3), Kaçınma (Space), şişe (Q) ve ateş çemberi (G) ile mesafeni koru.');
       }
 
       this._updateHUD(focusPos);
