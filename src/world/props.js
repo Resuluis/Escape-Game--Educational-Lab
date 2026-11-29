@@ -596,7 +596,7 @@ export function createCargoDrone() {
   return group;
 }
 
-// 13. Collectible Supply Crate (Battery / Scrap / Medkit)
+// 13. Collectible Supply Crate (Consumables & Base Salvage Materials)
 export function createSupplyPickup(type) {
   const group = new THREE.Group();
 
@@ -604,29 +604,38 @@ export function createSupplyPickup(type) {
     battery: { box: 0x0ea5e9, glow: 0x38f2ff },
     scrap: { box: 0xf59e0b, glow: 0xfde047 },
     medkit: { box: 0x10b981, glow: 0x6ee7b7 },
+    metal: { box: 0x64748b, glow: 0xe2e8f0 },
+    parts: { box: 0x2563eb, glow: 0x60a5fa },
+    fuel: { box: 0xc2410c, glow: 0xfb923c },
+    base_scrap: { box: 0xd97706, glow: 0xfacc15 },
   };
   const cfg = colorMap[type] || colorMap.battery;
 
   const crateMat = new THREE.MeshStandardMaterial({
     color: cfg.box,
     roughness: 0.45,
-    metalness: 0.15,
+    metalness: type === 'metal' || type === 'parts' ? 0.45 : 0.15,
     flatShading: true,
   });
   const glowMat = new THREE.MeshStandardMaterial({
     color: cfg.glow,
     emissive: cfg.glow,
-    emissiveIntensity: 1.3,
+    emissiveIntensity: 1.35,
     roughness: 0.3,
     flatShading: true,
   });
 
-  const box = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, 0.95), crateMat);
+  const isBarrel = type === 'fuel';
+  const box = isBarrel
+    ? new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.98, 10), crateMat)
+    : new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, 0.95), crateMat);
   box.position.y = 0.68;
   box.castShadow = true;
   group.add(box);
 
-  const band = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.18, 1.02), glowMat);
+  const band = isBarrel
+    ? new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.2, 10), glowMat)
+    : new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.18, 1.02), glowMat);
   band.position.y = 0.68;
   group.add(band);
 
@@ -644,6 +653,66 @@ export function createSupplyPickup(type) {
   ring.position.y = 0.12;
   group.add(ring);
 
+  return group;
+}
+
+// 13b. Safe Extraction Beacon Pad (Mid-Level Return to Base Extraction Point)
+export function createExtractionPad() {
+  const group = new THREE.Group();
+
+  const padMat = new THREE.MeshStandardMaterial({ color: 0x3a434a, roughness: 0.9, flatShading: true });
+  const stripeMat = new THREE.MeshStandardMaterial({
+    color: 0x22c55e,
+    emissive: 0x16a34a,
+    emissiveIntensity: 1.25,
+    flatShading: true,
+  });
+  const flareMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.5,
+    flatShading: true,
+  });
+
+  const slab = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6.0, 0.36, 8), padMat);
+  slab.position.y = 0.08;
+  slab.receiveShadow = true;
+  group.add(slab);
+
+  const innerRing = new THREE.Mesh(
+    new THREE.RingGeometry(4.1, 4.75, 24),
+    new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+  );
+  innerRing.rotation.x = -Math.PI / 2;
+  innerRing.position.y = 0.28;
+  group.add(innerRing);
+
+  // 4 corner flare pylons
+  [
+    [-4.3, -4.3],
+    [4.3, -4.3],
+    [-4.3, 4.3],
+    [4.3, 4.3],
+  ].forEach(([px, pz]) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 1.4, 6), MAT.solarMetal);
+    post.position.set(px, 0.7, pz);
+    post.castShadow = true;
+    const bulb = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), flareMat);
+    bulb.position.set(px, 1.55, pz);
+    group.add(post, bulb);
+  });
+
+  // Extraction radio relay mast on back edge
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 6.2, 6), MAT.solarMetal);
+  mast.position.set(0, 3.1, -4.9);
+  mast.castShadow = true;
+  const beaconOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), stripeMat);
+  beaconOrb.position.set(0, 6.45, -4.9);
+  const crossArm = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 0.16), MAT.droneWhite);
+  crossArm.position.set(0, 5.2, -4.9);
+  group.add(mast, beaconOrb, crossArm);
+
+  group.userData.beaconOrb = beaconOrb;
   return group;
 }
 

@@ -203,6 +203,7 @@ export class EscapeVehicle {
 
     this.modelId = options.modelId || 'pickup';
     this.spec = VEHICLE_MODELS.find((m) => m.id === this.modelId) || VEHICLE_MODELS[0];
+    this.baseSpeedMult = Number(options.baseSpeedMult) || 1.0;
     this.upgrades = {
       snowPlow: false,
       monsterWheels: false,
@@ -399,8 +400,8 @@ export class EscapeVehicle {
   getEffectiveStats() {
     const s = this.spec;
     const a = (k) => this.isUpgradeActive(k);
-    const speedRatio = VEHICLE.MAX_SPEED / 25.0;
-    const accelRatio = VEHICLE.ACCEL / 24.5;
+    const speedRatio = (VEHICLE.MAX_SPEED / 25.0) * (this.baseSpeedMult || 1.0);
+    const accelRatio = (VEHICLE.ACCEL / 24.5) * (this.baseSpeedMult || 1.0);
     const brakeRatio = VEHICLE.BRAKE / 33.0;
     const turnRatio = VEHICLE.TURN_RATE / 2.48;
 
@@ -3321,5 +3322,16 @@ export class EscapeVehicle {
       this.paintMat.emissive.setHex(0x000000);
       this.paintMat.emissiveIntensity = 0;
     }
+  }
+
+  dispose() {
+    if (this.scene && this.group) {
+      this.scene.remove(this.group);
+    }
+    if (this._mirrorTargets) {
+      Object.values(this._mirrorTargets).forEach((rt) => rt?.dispose?.());
+    }
+    this._dashTex?.dispose?.();
+    this._hazardTex?.dispose?.();
   }
 }

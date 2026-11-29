@@ -333,6 +333,23 @@ const SVG_PATHS = {
     <line x1="12" y1="18.5" x2="17.5" y2="8.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/>
     <circle cx="12" cy="18.5" r="2" fill="currentColor"/>
   `,
+  lock: `
+    <rect x="5" y="10.5" width="14" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M8 10.5V7.5A4 4 0 0 1 16 7.5V10.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="12" cy="15.5" r="1.5" fill="currentColor"/>
+  `,
+  unlock: `
+    <rect x="5" y="10.5" width="14" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M8 10.5V7.5A4 4 0 0 1 15.6 6" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="12" cy="15.5" r="1.5" fill="currentColor"/>
+  `,
+  check: `
+    <polyline points="4.5,12.5 9.5,17.5 19.5,6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/>
+  `,
+  extract: `
+    <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <polygon points="12,5.5 16.5,11 13.5,11 13.5,17.5 10.5,17.5 10.5,11 7.5,11" fill="currentColor"/>
+  `,
 };
 
 export function icon(name, size = 18, className = '') {

@@ -46,6 +46,7 @@ import {
   createStump,
   createSolarBollard,
   createSupplyPickup,
+  createExtractionPad,
   createSafeOutpost,
   createMilitaryBase,
   createLaunchRampVisual,
@@ -102,8 +103,10 @@ function computePadTargetY(attachX, padX, padZ) {
 }
 
 export function buildWorld(scene, options = {}) {
-  const level = Math.max(1, Math.floor(options.level || 1));
-  const seed = options.seed !== undefined ? options.seed : 203509;
+  const cfgIn = options || {};
+  const level = Math.max(1, Math.floor(cfgIn.level || cfgIn.order || 1));
+  const seed = cfgIn.seed !== undefined ? cfgIn.seed : 203509;
+  const goalZ = cfgIn.goalZ ?? WORLD.GOAL_Z;
   const levelState = configureLevelTerrain({ level, seed });
   const cfg = levelState.cfg;
   const rand = createSeededRandom(seed ^ 0x9e3779b9);
@@ -111,8 +114,8 @@ export function buildWorld(scene, options = {}) {
   const worldGroup = new THREE.Group();
   scene.add(worldGroup);
 
-  const colliders = [];
-  const pickups = [];
+  const colliders = []; // { x, z, radius }
+  const pickups = [];   // { id, type, x, z, mesh, collected, baseY, bonusFoot }
   const animatedFlames = [];
   const animatedWater = [];
   const waterfalls = [];
@@ -121,6 +124,7 @@ export function buildWorld(scene, options = {}) {
   const evStations = [];
   const gasStations = [];
   const secondaryBridges = [];
+  const extractionZones = [];
 
   const sideTrails = getSideTrails();
   const streams = getStreams();
@@ -191,11 +195,36 @@ export function buildWorld(scene, options = {}) {
     landmarkCenters.push({ ...lm, side: chosenSide, x: chosenX, attachX, targetY });
   });
 
-  // Register Terrain Pads for Encounter Shelters, 3 Camp Alcoves & Safe Outpost (zero-burial guarantee!)
+  // Register Terrain Pads for Encounter Shelters, Extraction Pads, 3 Camp Alcoves & Military Base (zero-burial guarantee!)
   encounterCoords.forEach((ec) => {
     const roadX = getRoadCenterX(ec.z);
     const targetY = computePadTargetY(roadX, ec.x, ec.z);
     registerTerrainPad({ x: ec.x, z: ec.z, flatR: 5.4, blendR: 4.8, targetY });
+  });
+
+  const extractionSpecs = Array.isArray(cfgIn.extractionPoints)
+    ? cfgIn.extractionPoints
+    : [
+        {
+          id: 'ext_valley_bridge',
+          name: 'Köprü Karşı Tahliye Pisti',
+          z: -605,
+          side: 1,
+          offset: 11.5,
+          radius: 7.8,
+        },
+      ];
+  const extractionCenters = extractionSpecs.map((ex) => {
+    const ez = ex.z;
+    const side = ex.side || 1;
+    let exX = trailOffsetToWorldX(ez, side * (getTrailHalfWidth(ez) + (ex.offset ?? 11.5)));
+    if (isInWaterFeature(exX, ez, 8.0)) {
+      exX = trailOffsetToWorldX(ez, -side * (getTrailHalfWidth(ez) + (ex.offset ?? 11.5)));
+    }
+    const attachX = getRoadCenterX(ez);
+    const targetY = computePadTargetY(attachX, exX, ez);
+    registerTerrainPad({ x: exX, z: ez, flatR: 6.4, blendR: 5.2, targetY });
+    return { ...ex, x: exX, z: ez, targetY };
   });
 
   const campLootZs = [-125, -430, -735];
@@ -210,15 +239,16 @@ export function buildWorld(scene, options = {}) {
     if (isInWaterFeature(cx, cz, 8) || isOnAnyTrail(cx, cz, 4.5)) return;
     if (encounterCoords.some((ec) => Math.hypot(cx - ec.x, cz - ec.z) < 38)) return;
     if (landmarkCenters.some((lm) => Math.hypot(cx - lm.x, cz - lm.z) < 44)) return;
+    if (extractionCenters.some((ex) => Math.hypot(cx - ex.x, cz - ex.z) < 28)) return;
     const targetY = computePadTargetY(roadX, cx, cz);
     registerTerrainPad({ x: cx, z: cz, flatR: 5.5, blendR: 4.5, targetY });
     campCenters.push({ x: cx, z: cz, side, targetY, idx });
   });
 
   // Fortified Military Base Plateau Pad (wide flat compound pad for gates, barracks, HQ & helipad)
-  const goalX = getRoadCenterX(WORLD.GOAL_Z);
-  const goalPadY = getRawTerrainHeight(goalX, WORLD.GOAL_Z);
-  registerTerrainPad({ x: goalX, z: WORLD.GOAL_Z - 12, flatR: 28.0, blendR: 12.0, targetY: goalPadY });
+  const goalX = getRoadCenterX(goalZ);
+  const goalPadY = getRawTerrainHeight(goalX, goalZ);
+  registerTerrainPad({ x: goalX, z: goalZ - 12, flatR: 28.0, blendR: 12.0, targetY: goalPadY });
 
   // 2. Build Chunked Valley Terrain & Distant Mountains
   const terrain = createValleyTerrain();
@@ -264,12 +294,17 @@ export function buildWorld(scene, options = {}) {
     return ch;
   };
 
+  // Helper to check if a point is inside start, outpost, river, camp, landmark, extraction, or encounter clearings
   const isClearZone = (x, z, pad = 11) => {
-    if (z < WORLD.GOAL_Z + 32) return true;
+    if (z < goalZ + 32) return true;
     if (z > -28 && getDistanceToRoad(x, z) < 16) return true;
     if (isInWaterFeature(x, z, 3.6)) return true;
     for (const wf of waterfallSpecs) {
       if (Math.abs(x - wf.x) < wf.width + 3.2 && Math.abs(z - wf.z) < 7.5) return true;
+    }
+    for (let i = 0; i < extractionCenters.length; i++) {
+      const ex = extractionCenters[i];
+      if ((x - ex.x) ** 2 + (z - ex.z) ** 2 < 10.5 * 10.5) return true;
     }
     for (const ec of encounterCoords) {
       const distSq = (x - ec.x) ** 2 + (z - ec.z) ** 2;
@@ -1054,13 +1089,72 @@ export function buildWorld(scene, options = {}) {
     }
   });
 
-  // 12. Fortified Military Base ("Askeri Üs") at WORLD.GOAL_Z — drive/walk inside gates to finish level!
-  const goalY = getTerrainHeight(goalX, WORLD.GOAL_Z);
-  const baseYaw = getRoadYaw(WORLD.GOAL_Z);
+  // 11b. Dedicated Base Salvage Material Crates (Metal, Parts, Fuel, Base Scrap)
+  const salvageSpecs = [
+    { z: -96, side: 1, offset: 3.6, type: 'base_scrap' },
+    { z: -215, side: -1, offset: 5.5, type: 'metal' },
+    { z: -328, side: -1, offset: 4.8, type: 'fuel' },
+    { z: -440, side: -1, offset: 5.2, type: 'parts' },
+    { z: -568, side: -1, offset: 4.4, type: 'metal' },
+    { z: -664, side: 1, offset: 5.0, type: 'parts' },
+    { z: -772, side: -1, offset: 4.5, type: 'fuel' },
+    { z: -888, side: 1, offset: 5.2, type: 'metal' },
+    { z: -975, side: -1, offset: 4.6, type: 'parts' },
+    { z: -1075, side: 1, offset: 4.2, type: 'fuel' },
+  ];
+  salvageSpecs.forEach((sv, idx) => {
+    if (sv.z <= goalZ + 28) return;
+    const halfW = getTrailHalfWidth(sv.z);
+    let sx = trailOffsetToWorldX(sv.z, sv.side * (halfW + sv.offset));
+    if (isInWaterFeature(sx, sv.z, 3.0)) {
+      sx = trailOffsetToWorldX(sv.z, -sv.side * (halfW + sv.offset));
+    }
+    if (isInWaterFeature(sx, sv.z, 2.5)) return;
+    const sy = getTerrainHeight(sx, sv.z);
+    const mesh = createSupplyPickup(sv.type);
+    mesh.position.set(sx, sy, sv.z);
+    addToChunk(mesh, sv.z);
+    pickups.push({
+      id: `salvage_${idx}`,
+      type: sv.type,
+      x: sx,
+      z: sv.z,
+      baseY: sy,
+      mesh,
+      collected: false,
+      bonusFoot: false,
+    });
+  });
+
+  // 11c. Mid-Level Safe Extraction Pads (return to Base Garage with gathered materials)
+  extractionCenters.forEach((ex) => {
+    const ey = getTerrainHeight(ex.x, ex.z);
+    const pad = createExtractionPad();
+    pad.position.set(ex.x, ey - 0.05, ex.z);
+    pad.rotation.y = getRoadYaw(ex.z);
+    addToChunk(pad, ex.z);
+    const yaw = pad.rotation.y;
+    const mastX = ex.x + (-4.9) * Math.sin(yaw);
+    const mastZ = ex.z + (-4.9) * Math.cos(yaw);
+    colliders.push({ x: mastX, z: mastZ, radius: 0.7 });
+    extractionZones.push({
+      id: ex.id,
+      name: ex.name,
+      x: ex.x,
+      z: ex.z,
+      y: ey,
+      radius: ex.radius || 7.8,
+      beaconOrb: pad.userData.beaconOrb,
+    });
+  });
+
+  // 12. Fortified Military Base ("Askeri Üs") at goalZ — drive/walk inside gates to finish level!
+  const goalY = getTerrainHeight(goalX, goalZ);
+  const baseYaw = getRoadYaw(goalZ);
   const milBase = createMilitaryBase();
-  milBase.position.set(goalX, goalY, WORLD.GOAL_Z);
+  milBase.position.set(goalX, goalY, goalZ);
   milBase.rotation.y = baseYaw;
-  addToChunk(milBase, WORLD.GOAL_Z);
+  addToChunk(milBase, goalZ);
 
   // Colliders for Military Base bastions, side blast walls & rear wall (center driveway ±6.8m & courtyard stay wide open!)
   const bCos = Math.cos(baseYaw);
@@ -1079,20 +1173,21 @@ export function buildWorld(scene, options = {}) {
     [10, -33.5, 4.5],
   ].forEach(([lx, lz, rad]) => {
     const wx = goalX + lx * bCos + lz * bSin;
-    const wz = WORLD.GOAL_Z - lx * bSin + lz * bCos;
+    const wz = goalZ - lx * bSin + lz * bCos;
     colliders.push({ x: wx, z: wz, radius: rad });
   });
 
   const militaryBase = {
     centerX: goalX,
-    gateZ: WORLD.GOAL_Z + 10,
-    enterZ: WORLD.GOAL_Z - 3,
+    gateZ: goalZ + 10,
+    enterZ: goalZ - 3,
     halfW: 16.5,
-    minZ: WORLD.GOAL_Z - 31,
+    minZ: goalZ - 31,
   };
 
   return {
     worldGroup,
+    terrain,
     levelState,
     chunks,
     terrainChunks,
@@ -1110,8 +1205,9 @@ export function buildWorld(scene, options = {}) {
     gasStations,
     secondaryBridges,
     rampRoutes,
+    extractionZones,
     militaryBase,
-    goalPos: new THREE.Vector3(goalX, goalY, WORLD.GOAL_Z),
+    goalPos: new THREE.Vector3(goalX, goalY, goalZ),
   };
 }
 

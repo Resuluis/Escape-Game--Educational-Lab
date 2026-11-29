@@ -117,8 +117,9 @@ export class ZombieManager {
   spawnValleyZombies(worldColliders = [], options = {}) {
     this.clearAll();
 
-    const level = Math.max(1, Math.floor(options.level || 1));
-    let seed = (options.seed !== undefined ? options.seed : 918273) >>> 0 || 918273;
+    const cfg = options || {};
+    const level = Math.max(1, Math.floor(cfg.level || cfg.order || 1));
+    let seed = (cfg.seed !== undefined ? (cfg.seed ^ 0x9e3779b9) : 918273) >>> 0 || 918273;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
@@ -126,6 +127,8 @@ export class ZombieManager {
 
     const levelEncs = getLevelEncounterConfigs();
     const encList = levelEncs && levelEncs.length > 0 ? levelEncs.map((ec) => ec.cfg) : ENCOUNTERS;
+    const goalZ = cfg.goalZ ?? WORLD.GOAL_Z;
+    const densityMult = cfg.zombieDensityMult ?? 1.0;
 
     const nearEncounter = (x, z) => {
       for (const enc of encList) {
@@ -136,8 +139,9 @@ export class ZombieManager {
     };
 
     const extraChance = Math.min(0.45, (level - 1) * 0.12);
-    for (let z = -56; z > WORLD.GOAL_Z + 44; z -= 18) {
-      const progress = Math.min(1, Math.abs(z) / Math.abs(WORLD.GOAL_Z));
+    const stepZ = Math.max(11, Math.round(18 / densityMult));
+    for (let z = -56; z > goalZ + 44; z -= stepZ) {
+      const progress = Math.min(1, Math.abs(z) / Math.abs(goalZ));
       let count = progress < 0.33 ? 1 : progress < 0.7 ? (rand() < 0.65 ? 2 : 1) : 2 + (rand() < 0.5 ? 1 : 0);
       if (rand() < extraChance) count += 1;
 
@@ -157,11 +161,12 @@ export class ZombieManager {
         if (nearEncounter(x, zz)) continue;
         if (isInWaterFeature(x, zz, 2.8)) continue;
 
+        const eliteBoost = Math.max(0, densityMult - 1.0) * 0.16;
         let typeId = ['crawler', 'casual', 'worker', 'office'][Math.floor(rand() * 4)];
-        if (progress > 0.16 && rand() < 0.22 + extraChance * 0.25) typeId = 'howler';
-        else if (progress > 0.24 && rand() < 0.26 + extraChance * 0.3) typeId = 'runner';
-        if (progress > 0.45 && rand() < 0.2 + extraChance * 0.25) typeId = 'behemoth';
-        else if (progress > 0.55 && rand() < 0.18 + extraChance * 0.2) typeId = 'bruiser';
+        if (progress > 0.18 && rand() < 0.22 + extraChance * 0.25 + eliteBoost) typeId = 'howler';
+        else if (progress > 0.26 && rand() < 0.26 + extraChance * 0.3 + eliteBoost) typeId = 'runner';
+        if (progress > 0.48 && rand() < 0.2 + extraChance * 0.25 + eliteBoost) typeId = 'behemoth';
+        else if (progress > 0.58 && rand() < 0.18 + extraChance * 0.2 + eliteBoost) typeId = 'bruiser';
 
         this._addZombie(x, zz, typeId, false, rand() * Math.PI * 2, worldColliders);
       }

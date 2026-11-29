@@ -1,0 +1,77 @@
+{
+  "vehicles": {
+    "pickup": {
+      "unlockedByDefault": true,
+      "minBaseLevel": 1,
+      "requiredCompletedLevels": [],
+      "cost": { "scrap": 0, "metal": 0, "parts": 0, "fuel": 0 },
+      "unlockHint": "Başlangıç aracı — Üs kurulduğu andan itibaren kullanıma hazır."
+    },
+    "buggy": {
+      "unlockedByDefault": false,
+      "minBaseLevel": 2,
+      "requiredCompletedLevels": [],
+      "cost": { "scrap": 6, "metal": 4, "parts": 3, "fuel": 4 },
+      "unlockHint": "Üs Seviye 2 ve gerekli malzemeler ile atölyede üretilir."
+    },
+    "suv": {
+      "unlockedByDefault": false,
+      "minBaseLevel": 2,
+      "requiredCompletedLevels": ["level_1"],
+      "cost": { "scrap": 8, "metal": 6, "parts": 5, "fuel": 4 },
+      "unlockHint": "Bölüm 1 tamamlanmalı, Üs Seviye 2'ye çıkmalı ve malzeme sağlanmalı."
+    },
+    "van": {
+      "unlockedByDefault": false,
+      "minBaseLevel": 3,
+      "requiredCompletedLevels": ["level_1"],
+      "cost": { "scrap": 10, "metal": 8, "parts": 7, "fuel": 5 },
+      "unlockHint": "Bölüm 1 tamamlanmalı, Üs Seviye 3 Hangar kurulmalı ve malzeme sağlanmalı."
+    },
+    "armored_truck": {
+      "unlockedByDefault": false,
+      "minBaseLevel": 4,
+      "requiredCompletedLevels": ["level_2"],
+      "cost": { "scrap": 16, "metal": 14, "parts": 11, "fuel": 8 },
+      "unlockHint": "Bölüm 2 tamamlanmalı, Üs Seviye 4 Kale Garajı kurulmalı ve malzeme sağlanmalı."
+    }
+  },
+  "upgrades": {
+    "roofLightBar": {
+      "minBaseLevel": 1,
+      "cost": { "scrap": 3, "metal": 1, "parts": 2, "fuel": 1 }
+    },
+    "frontWinch": {
+      "minBaseLevel": 1,
+      "cost": { "scrap": 4, "metal": 3, "parts": 2, "fuel": 0 }
+    },
+    "monsterWheels": {
+      "minBaseLevel": 2,
+      "cost": { "scrap": 5, "metal": 4, "parts": 3, "fuel": 1 }
+    },
+    "roofFuelRack": {
+      "minBaseLevel": 2,
+      "cost": { "scrap": 4, "metal": 3, "parts": 2, "fuel": 4 }
+    },
+    "policeBeacon": {
+      "minBaseLevel": 2,
+      "cost": { "scrap": 3, "metal": 2, "parts": 4, "fuel": 2 }
+    },
+    "snowPlow": {
+      "minBaseLevel": 3,
+      "cost": { "scrap": 6, "metal": 7, "parts": 3, "fuel": 1 }
+    },
+    "armoredDoors": {
+      "minBaseLevel": 3,
+      "cost": { "scrap": 5, "metal": 8, "parts": 4, "fuel": 1 }
+    },
+    "rearRollCage": {
+      "minBaseLevel": 3,
+      "cost": { "scrap": 5, "metal": 6, "parts": 3, "fuel": 0 }
+    },
+    "dualExhaust": {
+      "minBaseLevel": 3,
+      "cost": { "scrap": 4, "metal": 4, "parts": 6, "fuel": 4 }
+    }
+  }
+}

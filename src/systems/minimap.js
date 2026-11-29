@@ -33,6 +33,8 @@ export class MinimapRadar {
     evStations,
     gasStations,
     secondaryBridges,
+    extractionZones,
+    goalZ = WORLD.GOAL_Z,
   }) {
     const ctx = this.ctx;
     const w = this.canvas.width;
@@ -282,8 +284,21 @@ export class MinimapRadar {
       ctx.fillRect(0, hordePt.y - 12, w, 40);
     }
 
+    // Extraction Zones (bright emerald square beacon with inner ring)
+    if (extractionZones && extractionZones.length > 0) {
+      for (const ex of extractionZones) {
+        const pt = toScreen(ex.x, ex.z);
+        if (pt.x < -10 || pt.x > w + 10 || pt.y < -10 || pt.y > h + 10) continue;
+        ctx.fillStyle = '#22c55e';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(pt.x - 4.5, pt.y - 4.5, 9, 9);
+        ctx.strokeRect(pt.x - 4.5, pt.y - 4.5, 9, 9);
+      }
+    }
+
     // Fortified Military Base compound beacon at end of level
-    const goalPt = toScreen(getRoadCenterX(WORLD.GOAL_Z), WORLD.GOAL_Z - 6);
+    const goalPt = toScreen(getRoadCenterX(goalZ), goalZ - 6);
     const gy = Math.max(12, goalPt.y);
     ctx.fillStyle = 'rgba(74, 222, 128, 0.35)';
     ctx.strokeStyle = '#4ade80';
@@ -293,12 +308,21 @@ export class MinimapRadar {
     ctx.fillStyle = '#bbf7d0';
     ctx.fillRect(goalPt.x - 2, gy - 2, 4, 4);
 
-    // Supply crates
+    // Supply crates (crisp squares)
+    const crateColors = {
+      battery: '#39b6b0',
+      scrap: '#e8a229',
+      medkit: '#6cb34e',
+      metal: '#cbd5e1',
+      parts: '#60a5fa',
+      fuel: '#fb923c',
+      base_scrap: '#facc15',
+    };
     for (const p of pickups) {
       if (p.collected) continue;
       const pt = toScreen(p.x, p.z);
       if (pt.x < 0 || pt.x > w || pt.y < 0 || pt.y > h) continue;
-      ctx.fillStyle = p.type === 'battery' ? '#39b6b0' : p.type === 'scrap' ? '#e8a229' : '#6cb34e';
+      ctx.fillStyle = crateColors[p.type] || '#e8a229';
       ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
     }
 

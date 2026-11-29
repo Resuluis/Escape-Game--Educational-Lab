@@ -1,0 +1,88 @@
+[
+  {
+    "level": 1,
+    "id": "makeshift_shack",
+    "name": "Derme Çatma Baraka",
+    "kicker": "ÜS SEVİYE 1 · BAKIMSIZ BAŞLANGIÇ",
+    "description": "Çatlak beton zemin, paslı sac parçaları ve titreyen tek bir ampul altında zor ayakta duran geçici sığınak.",
+    "visualStage": 1,
+    "upgradeCost": { "scrap": 0, "metal": 0, "parts": 0, "fuel": 0 },
+    "functionalBonuses": {
+      "hullBonus": 0,
+      "batteryBonus": 0,
+      "speedMult": 1.0,
+      "lootYieldMult": 1.0,
+      "startConsumables": { "battery": 1, "scrap": 1, "medkit": 1 }
+    },
+    "unlockedFeaturesText": [
+      "Temel KAÇIŞ-35 Pickup yuvası",
+      "Seviye 1 Saha Modifiyeleri (Projektör, Ön Vinç)",
+      "Bölüm 1: Çamlı Vadi erişimi"
+    ]
+  },
+  {
+    "level": 2,
+    "id": "field_workshop",
+    "name": "Saha Tamir Atölyesi",
+    "kicker": "ÜS SEVİYE 2 · DÜZENLENMİŞ ATÖLYE",
+    "description": "Onarılan beton platform, mengene tezgahı, yedek lastik rafı ve düzenli atölye aydınlatmasıyla temel garaj düzeni.",
+    "visualStage": 2,
+    "upgradeCost": { "scrap": 6, "metal": 3, "parts": 2, "fuel": 2 },
+    "functionalBonuses": {
+      "hullBonus": 15,
+      "batteryBonus": 10,
+      "speedMult": 1.03,
+      "lootYieldMult": 1.15,
+      "startConsumables": { "battery": 1, "scrap": 2, "medkit": 1 }
+    },
+    "unlockedFeaturesText": [
+      "Mengene tezgahı, lastik rafı & şarj arabası",
+      "ÇÖL BÖCEĞİ Buggy & KANYON SUV 4x4 açılabilir",
+      "Seviye 2 Modifiyeler (Dev Teker, Yakıt Rafı, Çakar)",
+      "+15 Gövde · +10 Batarya · +1 Tamir Kiti · +%15 Ganimet"
+    ]
+  },
+  {
+    "level": 3,
+    "id": "mod_hangar",
+    "name": "Modifiye Hangarı",
+    "kicker": "ÜS SEVİYE 3 · ÇELİK HANGAR & KRİKO",
+    "description": "Hidrolik araç rampası, kaynak istasyonu, güneş paneli çatısı ve parlak LED aydınlatmalı tam teşekküllü hangar.",
+    "visualStage": 3,
+    "upgradeCost": { "scrap": 12, "metal": 8, "parts": 6, "fuel": 5 },
+    "functionalBonuses": {
+      "hullBonus": 30,
+      "batteryBonus": 20,
+      "speedMult": 1.06,
+      "lootYieldMult": 1.3,
+      "startConsumables": { "battery": 2, "scrap": 2, "medkit": 2 }
+    },
+    "unlockedFeaturesText": [
+      "Hidrolik rampa, kaynak istasyonu & güneş enerjisi bankası",
+      "TAHLİYE MİNİBÜSÜ üretim kilidi açılır",
+      "Seviye 3 Ağır Modifiyeler (Kar Bıçağı, Zırh, Çift Egzoz)",
+      "+30 Gövde · +20 Batarya · 2/2/2 Kit · +%30 Ganimet"
+    ]
+  },
+  {
+    "level": 4,
+    "id": "fortress_bay",
+    "name": "Tahliye Kalesi Garajı",
+    "kicker": "ÜS SEVİYE 4 · TAM DONANIMLI KALE ÜSSÜ",
+    "description": "Tavan vinci, zırh fabrikasyon istasyonu, teşhis terminali ve projektör kuleleriyle zombi kıyametine meydan okuyan üs.",
+    "visualStage": 4,
+    "upgradeCost": { "scrap": 20, "metal": 15, "parts": 12, "fuel": 10 },
+    "functionalBonuses": {
+      "hullBonus": 50,
+      "batteryBonus": 35,
+      "speedMult": 1.1,
+      "lootYieldMult": 1.5,
+      "startConsumables": { "battery": 2, "scrap": 3, "medkit": 2 }
+    },
+    "unlockedFeaturesText": [
+      "Tavan vinci, teşhis konsolu & kale tahkimatı",
+      "DEMİR KALE Zırhlı Kamyon üretim kilidi açılır",
+      "+50 Gövde · +35 Batarya · +%10 Hız · +%50 Ganimet"
+    ]
+  }
+]
