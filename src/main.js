@@ -11,6 +11,7 @@ import { BottleSystem } from './systems/bottle.js';
 import { FireRingSystem } from './systems/fireRing.js';
 import { ParticleSystem } from './systems/particles.js';
 import { CameraRig } from './systems/cameraRig.js';
+import { FpMouseLook } from './systems/fpMouseLook.js';
 import { MinimapRadar } from './systems/minimap.js';
 
 class VadiKacisiGame {
@@ -289,20 +290,18 @@ class VadiKacisiGame {
     window.addEventListener('keyup', (e) => this._setKey(e.code, false));
 
     const canvas = this.renderer.domElement;
-    this._lastFpPointer = null;
+    // 1. şahıs fare ile bakış: imleç gizlenip kilitlenir (Pointer Lock), ESC ile çıkılır
+    this.fpLook = new FpMouseLook(
+      canvas,
+      () => this.state === 'playing' && !this.inVehicle && this.cameraRig.mode === 'fp',
+      (dx, dy) => this.player.applyLookDelta(dx, dy)
+    );
     canvas.addEventListener('pointermove', (e) => {
-      if (this.state !== 'playing' || this.inVehicle) {
-        this._lastFpPointer = null;
-        return;
-      }
+      if (this.state !== 'playing' || this.inVehicle) return;
       if (this.cameraRig.mode === 'fp') {
-        if (this._lastFpPointer) {
-          this.player.applyLookDelta(e.clientX - this._lastFpPointer.x, e.clientY - this._lastFpPointer.y);
-        }
-        this._lastFpPointer = { x: e.clientX, y: e.clientY };
+        this.fpLook.handleMove(e);
         return;
       }
-      this._lastFpPointer = null;
       this._pointerNdc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
       this._hasPointerAim = true;
     });
@@ -310,6 +309,7 @@ class VadiKacisiGame {
       if (e.button !== 0 || this.state !== 'playing' || this.inVehicle) return;
       this.sound.unlock();
       if (this.cameraRig.mode === 'fp') {
+        if (this.fpLook.handleDown()) return; // İlk tıklama imleci kilitler, şişe atmaz
         this.throwBottle();
         return;
       }
@@ -458,6 +458,10 @@ class VadiKacisiGame {
     this.ui.icoCam.innerHTML = icon(mode === 'top3p' ? 'camera3p' : 'camera1p', 17);
     this.ui.camLabel.textContent = mode === 'top3p' ? '3. KİŞİ' : '1. KİŞİ';
     this.showToast(mode === 'top3p' ? '3. Kişi vadi kamerası' : '1. Kişi kokpit bakışı', mode === 'top3p' ? 'camera3p' : 'camera1p');
+    if (mode === 'fp' && !this.inVehicle && this.fpLook.supported) {
+      this.showToast('Fareyle bakmak için ekrana tıkla (ESC: imleci serbest bırak).', 'camera1p');
+    }
+    this.fpLook.sync();
   }
 
   toggleMute() {
@@ -1122,6 +1126,9 @@ class VadiKacisiGame {
     this.survivors.update(dt, this.elapsedTime);
 
     const focusPos = this.inVehicle ? this.vehicle.position : this.player.position;
+
+    // 1. şahıs dışında, araçta, duraklatılmış veya bitmiş oyunda imleç kilidini bırak
+    this.fpLook.sync();
 
     if (this.state === 'playing') {
       this.runTime += dt;

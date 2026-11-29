@@ -7,6 +7,7 @@ import { BottleSystem } from '../systems/bottle.js';
 import { FireRingSystem } from '../systems/fireRing.js';
 import { ParticleSystem } from '../systems/particles.js';
 import { CameraRig } from '../systems/cameraRig.js';
+import { FpMouseLook } from '../systems/fpMouseLook.js';
 import {
   createBoulder,
   createBroadleafTree,
@@ -174,7 +175,6 @@ export class FootZombieLab {
     this._raycaster = new THREE.Raycaster();
     this._pointerNdc = new THREE.Vector2();
     this._hasPointerAim = false;
-    this._lastPointerClient = null;
     this._aimTarget = new THREE.Vector3(0, 0, 0);
     this._aimZombie = null;
     this._groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -225,6 +225,11 @@ export class FootZombieLab {
     this.vehicle = new EscapeVehicle(this.scene, this.env);
     this.player = new PlayerCharacter(this.scene, this.env);
     this.zombies = new ZombieManager(this.scene, this.colliders, { env: this.env, autoSpawn: false });
+    this.fpLook = new FpMouseLook(
+      this.ctx.canvas,
+      () => this.cameraMode === 'fp' && !this.inVehicle,
+      (dx, dy) => this.player.applyLookDelta(dx, dy)
+    );
     if (import.meta.env.DEV) window.__footLab = this; // Konsoldan inceleme / otomatik test için (yalnızca geliştirme)
     this.bottles = new BottleSystem(this.scene, this.env);
     this.fireRings = new FireRingSystem(this.scene, this.env);
@@ -855,7 +860,12 @@ export class FootZombieLab {
 
   _setCameraMode(mode) {
     this.cameraMode = mode;
-    this._lastPointerClient = null;
+    if (this.fpLook) {
+      this.fpLook.sync();
+      if (mode === 'fp' && !this.inVehicle && this.fpLook.supported) {
+        this.ctx.toast('1. Kişi: fareyle bakmak için sahneye tıkla (ESC: imleci serbest bırak).', 'camera1p');
+      }
+    }
     if (mode !== 'tactical') {
       this.cameraRig.mode = mode;
       this.cameraRig.initialized = false;
@@ -887,6 +897,7 @@ export class FootZombieLab {
   unmount() {
     this.ctx.sound.updateEngine(0, false, false);
     this._clearOverlayTags();
+    if (this.fpLook) this.fpLook.release(); // Başka bölüme geçerken imleci serbest bırak
   }
 
   reset() {
@@ -1329,16 +1340,8 @@ export class FootZombieLab {
   onPointerMove(e) {
     if (!this.camera || !this.ctx.canvas) return;
     if (this.cameraMode === 'fp') {
-      if (e.target === this.ctx.canvas && !this.inVehicle) {
-        if (this._lastPointerClient) {
-          const dx = e.clientX - this._lastPointerClient.x;
-          const dy = e.clientY - this._lastPointerClient.y;
-          this.player.applyLookDelta(dx, dy);
-        }
-        this._lastPointerClient = { x: e.clientX, y: e.clientY };
-      } else {
-        this._lastPointerClient = null;
-      }
+      // İmleç kilitliyken (Pointer Lock) göreli hareketle bak; imleç ekranda görünmez
+      if (!this.inVehicle && (this.fpLook.locked || e.target === this.ctx.canvas)) this.fpLook.handleMove(e);
       return;
     }
 
@@ -1355,6 +1358,7 @@ export class FootZombieLab {
   onPointerDown(e) {
     if (e.button !== 0 || this.inVehicle) return;
     if (this.cameraMode === 'fp') {
+      if (this.fpLook.handleDown()) return; // İlk tıklama imleci kilitler, şişe atmaz
       this._throwBottle();
       return;
     }
@@ -1562,6 +1566,7 @@ export class FootZombieLab {
     const dt = rawDt * this.timeScale;
     this._lastInput = input;
     const focusPos = this.inVehicle ? this.vehicle.position : this.player.position;
+    this.fpLook.sync(); // 1. şahıs dışında / araçtayken imleç kilidini bırak
 
     this.vehicle.update(dt, input, this.inVehicle, this.colliders, this.perks, 0, elapsed);
     this.player.update(
