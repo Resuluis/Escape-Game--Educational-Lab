@@ -7,6 +7,7 @@ import {
   getTerrainNormal,
   getSurfaceInfo,
 } from '../world/terrain.js';
+import { createVehicleDriverHead, createVehiclePassengerFigure } from './characterMeshes.js';
 
 export const VEHICLE_HALF_W = 1.18;
 export const VEHICLE_HALF_L = 2.68;
@@ -406,18 +407,7 @@ export class EscapeVehicle {
     });
 
     // Driver visible through cabin glass when driving
-    this.driverHead = new THREE.Group();
-    const dHead = new THREE.Mesh(
-      new THREE.BoxGeometry(0.4, 0.4, 0.4),
-      new THREE.MeshStandardMaterial({ color: 0xf6c59f, flatShading: true })
-    );
-    dHead.position.y = 0.2;
-    const dCap = new THREE.Mesh(
-      new THREE.BoxGeometry(0.44, 0.15, 0.48),
-      new THREE.MeshStandardMaterial({ color: 0x3b2618, flatShading: true })
-    );
-    dCap.position.set(0, 0.42, -0.04);
-    this.driverHead.add(dHead, dCap);
+    this.driverHead = createVehicleDriverHead();
     this.driverHead.position.set(-0.46, 1.52, -0.34);
     this.bodyPivot.add(this.driverHead);
 
@@ -455,23 +445,7 @@ export class EscapeVehicle {
     const idx = this.passengerMeshes.length;
     if (idx >= this.passengerSlots.length) return;
 
-    const pGroup = new THREE.Group();
-    const torso = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.46, 0.36),
-      new THREE.MeshStandardMaterial({ color: coatColor, flatShading: true })
-    );
-    torso.position.y = 0.22;
-    const head = new THREE.Mesh(
-      new THREE.BoxGeometry(0.38, 0.38, 0.38),
-      new THREE.MeshStandardMaterial({ color: 0xf4c49c, flatShading: true })
-    );
-    head.position.y = 0.62;
-    const hat = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.16, 0.42),
-      new THREE.MeshStandardMaterial({ color: hatColor, flatShading: true })
-    );
-    hat.position.y = 0.85;
-    pGroup.add(torso, head, hat);
+    const pGroup = createVehiclePassengerFigure(coatColor, hatColor);
 
     const slot = this.passengerSlots[idx];
     pGroup.position.copy(slot);

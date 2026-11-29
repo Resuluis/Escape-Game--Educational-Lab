@@ -123,6 +123,61 @@ export const SOUND_CATALOG = [
     status: 'active',
     play: (sfx) => sfx.playVictory(),
   },
+  {
+    id: 'taunt',
+    name: 'Taunt / Dikkat Çekme Çağrısı',
+    category: 'interact',
+    categoryLabel: 'Etkileşim',
+    trigger: 'Yaya oyuncu T tuşuna basıp düşmanların dikkatini üzerine çektiğinde.',
+    recipe: 'triangle 420->640Hz + sine 640->390Hz (180ms)',
+    method: 'playTaunt',
+    status: 'active',
+    play: (sfx) => sfx.playTaunt(),
+  },
+  {
+    id: 'bottleSmash',
+    name: 'Şişe Kırılma & Dikkat Dağıtma',
+    category: 'combat',
+    categoryLabel: 'Çatışma',
+    trigger: 'Fırlatılan cam şişe zemine veya düşmana çarptığında.',
+    recipe: 'highpass noise 1850Hz (140ms) + 2x sine 1450->2200Hz',
+    method: 'playBottleSmash',
+    status: 'active',
+    play: (sfx) => sfx.playBottleSmash(),
+  },
+  {
+    id: 'fireIgnite',
+    name: 'Ateş Çemberi Yakma',
+    category: 'interact',
+    categoryLabel: 'Etkileşim',
+    trigger: 'G tuşu ile güvenli ateş çemberi kurulduğunda.',
+    recipe: 'lowpass noise 540Hz (280ms) + triangle 190->310Hz',
+    method: 'playFireIgnite',
+    status: 'active',
+    play: (sfx) => sfx.playFireIgnite(),
+  },
+  {
+    id: 'dash',
+    name: 'Kaçınma / Zıplama (Dash)',
+    category: 'interact',
+    categoryLabel: 'Etkileşim',
+    trigger: 'Yaya modda Space ile hızlı kaçınma hamlesi yapıldığında.',
+    recipe: 'bandpass noise 760Hz (140ms) + sine 280->540Hz',
+    method: 'playDash',
+    status: 'active',
+    play: (sfx) => sfx.playDash(),
+  },
+  {
+    id: 'howlerScream',
+    name: 'Howler Alarm Çığlığı',
+    category: 'combat',
+    categoryLabel: 'Çatışma',
+    trigger: 'Howler zombisi oyuncuyu fark edip sürüyü çağırdığında.',
+    recipe: 'sawtooth 320->880->420Hz (520ms) + bandpass noise',
+    method: 'playHowlerScream',
+    status: 'active',
+    play: (sfx) => sfx.playHowlerScream(),
+  },
 ];
 
 // Candidate/prototype SFX presets for upcoming game audio work in Audio Lab
@@ -425,5 +480,36 @@ export class SoundFX {
     chord.forEach((n, idx) => {
       this._beep({ type: 'triangle', f0: n, f1: n * 1.01, duration: 0.35, gain: 0.12, delay: idx * 0.09 });
     });
+  }
+
+  playTaunt() {
+    this._beep({ type: 'triangle', f0: 380, f1: 620, duration: 0.14, gain: 0.13 });
+    this._beep({ type: 'sine', f0: 640, f1: 360, duration: 0.18, gain: 0.1, delay: 0.1 });
+  }
+
+  playBottleThrow() {
+    this.playNoiseBurst({ duration: 0.11, gain: 0.09, filterFreq: 950, filterType: 'bandpass' });
+  }
+
+  playBottleSmash() {
+    this.playNoiseBurst({ duration: 0.15, gain: 0.18, filterFreq: 1850, filterType: 'highpass' });
+    this._beep({ type: 'sine', f0: 1480, f1: 2150, duration: 0.07, gain: 0.09 });
+    this._beep({ type: 'sine', f0: 1920, f1: 1180, duration: 0.09, gain: 0.08, delay: 0.04 });
+  }
+
+  playFireIgnite() {
+    this.playNoiseBurst({ duration: 0.3, gain: 0.14, filterFreq: 560, filterType: 'lowpass' });
+    this._beep({ type: 'triangle', f0: 180, f1: 320, duration: 0.24, gain: 0.1 });
+  }
+
+  playDash() {
+    this.playNoiseBurst({ duration: 0.15, gain: 0.12, filterFreq: 760, filterType: 'bandpass' });
+    this._beep({ type: 'sine', f0: 260, f1: 540, duration: 0.13, gain: 0.09 });
+  }
+
+  playHowlerScream() {
+    this._beep({ type: 'sawtooth', f0: 320, f1: 880, duration: 0.28, gain: 0.12 });
+    this._beep({ type: 'sawtooth', f0: 880, f1: 420, duration: 0.34, gain: 0.11, delay: 0.22 });
+    this.playNoiseBurst({ duration: 0.42, gain: 0.1, filterFreq: 1200, filterType: 'bandpass', delay: 0.05 });
   }
 }
