@@ -2,14 +2,18 @@ import * as THREE from 'three';
 import { WORLD, VEHICLE, PLAYER, HORDE, ZONES } from './config.js';
 import { SoundFX } from './audio.js';
 import { icon } from './ui/icons.js';
-import { buildWorld } from './world/worldBuilder.js';
+import { buildWorld, updateTrees, resetTrees } from './world/worldBuilder.js';
+import { RiverAndBridge } from './world/bridge.js';
+import { RIVER_CONFIG, getDistanceToRoad, getTrailHalfWidth } from './world/terrain.js';
 import { EscapeVehicle } from './entities/vehicle.js';
 import { PlayerCharacter } from './entities/player.js';
 import { ZombieManager } from './entities/zombie.js';
 import { SurvivorManager } from './entities/survivor.js';
 import { ParticleSystem } from './systems/particles.js';
+import { TireTrackManager } from './systems/tireTracks.js';
 import { CameraRig } from './systems/cameraRig.js';
 import { MinimapRadar } from './systems/minimap.js';
+import { IntroCinematic } from './systems/introCinematic.js';
 
 class VadiKacisiGame {
   constructor() {
@@ -55,18 +59,28 @@ class VadiKacisiGame {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Build Valley World
+    // Build Valley World + River & Drawbridge
     this.world = buildWorld(this.scene);
+    this.bridge = new RiverAndBridge(this.scene, this.world.colliders);
     this.particles = new ParticleSystem(this.scene);
+    this.tireTracks = new TireTrackManager(this.scene);
     this.radar = new MinimapRadar(document.getElementById('minimap'));
 
-    // Entities (build SurvivorManager BEFORE ZombieManager so zombies respect shelter colliders!)
+    // Entities (build SurvivorManager & Bridge BEFORE ZombieManager so zombies respect colliders!)
     this.vehicle = new EscapeVehicle(this.scene);
+    this._attachVehicleCallbacks();
     this.player = new PlayerCharacter(this.scene);
     this.survivors = new SurvivorManager(this.scene, this.world.colliders);
     this.zombies = new ZombieManager(this.scene, this.world.colliders);
 
-    // Game State: title | playing | paused | choice | ended
+    // Stylized 3D Cartoon Opening Cinematic
+    this.introCinematic = new IntroCinematic({
+      sound: this.sound,
+      onComplete: () => this._enterGameplayFromIntro(),
+    });
+    this._introReturnToRun = false;
+
+    // Game State: title | intro | playing | paused | choice | ended
     this.state = 'title';
     this.inVehicle = true;
     this.activeEncounter = null;
@@ -74,6 +88,7 @@ class VadiKacisiGame {
     this.elapsedTime = 0;
     this.runTime = 0;
     this.dustTimer = 0;
+    this.footSplashTimer = 0;
     this.smokeTimer = 0;
     this.chimneyTimer = 0;
     this.currentZoneId = ZONES[0].id;
@@ -147,6 +162,10 @@ class VadiKacisiGame {
       btnMute: document.getElementById('btn-mute'),
       icoMute: document.getElementById('ico-mute'),
       muteLabel: document.getElementById('mute-label'),
+      btnIntroMute: document.getElementById('btn-intro-mute'),
+      icoIntroMute: document.getElementById('ico-intro-mute'),
+      introMuteLabel: document.getElementById('intro-mute-label'),
+      btnIntroSkip: document.getElementById('btn-intro-skip'),
 
       cntBattery: document.getElementById('cnt-battery'),
       cntScrap: document.getElementById('cnt-scrap'),
@@ -207,7 +226,10 @@ class VadiKacisiGame {
     if (labEntryIco) labEntryIco.innerHTML = icon('lab', 16);
     document.getElementById('ico-resume').innerHTML = icon('play', 16);
     this.ui.icoMute.innerHTML = icon('soundOn', 16);
+    if (this.ui.icoIntroMute) this.ui.icoIntroMute.innerHTML = icon('soundOn', 14);
     document.getElementById('ico-pause-restart').innerHTML = icon('restart', 16);
+    const pauseIntroIco = document.getElementById('ico-pause-intro');
+    if (pauseIntroIco) pauseIntroIco.innerHTML = icon('play', 16);
     document.getElementById('ico-restart').innerHTML = icon('restart', 16);
   }
 
@@ -215,6 +237,7 @@ class VadiKacisiGame {
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
+      this.introCinematic.resize(window.innerWidth, window.innerHeight);
       this.renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
@@ -226,6 +249,14 @@ class VadiKacisiGame {
 
       if (this.state === 'title' && e.code === 'Enter') {
         this.startGame();
+        return;
+      }
+      if (this.state === 'intro') {
+        if (e.code === 'Space' || e.code === 'Escape' || e.code === 'Enter') {
+          this.introCinematic.skip();
+        } else if (e.code === 'KeyM') {
+          this.toggleMute();
+        }
         return;
       }
       if (this.state === 'ended' && e.code === 'KeyR') {
@@ -245,7 +276,7 @@ class VadiKacisiGame {
       else if (e.code === 'Digit1') this.useItem('battery');
       else if (e.code === 'Digit2') this.useItem('scrap');
       else if (e.code === 'Digit3') this.useItem('medkit');
-      else if (e.code === 'KeyF') this.tryInteractEncounter();
+      else if (e.code === 'KeyF') this.tryInteractContext();
     });
 
     window.addEventListener('keyup', (e) => this._setKey(e.code, false));
@@ -255,6 +286,10 @@ class VadiKacisiGame {
     this.ui.btnPause.addEventListener('click', () => this.togglePause());
     document.getElementById('btn-resume').addEventListener('click', () => this.togglePause());
     document.getElementById('btn-pause-restart').addEventListener('click', () => this.restartGame());
+    const btnPauseIntro = document.getElementById('btn-pause-replay-intro');
+    if (btnPauseIntro) btnPauseIntro.addEventListener('click', () => this.replayIntro());
+    if (this.ui.btnIntroSkip) this.ui.btnIntroSkip.addEventListener('click', () => this.introCinematic.skip());
+    if (this.ui.btnIntroMute) this.ui.btnIntroMute.addEventListener('click', () => this.toggleMute());
     this.ui.btnCam.addEventListener('click', () => this.toggleCamera());
     this.ui.btnMute.addEventListener('click', () => this.toggleMute());
     document.getElementById('btn-item-battery').addEventListener('click', () => this.useItem('battery'));
@@ -282,11 +317,40 @@ class VadiKacisiGame {
 
   startGame() {
     this.sound.unlock();
-    this.state = 'playing';
+    this._clearInput();
+    this._introReturnToRun = false;
+    this.state = 'intro';
     this.ui.startOverlay.classList.add('hidden');
+    this.ui.hud.classList.add('hidden');
+    this.introCinematic.start();
+  }
+
+  replayIntro() {
+    this.sound.unlock();
+    this._clearInput();
+    this._introReturnToRun = true;
+    this.state = 'intro';
+    this.ui.pauseOverlay.classList.add('hidden');
+    this.ui.hud.classList.add('hidden');
+    this.sound.updateEngine(0, false, false);
+    this.introCinematic.start();
+  }
+
+  _enterGameplayFromIntro() {
+    this._clearInput();
+    this.state = 'playing';
     this.ui.hud.classList.remove('hidden');
+    this.cameraRig.initialized = false;
     this._syncPauseButton();
-    this.showToast('KAÇIŞ-35 hazır. Tahliye Tepesi 1160m ileride.', 'car');
+
+    if (!this._introReturnToRun) {
+      // Carry forward gentle getaway momentum seamlessly out of the cinematic!
+      this.vehicle.speed = 7.5;
+      this.showToast('KAÇIŞ-35 yolda! Tahliye Tepesi 1160m ileride.', 'car');
+    } else {
+      this.showToast('Kaçışa devam ediliyor.', 'car');
+    }
+    this._introReturnToRun = false;
   }
 
   togglePause() {
@@ -335,21 +399,46 @@ class VadiKacisiGame {
     this.ui.valSeats.textContent = `${count}/${VEHICLE.MAX_SEATS}`;
   }
 
+  _attachVehicleCallbacks() {
+    this.vehicle.onTreeBreak = (tree, broke) => {
+      this.sound.playTreeCrash();
+      this.particles.spawnWoodSplinters(new THREE.Vector3(tree.x, tree.initialY + 1.0, tree.z), 14);
+      this.cameraRig.shake(0.36, 0.2);
+      this.spawnComicPopup(new THREE.Vector3(tree.x, tree.initialY + 2.0, tree.z), 'ÇATIR!', '#e8c47a');
+      if (broke) this._handleVehicleBreakdown();
+    };
+  }
+
   restartGame() {
     this.sound.unlock();
     this._clearInput();
 
     this.scene.remove(this.vehicle.group);
     this.vehicle = new EscapeVehicle(this.scene);
+    this._attachVehicleCallbacks();
 
     this.player.health = PLAYER.MAX_HEALTH;
     this.player.stamina = PLAYER.MAX_STAMINA;
     this.player.hideInVehicle();
 
+    resetTrees(this.world.destructibleTrees, this.world.colliders);
+    this.bridge.reset();
+    this.tireTracks.clear();
+
     this.world.pickups.forEach((p) => {
       p.collected = false;
       p.mesh.visible = true;
     });
+    if (this.world.evStations) {
+      this.world.evStations.forEach((st) => {
+        st.used = false;
+        if (st.neonMat) {
+          st.neonMat.color.setHex(0x38f2ff);
+          st.neonMat.emissive.setHex(0x1bd4f5);
+          st.neonMat.emissiveIntensity = 1.6;
+        }
+      });
+    }
 
     this.survivors.spawnAll(false);
     this.zombies.spawnValleyZombies(this.world.colliders);
@@ -390,6 +479,12 @@ class VadiKacisiGame {
     this.sound.setMuted(!this.sound.muted);
     this.ui.icoMute.innerHTML = icon(this.sound.muted ? 'soundOff' : 'soundOn', 16);
     this.ui.muteLabel.textContent = this.sound.muted ? 'SES: KAPALI' : 'SES: AÇIK';
+    if (this.ui.icoIntroMute) {
+      this.ui.icoIntroMute.innerHTML = icon(this.sound.muted ? 'soundOff' : 'soundOn', 14);
+    }
+    if (this.ui.introMuteLabel) {
+      this.ui.introMuteLabel.textContent = this.sound.muted ? 'KAPALI' : 'SES';
+    }
   }
 
   toggleVehicle() {
@@ -559,8 +654,58 @@ class VadiKacisiGame {
     }
   }
 
-  tryInteractEncounter() {
+  _findNearbyEVStation(pos) {
+    if (!this.world.evStations) return null;
+    for (const st of this.world.evStations) {
+      if (st.used) continue;
+      const dist = Math.hypot(pos.x - st.x, pos.z - st.z);
+      if (dist <= st.interactRadius) return st;
+    }
+    return null;
+  }
+
+  tryInteractContext() {
+    // 1. River drawbridge valve interaction (on foot)
+    if (!this.inVehicle && this.bridge.isPlayerNearValve(this.player.position)) {
+      const started = this.bridge.startLowering(() => {
+        this.showToast('Köprü yerine oturdu! Artık karşı kıyıya geçebilirsin.', 'car');
+        this.spawnComicPopup(this.bridge.valvePos, 'KÖPRÜ AÇIK!', '#4ade80');
+      });
+      if (started) {
+        this.sound.playValveTurn();
+        this.sound.playBridgeLower();
+        this.cameraRig.shake(0.28, 0.25);
+        this.spawnComicPopup(this.bridge.valvePos, 'KÖPRÜ İNİYOR!', '#38f2ff');
+        this.showToast('Vana çevrildi! Asma köprü nehir üstüne iniyor...', 'outpost');
+      }
+      return;
+    }
+
     const focusPos = this.inVehicle ? this.vehicle.position : this.player.position;
+
+    // 2. Roadside EV Charging Station quick-charge
+    const evStation = this._findNearbyEVStation(focusPos);
+    if (evStation) {
+      if (this.vehicle.battery >= 99) {
+        this.showToast('Araç bataryası zaten dolu.', 'battery');
+        return;
+      }
+      evStation.used = true;
+      if (evStation.neonMat) {
+        evStation.neonMat.color.setHex(0x4b5563);
+        evStation.neonMat.emissive.setHex(0x1f2937);
+        evStation.neonMat.emissiveIntensity = 0.2;
+      }
+      this.vehicle.battery = Math.min(VEHICLE.MAX_BATTERY, this.vehicle.battery + evStation.chargeAmount);
+      this.sound.playUseItem();
+      const fxPos = new THREE.Vector3(evStation.x, evStation.y + 1.4, evStation.z);
+      this.particles.spawnBurst(fxPos, 0x38f2ff, 12);
+      this.spawnComicPopup(fxPos, `+${evStation.chargeAmount}% HIZLI ŞARJ`, '#38f2ff');
+      this.showToast(`EV Dolum İstasyonu: Batarya +%${evStation.chargeAmount} şarj edildi!`, 'battery');
+      return;
+    }
+
+    // 3. Survivor shelter encounter interaction
     const enc = this.survivors.findNearbyEncounter(focusPos, 17);
     if (enc) this.openEncounterChoice(enc);
   }
@@ -854,9 +999,19 @@ class VadiKacisiGame {
     this.ui.pulseCd.textContent = cd > 0 ? `${cd.toFixed(1)}s` : 'SPC';
     this.ui.btnPulse.classList.toggle('cooldown', cd > 0);
 
-    // Context Prompt (Survivor shelter nearby OR return/repair vehicle)
+    // Context Prompt (Bridge Valve / Raised Bridge / EV Station / Survivor Shelter / Vehicle Return)
     const nearEnc = this.survivors.findNearbyEncounter(focusPos, 17);
-    if (nearEnc) {
+    const nearEV = this._findNearbyEVStation(focusPos);
+    if (!this.inVehicle && this.bridge.isPlayerNearValve(this.player.position)) {
+      this.ui.contextPrompt.innerHTML = `${icon('scrap', 16)}<span>Köprü Vanası — [F] Asma Köprüyü İndir</span>`;
+      this.ui.contextPrompt.classList.remove('hidden');
+    } else if (this.inVehicle && this.bridge.isVehicleNearBridge(this.vehicle.position)) {
+      this.ui.contextPrompt.innerHTML = `${icon('horde', 16)}<span>Köprü Kalkık! [E] Araçtan inip sağdaki kırmızı vanayı [F] ile çevir</span>`;
+      this.ui.contextPrompt.classList.remove('hidden');
+    } else if (nearEV) {
+      this.ui.contextPrompt.innerHTML = `${icon('battery', 16)}<span>EV Dolum İstasyonu — [F] Hızlı Şarj (+%${nearEV.chargeAmount})</span>`;
+      this.ui.contextPrompt.classList.remove('hidden');
+    } else if (nearEnc) {
       this.ui.contextPrompt.innerHTML = `${icon(nearEnc.cfg.roleIcon, 16)}<span>${nearEnc.cfg.name} sesleniyor — [F] Konuş veya yaklaş</span>`;
       this.ui.contextPrompt.classList.remove('hidden');
     } else if (!this.inVehicle) {
@@ -902,6 +1057,7 @@ class VadiKacisiGame {
       p.mesh.rotation.y += dt * 1.1;
     });
     this.survivors.update(dt, this.elapsedTime);
+    this.bridge.update(dt, this.elapsedTime, this.particles, this.sound);
 
     const focusPos = this.inVehicle ? this.vehicle.position : this.player.position;
 
@@ -927,21 +1083,46 @@ class VadiKacisiGame {
         this.perks
       );
 
-      if (this.inVehicle && Math.abs(this.vehicle.speed) > 3.5) {
+      updateTrees(this.world.destructibleTrees, dt);
+      this.tireTracks.update(dt, this.vehicle);
+
+      if (this.inVehicle && Math.abs(this.vehicle.speed) > 2.2) {
         this.dustTimer -= dt;
         if (this.dustTimer <= 0) {
-          this.dustTimer = this.vehicle.currentSurface === 'mud' ? 0.065 : 0.08;
+          this.dustTimer =
+            this.vehicle.currentSurface === 'water'
+              ? 0.09
+              : this.vehicle.currentSurface === 'mud'
+                ? 0.065
+                : 0.08;
           const backX = this.vehicle.position.x + Math.sin(this.vehicle.yaw) * 1.9;
           const backZ = this.vehicle.position.z + Math.cos(this.vehicle.yaw) * 1.9;
           const wheelPos = new THREE.Vector3(backX, this.vehicle.position.y, backZ);
-          if (this.vehicle.currentSurface === 'mud') {
-            this.particles.spawnMudSplash(wheelPos, 2);
-          } else if (this.vehicle.currentSurface === 'rocky') {
-            this.particles.spawnDust(wheelPos, 1, 0xb5b2b8);
-          } else if (this.vehicle.currentSurface === 'offroad') {
-            this.particles.spawnDust(wheelPos, 1, 0x9bb556);
-          } else {
-            this.particles.spawnDust(wheelPos, 1, 0xe6d7ba);
+          if (this.vehicle.currentSurface === 'water') {
+            this.particles.spawnWaterSplash(wheelPos, 6);
+          } else if (Math.abs(this.vehicle.speed) > 3.5) {
+            if (this.vehicle.currentSurface === 'mud') {
+              this.particles.spawnMudSplash(wheelPos, 2);
+            } else if (this.vehicle.currentSurface === 'rocky') {
+              this.particles.spawnDust(wheelPos, 1, 0xb5b2b8);
+            } else if (this.vehicle.currentSurface === 'offroad') {
+              this.particles.spawnDust(wheelPos, 1, 0x9bb556);
+            } else {
+              this.particles.spawnDust(wheelPos, 1, 0xe6d7ba);
+            }
+          }
+        }
+      } else if (!this.inVehicle && this.player.isMoving) {
+        const dzRiver = Math.abs(this.player.position.z - RIVER_CONFIG.Z);
+        const onLoweredBridge =
+          this.bridge.isLowered &&
+          getDistanceToRoad(this.player.position.x, this.player.position.z) <=
+          getTrailHalfWidth(this.player.position.z) + 1.2;
+        if (dzRiver < RIVER_CONFIG.HALF_WIDTH - 0.8 && !onLoweredBridge) {
+          this.footSplashTimer -= dt;
+          if (this.footSplashTimer <= 0) {
+            this.footSplashTimer = 0.24;
+            this.particles.spawnWaterSplash(this.player.position, 4);
           }
         }
       }
@@ -1067,6 +1248,8 @@ class VadiKacisiGame {
         pickups: this.world.pickups,
         hordeZ: this.hordeZ,
         scoutBonus: this.perks.has('scout'),
+        bridge: this.bridge,
+        evStations: this.world.evStations,
       });
     } else {
       this.sound.updateEngine(0, false, false);
@@ -1104,9 +1287,19 @@ class VadiKacisiGame {
   _loop() {
     requestAnimationFrame(() => this._loop());
     const dt = Math.min(0.05, this.clock.getDelta());
+    if (this.state === 'intro') {
+      this.introCinematic.update(dt);
+      if (this.state === 'intro') {
+        this.renderer.render(this.introCinematic.scene, this.introCinematic.camera);
+        return;
+      }
+    }
     this._step(dt);
     this.renderer.render(this.scene, this.camera);
   }
 }
 
-new VadiKacisiGame();
+const game = new VadiKacisiGame();
+if (import.meta.env.DEV) {
+  window.__vadiGame = game;
+}

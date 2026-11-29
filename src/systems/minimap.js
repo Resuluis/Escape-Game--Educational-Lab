@@ -1,5 +1,5 @@
 import { WORLD } from '../config.js';
-import { getRoadCenterX, getTrailHalfWidth, TERRAIN_ZONES } from '../world/terrain.js';
+import { getRoadCenterX, getTrailHalfWidth, TERRAIN_ZONES, RIVER_CONFIG } from '../world/terrain.js';
 
 // Warm matte field-compass radar matching the sunlit low-poly forest aesthetic
 export class MinimapRadar {
@@ -8,7 +8,7 @@ export class MinimapRadar {
     this.ctx = canvas.getContext('2d');
   }
 
-  render({ focusPos, vehiclePos, inVehicle, zombies, encounters, pickups, hordeZ, scoutBonus }) {
+  render({ focusPos, vehiclePos, inVehicle, zombies, encounters, pickups, hordeZ, scoutBonus, bridge, evStations }) {
     const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
@@ -77,6 +77,41 @@ export class MinimapRadar {
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, Math.max(2.6, (tz.length * 0.32) * scale), 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // River channel across valley & drawbridge state indicator
+    if (Math.abs(RIVER_CONFIG.Z - focusPos.z) < range * 1.4) {
+      const rCenterPt = toScreen(focusPos.x, RIVER_CONFIG.Z);
+      const rBandH = RIVER_CONFIG.HALF_WIDTH * 2 * scale;
+      ctx.fillStyle = 'rgba(56, 152, 184, 0.72)';
+      ctx.fillRect(0, rCenterPt.y - rBandH * 0.5, w, rBandH);
+
+      // Drawbridge deck indicator on the road (red = raised, green = lowered)
+      const brPt = toScreen(getRoadCenterX(RIVER_CONFIG.Z), RIVER_CONFIG.Z);
+      const isLowered = bridge ? bridge.isLowered : false;
+      ctx.fillStyle = isLowered ? '#10b981' : '#ef4444';
+      const bw = Math.max(8, getTrailHalfWidth(RIVER_CONFIG.Z) * 2 * scale);
+      ctx.fillRect(brPt.x - bw * 0.5, rCenterPt.y - rBandH * 0.5, bw, rBandH);
+    }
+
+    // EV Charging Stations (cyan diamond pins when unused)
+    if (evStations && evStations.length > 0) {
+      for (const st of evStations) {
+        if (st.used) continue;
+        const pt = toScreen(st.x, st.z);
+        if (pt.x < -8 || pt.x > w + 8 || pt.y < -8 || pt.y > h + 8) continue;
+        ctx.fillStyle = '#38f2ff';
+        ctx.strokeStyle = '#14333a';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y - 4.5);
+        ctx.lineTo(pt.x + 4.5, pt.y);
+        ctx.lineTo(pt.x, pt.y + 4.5);
+        ctx.lineTo(pt.x - 4.5, pt.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
     }
 
     // Pursuing horde danger wash

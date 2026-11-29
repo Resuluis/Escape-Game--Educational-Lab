@@ -13,6 +13,37 @@
     <div id="callout-layer"></div>
     <div id="popup-layer"></div>
 
+    <!-- Opening Cartoon Cinematic Overlay -->
+    <div id="intro-overlay" class="intro-overlay hidden">
+      <div id="intro-notes-layer" class="intro-fx-layer"></div>
+      <div id="intro-sfx-layer" class="intro-fx-layer"></div>
+      <div id="intro-fade" class="intro-fade"></div>
+
+      <div class="intro-bar intro-bar-top">
+        <div class="intro-badge">
+          <span class="intro-dot"></span>
+          <span>GİRİŞ SİNEMATİĞİ — SABAH 05:45</span>
+        </div>
+        <div class="intro-controls">
+          <button id="btn-intro-mute" class="intro-btn" title="Sesi Aç / Kapat (M)">
+            <span id="ico-intro-mute" class="ico-slot"></span>
+            <span id="intro-mute-label">SES</span>
+          </button>
+          <button id="btn-intro-skip" class="intro-btn intro-btn-skip" title="Sinematik Girişi Atla (Space / Esc)">
+            <span>ATLA</span>
+            <span class="intro-key">SPACE</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="intro-bar intro-bar-bottom">
+        <div id="intro-caption" class="intro-caption"></div>
+        <div class="intro-progress-track">
+          <div id="intro-progress-fill" class="intro-progress-fill"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- Gameplay HUD -->
     <div id="hud" class="hud hidden">
       <!-- Top Row: Left (Pause + Status) | Right (ONLY Reputation + Camera) -->
@@ -163,6 +194,10 @@
           <button id="btn-pause-restart" class="cta-btn cta-ghost">
             <span id="ico-pause-restart" class="ico-slot"></span>
             <span>YENİDEN BAŞLAT</span>
+          </button>
+          <button id="btn-pause-replay-intro" class="cta-btn cta-ghost">
+            <span id="ico-pause-intro" class="ico-slot"></span>
+            <span>GİRİŞ SİNEMATİĞİNİ İZLE</span>
           </button>
         </div>
       </div>

@@ -61,6 +61,18 @@ const MAT = {
     flatShading: true,
   }),
   reedGreen: new THREE.MeshStandardMaterial({ color: 0x627c2a, roughness: 0.88, flatShading: true }),
+  // Spruce / Ladin
+  spruceDark: new THREE.MeshStandardMaterial({ color: 0x1e4d2b, roughness: 0.88, flatShading: true }),
+  spruceMid: new THREE.MeshStandardMaterial({ color: 0x2e6b3e, roughness: 0.86, flatShading: true }),
+  spruceLight: new THREE.MeshStandardMaterial({ color: 0x3c8050, roughness: 0.84, flatShading: true }),
+  spruceTrunk: new THREE.MeshStandardMaterial({ color: 0x4a2e18, roughness: 0.95, flatShading: true }),
+  // Sakura / Japon Kiraz
+  sakuraBlossom: new THREE.MeshStandardMaterial({ color: 0xf4b8c8, roughness: 0.76, flatShading: true }),
+  sakuraBlossom2: new THREE.MeshStandardMaterial({ color: 0xeea0b8, roughness: 0.74, flatShading: true }),
+  sakuraTrunk: new THREE.MeshStandardMaterial({ color: 0x6b3a2a, roughness: 0.9, flatShading: true }),
+  // Birch / Kayın
+  birchTrunk: new THREE.MeshStandardMaterial({ color: 0xd8d0c0, roughness: 0.82, flatShading: true }),
+  birchLeaf: new THREE.MeshStandardMaterial({ color: 0xb8cc48, roughness: 0.84, flatShading: true }),
 };
 
 // 1. Stylized Tiered Pine Tree (Moodboard image 4 & 5)
@@ -175,6 +187,170 @@ export function createPoplarTree(scale = 1) {
   group.add(canopy);
 
   group.scale.setScalar(scale);
+  return group;
+}
+
+// 3b. Tall Alpine Spruce / Ladin Ağacı
+export function createSpruceTree(scale = 1, variant = 0) {
+  const group = new THREE.Group();
+
+  // Thicker trunk with bark texture jitter
+  const trunkH = 2.6 + variant * 0.4;
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.38, trunkH, 7),
+    MAT.spruceTrunk
+  );
+  trunk.position.y = trunkH * 0.5;
+  trunk.castShadow = true;
+  trunk.receiveShadow = true;
+  group.add(trunk);
+
+  // Tight conical layers — taller and denser than pine
+  const layerCount = 7 + variant;
+  const spruMats = [MAT.spruceDark, MAT.spruceMid, MAT.spruceLight];
+  for (let i = 0; i < layerCount; i++) {
+    const t = i / (layerCount - 1);
+    const r = (1.65 - t * 1.1) * (1 - variant * 0.08);
+    const h = 1.55 - t * 0.22;
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(r, h, 8),
+      spruMats[Math.floor(t * 3) % 3]
+    );
+    cone.position.y = trunkH + 0.3 + i * 1.05;
+    cone.rotation.y = i * 0.72;
+    cone.castShadow = true;
+    group.add(cone);
+  }
+
+  group.scale.setScalar(scale);
+  // Store trunk radius for precise collider
+  group.userData.trunkRadius = 0.38 * scale;
+  return group;
+}
+
+// 3c. Sakura / Japon Kiraz Ağacı (cherry blossom)
+export function createSakuraTree(scale = 1) {
+  const group = new THREE.Group();
+
+  // Curved elegant trunk
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 3.4, 6), MAT.sakuraTrunk);
+  trunk.position.y = 1.7;
+  trunk.rotation.z = 0.12;
+  trunk.castShadow = true;
+  group.add(trunk);
+
+  // Branching arm
+  const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.14, 1.8, 5), MAT.sakuraTrunk);
+  branch.position.set(0.65, 2.9, 0.2);
+  branch.rotation.z = -0.65;
+  branch.castShadow = true;
+  group.add(branch);
+
+  // Fluffy blossom clusters — multiple overlapping icospheres
+  const blossomData = [
+    [0.0, 4.4, 0.0, 1.5, MAT.sakuraBlossom],
+    [1.3, 3.8, 0.4, 1.0, MAT.sakuraBlossom2],
+    [-0.9, 4.2, 0.6, 1.1, MAT.sakuraBlossom],
+    [0.5, 5.1, -0.5, 0.95, MAT.sakuraBlossom2],
+    [-0.4, 3.7, -0.8, 0.9, MAT.sakuraBlossom],
+  ];
+  for (const [bx, by, bz, br, bmat] of blossomData) {
+    const geo = new THREE.IcosahedronGeometry(br, 1);
+    const pos = geo.attributes.position;
+    for (let j = 0; j < pos.count; j++) {
+      pos.setXYZ(
+        j,
+        pos.getX(j) * (0.9 + 0.2 * Math.sin(j * 1.3)),
+        pos.getY(j) * 0.78,
+        pos.getZ(j) * (0.9 + 0.2 * Math.cos(j * 1.7))
+      );
+    }
+    geo.computeVertexNormals();
+    const blossom = new THREE.Mesh(geo, bmat);
+    blossom.position.set(bx, by, bz);
+    blossom.castShadow = true;
+    group.add(blossom);
+  }
+
+  // Fallen petals on the ground
+  const petalMat = new THREE.MeshBasicMaterial({ color: 0xfbd5e0, transparent: true, opacity: 0.72 });
+  for (let p = 0; p < 6; p++) {
+    const petal = new THREE.Mesh(new THREE.CircleGeometry(0.22, 4), petalMat);
+    petal.rotation.x = -Math.PI / 2;
+    const angle = (p / 6) * Math.PI * 2 + 0.4;
+    const dist = 0.8 + (p % 3) * 0.55;
+    petal.position.set(Math.cos(angle) * dist, 0.04, Math.sin(angle) * dist);
+    group.add(petal);
+  }
+
+  group.scale.setScalar(scale);
+  group.userData.trunkRadius = 0.26 * scale;
+  return group;
+}
+
+// 3d. Birch / Kayın Ağacı (white bark)
+export function createBirchTree(scale = 1) {
+  const group = new THREE.Group();
+
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.18, 5.2, 6), MAT.birchTrunk);
+  trunk.position.y = 2.6;
+  trunk.rotation.z = 0.05;
+  trunk.castShadow = true;
+  group.add(trunk);
+
+  // Airy spreading canopy
+  const canopyData = [
+    [0, 6.0, 0, 1.6],
+    [0.8, 5.4, 0.5, 1.1],
+    [-0.7, 5.6, -0.4, 1.0],
+    [0.3, 6.8, -0.6, 0.9],
+  ];
+  for (const [cx, cy, cz, cr] of canopyData) {
+    const c = new THREE.Mesh(new THREE.IcosahedronGeometry(cr, 1), MAT.birchLeaf);
+    c.position.set(cx, cy, cz);
+    c.scale.set(1.1, 0.75, 1.1);
+    c.castShadow = true;
+    group.add(c);
+  }
+
+  group.scale.setScalar(scale);
+  group.userData.trunkRadius = 0.18 * scale;
+  return group;
+}
+
+// 3e. Dead / Fallen Tree (pre-toppled for road hazards)
+export function createDeadFallenTree(length = 6.5, radius = 0.38) {
+  const group = new THREE.Group();
+
+  // Horizontal trunk
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.75, radius, length, 7),
+    MAT.spruceTrunk
+  );
+  trunk.rotation.z = Math.PI / 2;
+  trunk.position.y = radius * 0.6;
+  trunk.castShadow = true;
+  trunk.receiveShadow = true;
+  group.add(trunk);
+
+  // Broken root ball
+  const rootBall = new THREE.Mesh(new THREE.DodecahedronGeometry(radius * 1.6, 0), MAT.spruceTrunk);
+  rootBall.position.set(-length * 0.5 - 0.3, radius * 0.5, 0);
+  rootBall.castShadow = true;
+  group.add(rootBall);
+
+  // Snapped branches
+  for (let i = 0; i < 4; i++) {
+    const br = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.1, 0.9 + i * 0.3, 4),
+      MAT.spruceTrunk
+    );
+    br.position.set((i - 1.5) * length * 0.18, radius * 0.9 + 0.2, i % 2 === 0 ? 0.4 : -0.4);
+    br.rotation.set(0, 0, Math.PI / 2 - 0.5 + i * 0.15);
+    br.castShadow = true;
+    group.add(br);
+  }
+
   return group;
 }
 

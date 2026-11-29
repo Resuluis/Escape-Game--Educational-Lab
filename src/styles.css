@@ -1098,3 +1098,265 @@ kbd {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* ==========================================================================
+   Opening Cartoon Cinematic Overlay, Musical Notes & Comic SFX
+   ========================================================================== */
+
+.intro-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 26;
+  overflow: hidden;
+}
+
+.intro-fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.intro-fade {
+  position: absolute;
+  inset: 0;
+  background: #141c26;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+  transition: opacity 0.08s linear;
+}
+
+.intro-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: #14191e;
+  color: var(--paper);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 22px;
+  pointer-events: auto;
+}
+
+.intro-bar-top {
+  top: 0;
+  height: 54px;
+  border-bottom: 2px solid #2b3540;
+}
+
+.intro-bar-bottom {
+  bottom: 0;
+  height: 62px;
+  border-top: 2px solid #2b3540;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 24px 10px;
+}
+
+.intro-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+  color: #cdd8e4;
+}
+
+.intro-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ochre);
+  box-shadow: 0 0 8px rgba(224, 141, 34, 0.8);
+  animation: introPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes introPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.intro-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.intro-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  background: #232c36;
+  color: var(--paper);
+  border: 1.5px solid #485666;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.7px;
+  cursor: pointer;
+  transition: background 0.12s ease, transform 0.08s ease;
+}
+
+.intro-btn:hover {
+  background: #303c49;
+}
+
+.intro-btn:active {
+  transform: translateY(1px);
+}
+
+.intro-btn-skip {
+  background: var(--ochre);
+  border-color: var(--ink);
+  color: #fff;
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.intro-btn-skip:hover {
+  background: #eb992e;
+}
+
+.intro-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5px;
+  background: rgba(20, 25, 30, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 900;
+}
+
+.intro-caption {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  color: var(--paper);
+  text-align: center;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  min-height: 20px;
+}
+
+.intro-progress-track {
+  width: min(560px, 86vw);
+  height: 5px;
+  background: #26303a;
+  border: 1px solid #3c4957;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.intro-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--teal), var(--ochre));
+  transition: width 0.08s linear;
+}
+
+/* Whistling Musical Notes — projected from man's mouth, scaling small -> big! */
+.intro-music-note {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 3px 4px rgba(10, 16, 24, 0.55));
+}
+
+.intro-music-note svg {
+  display: block;
+}
+
+/* Expressive Cartoon Comic Sound Effects */
+.intro-comic-sfx {
+  position: absolute;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  padding: 4px 11px;
+  border: 2.5px solid #161b20;
+  border-radius: 5px;
+  box-shadow: 0 4px 0 #161b20;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  animation: introSfxPop 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.intro-comic-sfx.sfx-wood {
+  background: #f5deb3;
+  color: #2b1d12;
+}
+
+.intro-comic-sfx.sfx-warm {
+  background: #ffe08a;
+  color: #1c2228;
+}
+
+.intro-comic-sfx.sfx-warn {
+  background: #f59e0b;
+  color: #171c22;
+}
+
+.intro-comic-sfx.sfx-alert {
+  background: #e24a3b;
+  color: #fff6ea;
+  font-size: 22px;
+}
+
+.intro-comic-sfx.sfx-go {
+  background: #38d9c4;
+  color: #112026;
+  font-size: 23px;
+}
+
+@keyframes introSfxPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -30%) scale(0.42) rotate(-7deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -62%) scale(1.16) rotate(3deg);
+  }
+  72% {
+    opacity: 1;
+    transform: translate(-50%, -88%) scale(1.0) rotate(-1deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -125%) scale(0.92) rotate(2deg);
+  }
+}
+
+@media (max-width: 720px) {
+  .intro-bar-top {
+    height: 46px;
+    padding: 0 12px;
+  }
+  .intro-bar-bottom {
+    height: 58px;
+    padding: 4px 12px 8px;
+  }
+  .intro-badge {
+    font-size: 9.5px;
+    letter-spacing: 0.8px;
+  }
+  .intro-caption {
+    font-size: 12.5px;
+  }
+}

@@ -2,6 +2,21 @@ import * as THREE from 'three';
 import { WORLD, ENCOUNTERS } from '../config.js';
 
 // Rough terrain patches along the valley trail (avoiding start, outpost, and survivor clearings)
+export const RIVER_CONFIG = {
+  Z: -490,
+  HALF_WIDTH: 9.0,      // River canyon spans from z: -499 to -481
+  DEPTH: 3.4,           // Depth of carved channel below normal ground
+  WATER_Y_OFFSET: -1.4, // Water surface relative to bank height
+};
+
+let _bridgeLowered = false;
+export function setBridgeLowered(state) {
+  _bridgeLowered = Boolean(state);
+}
+export function isBridgeLowered() {
+  return _bridgeLowered;
+}
+
 export const TERRAIN_ZONES = [
   // Çamlı Vadi (gentle intro to mud & rocky patches)
   { type: 'mud', z: -92, length: 20, lateralBias: 1.4, width: 3.4, depth: 0.24 },
@@ -126,6 +141,21 @@ export function getHazardAt(x, z) {
 export function getSurfaceInfo(x, z) {
   const absOff = getDistanceToRoad(x, z);
   const halfW = getTrailHalfWidth(z);
+
+  // River water channel (crossing on the lowered bridge stays dry!)
+  const dzRiver = Math.abs(z - RIVER_CONFIG.Z);
+  if (dzRiver < RIVER_CONFIG.HALF_WIDTH - 0.6 && !(_bridgeLowered && absOff <= halfW + 1.2)) {
+    return {
+      surface: 'water',
+      mud: 0,
+      rocky: 0,
+      speedMult: 0.36,
+      dragMult: 3.2,
+      gripMult: 0.58,
+      bumpiness: 0.34,
+    };
+  }
+
   const { mud, rocky } = getHazardAt(x, z);
 
   if (mud > 0.34) {
@@ -246,8 +276,21 @@ export function getTerrainHeight(x, z) {
     trailProfile = (ruts + centerCrown + bankRise) * plateauFactor;
   }
 
+  // Natural river canyon carved across the valley
+  const dzRiver = Math.abs(z - RIVER_CONFIG.Z);
+  let riverDip = 0;
+  if (dzRiver < RIVER_CONFIG.HALF_WIDTH) {
+    const t = dzRiver / RIVER_CONFIG.HALF_WIDTH;
+    const channel = Math.cos(t * Math.PI * 0.5);
+    riverDip = channel * channel * RIVER_CONFIG.DEPTH;
+    // When the drawbridge is lowered, the bridge deck creates a smooth crossing over the river
+    if (_bridgeLowered && dx <= halfW + 1.2) {
+      riverDip = 0;
+    }
+  }
+
   if (dx <= halfW + 0.35) {
-    return baseRoadH + camberH + trailProfile + mudDip + rockyBumps + trailRipple;
+    return baseRoadH + camberH + trailProfile + mudDip + rockyBumps + trailRipple - riverDip;
   }
 
   // Meadow blend zone (rolling hills, ditches, forest clearings)
@@ -265,7 +308,8 @@ export function getTerrainHeight(x, z) {
     camberH +
     0.22 * plateauFactor +
     (mudDip + rockyBumps) * (1 - meadowBlend) +
-    hillNoise * meadowBlend * plateauFactor;
+    hillNoise * meadowBlend * plateauFactor -
+    riverDip;
 
   // Rising valley slopes & rocky canyon walls beyond 26m from trail edge (tighter in upper valley)
   const wallStart = 25 - progress * 5;
@@ -367,6 +411,8 @@ export function createValleyTerrain() {
   const cRockPurple = new THREE.Color(0x7f7588);
   const cRockSlate = new THREE.Color(0x9592a1);
   const cOutpostPad = new THREE.Color(0xb8c0c8);
+  const cRiverBed = new THREE.Color(0x3e4d40);
+  const cRiverWetStone = new THREE.Color(0x48525b);
   const tmpColor = new THREE.Color();
   const tmpMix = new THREE.Color();
 
@@ -388,6 +434,12 @@ export function createValleyTerrain() {
     // Outpost safe concrete/gravel pad
     if (cz < WORLD.GOAL_Z + 18 && cz > WORLD.GOAL_Z - 30 && dx < 20) {
       tmpColor.copy(cOutpostPad);
+    } else if (Math.abs(cz - RIVER_CONFIG.Z) < RIVER_CONFIG.HALF_WIDTH + 1.2) {
+      // River bed & wet rocky river banks continuously across the valley
+      const rDist = Math.abs(cz - RIVER_CONFIG.Z) / (RIVER_CONFIG.HALF_WIDTH + 1.2);
+      const rMix = Math.cos(rDist * Math.PI * 0.5);
+      tmpMix.copy(cRiverWetStone).lerp(cRiverBed, Math.sin(cx * 0.5 + cz) * 0.5 + 0.5);
+      tmpColor.copy(dx < effHalfW ? cRoadEdge : cGrassMid).lerp(tmpMix, rMix * 0.94);
     } else if (dx < effHalfW) {
       // Authentic two-track countryside patika: worn tire ruts + grassy/dusty center ridge
       const inRut =

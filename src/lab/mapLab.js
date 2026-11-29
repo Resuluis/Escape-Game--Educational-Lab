@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WORLD, ZONES, ENCOUNTERS } from '../config.js';
 import {
   TERRAIN_ZONES,
+  RIVER_CONFIG,
   getRoadCenterX,
   getRoadSlopeX,
   getTrailHalfWidth,
@@ -12,11 +13,16 @@ import {
   getTerrainNormal,
 } from '../world/terrain.js';
 import { buildWorld } from '../world/worldBuilder.js';
+import { RiverAndBridge } from '../world/bridge.js';
 import { SurvivorManager } from '../entities/survivor.js';
 import {
   createPineTree,
   createBroadleafTree,
   createPoplarTree,
+  createSpruceTree,
+  createSakuraTree,
+  createBirchTree,
+  createDeadFallenTree,
   createBoulder,
   createFallenLog,
   createMudPuddle,
@@ -30,12 +36,28 @@ import {
   createWatchtower,
   createSupplyPickup,
 } from '../world/props.js';
+import {
+  createEVStation,
+  createRuinedHouse,
+  createMilitaryBarrack,
+  createBarn,
+  createGuardRail,
+} from '../world/buildings.js';
 import { icon } from '../ui/icons.js';
 
 const PROP_CATALOG = [
   { id: 'pine', label: 'Çam Ağacı', build: (s) => createPineTree(s, 0) },
+  { id: 'spruce', label: 'Ladin Ağacı', build: (s) => createSpruceTree(s, 0) },
+  { id: 'birch', label: 'Kayın Ağacı', build: (s) => createBirchTree(s) },
+  { id: 'sakura', label: 'Sakura Ağacı', build: (s) => createSakuraTree(s) },
   { id: 'broadleaf', label: 'Geniş Yapraklı', build: (s) => createBroadleafTree(s, true) },
   { id: 'poplar', label: 'Kavak Ağacı', build: (s) => createPoplarTree(s) },
+  { id: 'deadtree', label: 'Devrik Kuru Ağaç', build: (s) => createDeadFallenTree(6.2 * s, 0.38) },
+  { id: 'ev_station', label: 'EV Dolum İstasyonu', build: (s) => { const g = createEVStation(); g.scale.setScalar(s); return g; } },
+  { id: 'ruined_house', label: 'Yıkık Ev', build: (s) => { const g = createRuinedHouse(0); g.scale.setScalar(s); return g; } },
+  { id: 'military_barrack', label: 'Askeri Baraka', build: (s) => { const g = createMilitaryBarrack(); g.scale.setScalar(s); return g; } },
+  { id: 'barn', label: 'Ahır / Barn', build: (s) => { const g = createBarn(); g.scale.setScalar(s); return g; } },
+  { id: 'guard_rail', label: 'Uçurum Korkuluğu', build: (s) => createGuardRail(8.0 * s) },
   { id: 'boulder', label: 'Kaya Bloğu', build: (s) => createBoulder(1.4 * s, false) },
   { id: 'log', label: 'Devrik Kütük', build: (s) => createFallenLog(4.2 * s, 0.42) },
   { id: 'mud', label: 'Çamur Birikintisi', build: (s) => createMudPuddle(2.4 * s, 4.2 * s) },
@@ -52,8 +74,8 @@ const PROP_CATALOG = [
 
 const TELEPORTS = [
   { id: 'start', label: 'Başlangıç', z: -12 },
-  { id: 'kerem', label: 'Çamlı Vadi', z: -175 },
-  { id: 'leyla', label: 'Kulübe', z: -365 },
+  { id: 'ev1', label: 'EV İstasyonu', z: -315 },
+  { id: 'bridge', label: 'Nehir & Köprü', z: RIVER_CONFIG.Z },
   { id: 'cave', label: 'Kayalıklar', z: -555 },
   { id: 'pass', label: 'Sürü Geçidi', z: -920 },
   { id: 'goal', label: 'Tahliye Üssü', z: WORLD.GOAL_Z + 8 },
@@ -144,8 +166,9 @@ export class MapLab {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Build actual game world + survivor shelters
+    // Build actual game world + river drawbridge + survivor shelters
     this.world = buildWorld(this.scene);
+    this.bridge = new RiverAndBridge(this.scene, this.world.colliders);
     this.survivors = new SurvivorManager(this.scene, this.world.colliders);
 
     // Grab terrain mesh reference for raycasting & wireframe toggle
@@ -222,6 +245,7 @@ export class MapLab {
     const verts = [];
     const segs = 12;
     for (const c of this.world.colliders) {
+      if (c.radius <= 0) continue;
       const y = getTerrainHeight(c.x, c.z) + 0.38;
       for (let i = 0; i < segs; i++) {
         const a0 = (i / segs) * Math.PI * 2;
@@ -300,6 +324,7 @@ export class MapLab {
 
   reset() {
     this._clearPlacedProps();
+    if (this.bridge) this.bridge.reset();
     this.applyAtmosphere(ATMOSPHERE_PRESETS[0]);
     this.showWireframe = false;
     if (this.terrainMesh) this.terrainMesh.material.wireframe = false;
@@ -383,6 +408,11 @@ export class MapLab {
         <div class="lab-btn-grid cols-3">
           ${TELEPORTS.map((tp) => `<button class="lab-btn map-tp-btn" data-z="${tp.z}">${tp.label}</button>`).join('')}
         </div>
+        <button id="map-btn-bridge" class="lab-btn full ${this.bridge && this.bridge.isLowered ? 'btn-teal' : ''}">
+          ${icon('outpost', 13)}
+          <span id="map-bridge-lbl">${this.bridge && this.bridge.isLowered ? 'Asma Köprü: AÇIK (Kaldır)' : 'Asma Köprü: KALKIK (İndir)'
+      }</span>
+        </button>
       </div>
 
       <div class="lab-card">
@@ -419,8 +449,8 @@ export class MapLab {
         </button>
         <select id="map-prop-select" class="lab-select">
           ${PROP_CATALOG.map(
-            (p) => `<option value="${p.id}" ${p.id === this.selectedPropId ? 'selected' : ''}>${p.label}</option>`
-          ).join('')}
+        (p) => `<option value="${p.id}" ${p.id === this.selectedPropId ? 'selected' : ''}>${p.label}</option>`
+      ).join('')}
         </select>
         <div class="slider-row">
           <div class="slider-top">
@@ -505,6 +535,27 @@ export class MapLab {
       });
     });
 
+    const bridgeBtn = document.getElementById('map-btn-bridge');
+    if (bridgeBtn && this.bridge) {
+      bridgeBtn.addEventListener('click', () => {
+        this.ctx.sound.unlock();
+        if (this.bridge.isLowered) {
+          this.bridge.reset();
+          this._syncBridgeButton();
+          this.ctx.toast('Asma köprü tekrar kaldırıldı.', 'outpost');
+        } else if (!this.bridge.isLowering) {
+          this._teleportToZ(RIVER_CONFIG.Z + 12);
+          this.ctx.sound.playValveTurn();
+          this.ctx.sound.playBridgeLower();
+          this.bridge.startLowering(() => {
+            this._syncBridgeButton();
+            this.ctx.toast('Asma köprü nehir üstüne oturdu!', 'outpost');
+          });
+          this._syncBridgeButton();
+        }
+      });
+    }
+
     document.getElementById('map-tog-trail').addEventListener('change', (e) => {
       this.showTrailGuides = e.target.checked;
       this.trailOverlay.visible = this.showTrailGuides;
@@ -567,15 +618,28 @@ export class MapLab {
     });
   }
 
+  _syncBridgeButton() {
+    const btn = document.getElementById('map-btn-bridge');
+    const lbl = document.getElementById('map-bridge-lbl');
+    if (!btn || !lbl || !this.bridge) return;
+    btn.classList.toggle('btn-teal', this.bridge.isLowered);
+    if (this.bridge.isLowering) {
+      lbl.textContent = 'Asma Köprü: İNİYOR...';
+    } else if (this.bridge.isLowered) {
+      lbl.textContent = 'Asma Köprü: AÇIK (Kaldır)';
+    } else {
+      lbl.textContent = 'Asma Köprü: KALKIK (İndir)';
+    }
+  }
+
   _togglePlaceMode() {
     this.placeMode = !this.placeMode;
     this.reticle.visible = this.placeMode && !!this.hoverPoint;
     const btn = document.getElementById('map-btn-placemode');
     if (btn) {
       btn.className = `lab-btn full ${this.placeMode ? 'btn-teal' : 'btn-ochre'}`;
-      btn.innerHTML = `${icon('target', 13)}<span>${
-        this.placeMode ? 'YERLEŞTİRME AÇIK (Araziye Tıkla)' : 'YERLEŞTİRME MODUNU AÇ (B)'
-      }</span>`;
+      btn.innerHTML = `${icon('target', 13)}<span>${this.placeMode ? 'YERLEŞTİRME AÇIK (Araziye Tıkla)' : 'YERLEŞTİRME MODUNU AÇ (B)'
+        }</span>`;
     }
     this._updateKeyHints();
   }
@@ -586,7 +650,7 @@ export class MapLab {
     const yaw = this.randomYaw ? Math.random() * Math.PI * 2 : 0;
 
     const y = getTerrainHeight(point.x, point.z);
-    if (def.id === 'log' || def.id === 'mud') {
+    if (def.id === 'log' || def.id === 'mud' || def.id === 'deadtree') {
       const normal = getTerrainNormal(point.x, point.z);
       const up = new THREE.Vector3(0, 1, 0);
       const tilt = new THREE.Quaternion().setFromUnitVectors(up, normal);
@@ -780,6 +844,7 @@ export class MapLab {
     }
 
     this.survivors.update(dt, elapsed);
+    if (this.bridge) this.bridge.update(dt, elapsed, null, this.ctx.sound);
     this.world.pickups.forEach((p, i) => {
       p.mesh.position.y = p.baseY + Math.sin(elapsed * 2.8 + i) * 0.14;
       p.mesh.rotation.y += dt * 1.1;

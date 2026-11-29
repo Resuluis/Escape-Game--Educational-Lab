@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WORLD, ENCOUNTERS } from '../config.js';
 import {
   TERRAIN_ZONES,
+  RIVER_CONFIG,
   createValleyTerrain,
   getRoadCenterX,
   getRoadSlopeX,
@@ -15,6 +16,10 @@ import {
   createPineTree,
   createBroadleafTree,
   createPoplarTree,
+  createSpruceTree,
+  createSakuraTree,
+  createBirchTree,
+  createDeadFallenTree,
   createBoulder,
   createCliffBlock,
   createTent,
@@ -31,6 +36,13 @@ import {
   createFlatTrailStone,
   createMudPuddle,
 } from './props.js';
+import {
+  createEVStation,
+  createRuinedHouse,
+  createMilitaryBarrack,
+  createBarn,
+  createGuardRail,
+} from './buildings.js';
 
 // Seeded PRNG so valley layout is cohesive and repeatable
 function mulberry32(seed) {
@@ -66,6 +78,8 @@ export function buildWorld(scene) {
   const colliders = []; // { x, z, radius }
   const pickups = [];   // { id, type, x, z, mesh, collected, baseY, bonusFoot }
   const animatedFlames = [];
+  const destructibleTrees = [];
+  const evStations = [];
 
   // 1. Valley terrain + snow-capped mountains
   const terrain = createValleyTerrain();
@@ -74,10 +88,27 @@ export function buildWorld(scene) {
   // Fenced camp loot alcove Z positions (reserved early so trees/boulders keep camps tidy)
   const campLootZs = [-118, -280, -462, -645, -832, -990];
 
-  // Helper to check if a point is inside start, outpost, camp, or encounter clearings
+  // Roadside post-apocalyptic landmarks & EV charging stations (reserved early to keep clearings clean)
+  const landmarkSpecs = [
+    { kind: 'ruined_house', variant: 0, lootType: 'medkit', z: -85, side: -1, offset: 11.2, clearR: 11.5 },
+    { kind: 'barn', z: -232, side: -1, offset: 12.8, clearR: 12.5 },
+    { kind: 'ev_station', z: -315, side: 1, offset: 12.0, clearR: 14.5 },
+    { kind: 'ruined_house', variant: 2, lootType: 'scrap', z: -425, side: 1, offset: 10.6, clearR: 11.0 },
+    { kind: 'military_barrack', z: -605, side: -1, offset: 13.0, clearR: 13.0 },
+    { kind: 'ruined_house', variant: 1, lootType: 'medkit', z: -700, side: 1, offset: 12.2, clearR: 12.0 },
+    { kind: 'ev_station', z: -790, side: 1, offset: 12.0, clearR: 14.5 },
+    { kind: 'military_barrack', z: -1045, side: -1, offset: 13.0, clearR: 13.0 },
+  ];
+  const landmarkCenters = landmarkSpecs.map((lm) => ({
+    ...lm,
+    x: trailOffsetToWorldX(lm.z, lm.side * (getTrailHalfWidth(lm.z) + lm.offset)),
+  }));
+
+  // Helper to check if a point is inside start, outpost, river, camp, landmark, or encounter clearings
   const isClearZone = (x, z, pad = 11) => {
     if (z < WORLD.GOAL_Z + 32) return true;
     if (z > -28 && getDistanceToRoad(x, z) < 16) return true;
+    if (Math.abs(z - RIVER_CONFIG.Z) < RIVER_CONFIG.HALF_WIDTH + 3.0) return true;
     for (const enc of ENCOUNTERS) {
       const ex = getRoadCenterX(enc.z) + enc.sideOffset;
       const distSq = (x - ex) ** 2 + (z - enc.z) ** 2;
@@ -93,6 +124,11 @@ export function buildWorld(scene) {
       const side = i % 2 === 0 ? -1 : 1;
       const cx = trailOffsetToWorldX(cz, side * (getTrailHalfWidth(cz) + 9.2));
       if ((x - cx) ** 2 + (z - cz) ** 2 < 7.2 * 7.2) return true;
+    }
+    for (let i = 0; i < landmarkCenters.length; i++) {
+      const lm = landmarkCenters[i];
+      if (Math.abs(z - lm.z) > lm.clearR + 2) continue;
+      if ((x - lm.x) ** 2 + (z - lm.z) ** 2 < lm.clearR * lm.clearR) return true;
     }
     return false;
   };
@@ -156,7 +192,7 @@ export function buildWorld(scene) {
       const latCenter = ob.side * (halfW + 0.15);
       const lx = trailOffsetToWorldX(ob.z, latCenter);
       const logYaw = yaw + (rand() - 0.5) * 0.35;
-      const log = createFallenLog(logLen, logRad);
+      const log = rand() < 0.45 ? createDeadFallenTree(logLen, logRad) : createFallenLog(logLen, logRad);
       alignToTerrain(log, lx, ob.z, logYaw, -0.02);
       scene.add(log);
 
@@ -235,14 +271,14 @@ export function buildWorld(scene) {
       scene.add(bollard);
     }
 
-    // Place rustic wooden fences on the outside of sharp bends for natural patika sightlines!
+    // Place rustic wooden fences or steel guard rails on the outside of sharp bends for natural patika sightlines!
     if (Math.abs(slope) > 0.34 && !isClearZone(getRoadCenterX(z), z, 11)) {
       const outerSide = slope > 0 ? -1 : 1;
       const fx = trailOffsetToWorldX(z, outerSide * (halfW + 2.2));
-      const fence = createWoodenFence(4.0);
-      fence.position.set(fx, getTerrainHeight(fx, z) - 0.05, z);
-      fence.rotation.y = yaw + Math.PI / 2;
-      scene.add(fence);
+      const barrier = z < -420 ? createGuardRail(6.0) : createWoodenFence(4.0);
+      barrier.position.set(fx, getTerrainHeight(fx, z) - 0.05, z);
+      barrier.rotation.y = yaw + Math.PI / 2;
+      scene.add(barrier);
       colliders.push({ x: fx, z, radius: 1.35 });
     } else if (rand() < 0.28 && !isClearZone(bx, z, 9)) {
       const sx = trailOffsetToWorldX(z, -side * (halfW + 2.5));
@@ -274,26 +310,52 @@ export function buildWorld(scene) {
       let tree;
       let colRadius = 0.9;
 
-      if (roll < 0.58) {
+      if (roll < 0.38) {
         const s = 0.9 + rand() * 0.72;
         tree = createPineTree(s, rand() < 0.35 ? 1 : 0);
         colRadius = 0.82 * s;
-      } else if (roll < 0.84) {
+      } else if (roll < 0.58) {
+        const s = 0.85 + rand() * 0.55;
+        tree = createSpruceTree(s, rand() < 0.4 ? 1 : 0);
+        colRadius = 0.78 * s;
+      } else if (roll < 0.76) {
         const s = 0.88 + rand() * 0.52;
         tree = createBroadleafTree(s, rand() < 0.25);
         colRadius = 0.88 * s;
-      } else {
+      } else if (roll < 0.89) {
+        const s = 0.85 + rand() * 0.45;
+        tree = createBirchTree(s);
+        colRadius = 0.56 * s;
+      } else if (roll < 0.96) {
         const s = 0.9 + rand() * 0.55;
         tree = createPoplarTree(s);
         colRadius = 0.52 * s;
+      } else {
+        // Rare scenic cherry blossom tree accented along sunlit meadows
+        const s = 0.88 + rand() * 0.38;
+        tree = createSakuraTree(s);
+        colRadius = 0.62 * s;
       }
 
       tree.position.set(x, y - 0.18, tz);
       tree.rotation.y = rand() * Math.PI * 2;
       scene.add(tree);
 
+      const treeRecord = {
+        mesh: tree,
+        x,
+        z: tz,
+        radius: colRadius,
+        broken: false,
+        fallTimer: 0,
+        fallAxis: new THREE.Vector3(1, 0, 0),
+        initialRot: tree.quaternion.clone(),
+        initialY: y - 0.18,
+      };
+      destructibleTrees.push(treeRecord);
+
       if (distFromEdge < 40) {
-        colliders.push({ x, z: tz, radius: colRadius });
+        colliders.push({ x, z: tz, radius: colRadius, origRadius: colRadius, tree: treeRecord });
       }
     }
   }
@@ -416,6 +478,90 @@ export function buildWorld(scene) {
     });
   });
 
+  // 9b. Roadside Landmarks: EV Charging Stations, Ruined Houses, Military Barracks & Barn
+  landmarkCenters.forEach((lm, idx) => {
+    const yaw = getRoadYaw(lm.z) + (lm.side > 0 ? -Math.PI / 2 : Math.PI / 2);
+    const y = getTerrainHeight(lm.x, lm.z);
+    let bldg;
+
+    if (lm.kind === 'ev_station') {
+      bldg = createEVStation();
+      bldg.position.set(lm.x, y - 0.08, lm.z);
+      bldg.rotation.y = getRoadYaw(lm.z);
+      scene.add(bldg);
+      bldg.updateMatrixWorld(true);
+
+      // Register canopy legs & charger pedestals as colliders while keeping drive-in bay open
+      const cos = Math.cos(bldg.rotation.y);
+      const sin = Math.sin(bldg.rotation.y);
+      const localCols = [
+        [-6.5, -3.5, 0.7],
+        [6.5, -3.5, 0.7],
+        [-6.5, 3.5, 0.7],
+        [6.5, 3.5, 0.7],
+        [-3.2, 0, 0.85],
+        [3.2, 0, 0.85],
+      ];
+      for (const [lx, lz, rad] of localCols) {
+        const wx = lm.x + lx * cos + lz * sin;
+        const wz = lm.z - lx * sin + lz * cos;
+        colliders.push({ x: wx, z: wz, radius: rad });
+      }
+
+      evStations.push({
+        id: `ev_${idx}`,
+        x: lm.x,
+        z: lm.z,
+        y,
+        interactRadius: bldg.userData.interactRadius || 8.5,
+        chargeAmount: bldg.userData.chargeAmount || 50,
+        used: false,
+        mesh: bldg,
+        neonMat: bldg.userData.neonMat,
+      });
+    } else {
+      if (lm.kind === 'ruined_house') {
+        bldg = createRuinedHouse(lm.variant || 0, lm.lootType || 'medkit');
+      } else if (lm.kind === 'military_barrack') {
+        bldg = createMilitaryBarrack();
+      } else {
+        bldg = createBarn();
+      }
+
+      bldg.position.set(lm.x, y - 0.08, lm.z);
+      bldg.rotation.y = yaw;
+      scene.add(bldg);
+      bldg.updateMatrixWorld(true);
+
+      // Solid central building collider
+      const bRad = lm.kind === 'ruined_house' ? 3.2 : 4.2;
+      colliders.push({ x: lm.x, z: lm.z, radius: bRad });
+
+      // Expose the building's built-in loot crate as a collectible pickup!
+      const crate = bldg.userData.lootCrate;
+      if (crate) {
+        const wPos = new THREE.Vector3();
+        crate.getWorldPosition(wPos);
+        const ltype = crate.userData.lootType || 'scrap';
+        // Detach into world space so pickup bobbing/spinning works smoothly with standard pickup loop
+        bldg.remove(crate);
+        const ly = getTerrainHeight(wPos.x, wPos.z) + 0.35;
+        crate.position.set(wPos.x, ly, wPos.z);
+        scene.add(crate);
+        pickups.push({
+          id: `bldg_${pickupId++}`,
+          type: ltype,
+          x: wPos.x,
+          z: wPos.z,
+          baseY: ly,
+          mesh: crate,
+          collected: false,
+          bonusFoot: true,
+        });
+      }
+    }
+  });
+
   // 10. Tahliye Tepesi Safe Outpost at WORLD.GOAL_Z
   const goalX = getRoadCenterX(WORLD.GOAL_Z);
   const goalY = getTerrainHeight(goalX, WORLD.GOAL_Z);
@@ -428,8 +574,46 @@ export function buildWorld(scene) {
     colliders,
     pickups,
     animatedFlames,
+    destructibleTrees,
+    evStations,
     goalPos: new THREE.Vector3(goalX, goalY, WORLD.GOAL_Z),
   };
+}
+
+export function updateTrees(trees, dt) {
+  if (!trees) return;
+  for (let i = 0; i < trees.length; i++) {
+    const t = trees[i];
+    if (t.broken && t.fallTimer < 1.0) {
+      t.fallTimer = Math.min(1.0, t.fallTimer + dt * 2.2);
+      const progress = Math.sin(t.fallTimer * Math.PI * 0.5);
+      const angle = progress * 1.48; // ~85 degrees tipping over
+      const rot = new THREE.Quaternion().setFromAxisAngle(t.fallAxis, angle);
+      t.mesh.quaternion.multiplyQuaternions(rot, t.initialRot);
+      t.mesh.position.y = t.initialY - progress * 0.32;
+    }
+  }
+}
+
+export function resetTrees(trees, colliders) {
+  if (trees) {
+    for (let i = 0; i < trees.length; i++) {
+      const t = trees[i];
+      if (!t.broken) continue;
+      t.broken = false;
+      t.fallTimer = 0;
+      t.mesh.quaternion.copy(t.initialRot);
+      t.mesh.position.y = t.initialY;
+    }
+  }
+  if (colliders) {
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (c.tree && c.origRadius) {
+        c.radius = c.origRadius;
+      }
+    }
+  }
 }
 
 function addInstancedFoliage(scene, rand) {
@@ -468,7 +652,10 @@ function addInstancedFoliage(scene, rand) {
   ];
 
   for (let i = 0; i < grassCount; i++) {
-    const z = 10 - rand() * (WORLD.LENGTH + 20);
+    let z = 10 - rand() * (WORLD.LENGTH + 20);
+    if (Math.abs(z - RIVER_CONFIG.Z) < RIVER_CONFIG.HALF_WIDTH + 1.5) {
+      z -= RIVER_CONFIG.HALF_WIDTH * 2.4;
+    }
     const halfW = getTrailHalfWidth(z);
     let x;
     let s;
@@ -495,7 +682,10 @@ function addInstancedFoliage(scene, rand) {
   scene.add(grassInst);
 
   for (let i = 0; i < flowerCount; i++) {
-    const z = 5 - rand() * (WORLD.LENGTH + 10);
+    let z = 5 - rand() * (WORLD.LENGTH + 10);
+    if (Math.abs(z - RIVER_CONFIG.Z) < RIVER_CONFIG.HALF_WIDTH + 1.5) {
+      z -= RIVER_CONFIG.HALF_WIDTH * 2.4;
+    }
     const halfW = getTrailHalfWidth(z);
     const side = rand() < 0.5 ? -1 : 1;
     const dist = halfW + 1.1 + rand() * 28;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WORLD, ENCOUNTERS } from '../config.js';
-import { getRoadCenterX, getTrailHalfWidth, getTerrainHeight } from '../world/terrain.js';
+import { getRoadCenterX, getTrailHalfWidth, getTerrainHeight, RIVER_CONFIG } from '../world/terrain.js';
 import { testCircleVsVehicleOBB } from './vehicle.js';
 
 // Stylized, non-gory "ithappy ZOMBIES MINI" inspired cartoon zombies!
@@ -197,6 +197,7 @@ function pushOutOfWorldColliders(pos, radius, colliders) {
   let hitAny = false;
   for (let i = 0; i < colliders.length; i++) {
     const c = colliders[i];
+    if (c.radius <= 0) continue;
     const dz = pos.z - c.z;
     if (Math.abs(dz) > 8) continue;
     const dx = pos.x - c.x;
@@ -297,6 +298,7 @@ export class ZombieManager {
         }
 
         if (nearEncounter(x, zz)) continue;
+        if (Math.abs(zz - RIVER_CONFIG.Z) < RIVER_CONFIG.HALF_WIDTH + 3.0) continue;
 
         let variantIdx = Math.floor(rand() * 3); // casual, worker, office
         if (progress > 0.28 && rand() < 0.32) variantIdx = 3; // runner

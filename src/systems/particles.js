@@ -171,6 +171,78 @@ export class ParticleSystem {
     });
   }
 
+  // Wood splinters and green foliage chunks burst when a tree snaps
+  spawnWoodSplinters(pos, count = 14) {
+    const colors = [0x5c3c28, 0x825433, 0x945d36, 0x7fa030, 0x9fc435];
+    for (let i = 0; i < count; i++) {
+      const c = colors[i % colors.length];
+      const mat = new THREE.MeshBasicMaterial({
+        color: c,
+        transparent: true,
+        opacity: 0.95,
+      });
+      const geo = i % 2 === 0 ? this.dustGeo : this.starGeo;
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(
+        pos.x + (Math.random() - 0.5) * 0.8,
+        pos.y + 0.8 + Math.random() * 1.5,
+        pos.z + (Math.random() - 0.5) * 0.8
+      );
+      const s = 0.35 + Math.random() * 0.45;
+      mesh.scale.setScalar(s);
+      this.scene.add(mesh);
+
+      const angle = Math.random() * Math.PI * 2;
+      const spd = 2.5 + Math.random() * 4.5;
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(
+          Math.cos(angle) * spd,
+          3.5 + Math.random() * 4.0,
+          Math.sin(angle) * spd
+        ),
+        life: 0.75 + Math.random() * 0.35,
+        maxLife: 1.1,
+        grow: -0.2,
+        spin: 10.0,
+        gravity: 12.0,
+      });
+    }
+  }
+
+  // Cyan and white river water droplet splash
+  spawnWaterSplash(pos, count = 8) {
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0x62b6e8 : 0xebf8ff,
+        transparent: true,
+        opacity: 0.88,
+      });
+      const mesh = new THREE.Mesh(this.dustGeo, mat);
+      mesh.position.set(
+        pos.x + (Math.random() - 0.5) * 1.2,
+        pos.y + 0.15,
+        pos.z + (Math.random() - 0.5) * 1.2
+      );
+      mesh.scale.setScalar(0.28 + Math.random() * 0.32);
+      this.scene.add(mesh);
+
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(
+          (Math.random() - 0.5) * 3.5,
+          2.5 + Math.random() * 3.0,
+          (Math.random() - 0.5) * 3.5
+        ),
+        life: 0.55 + Math.random() * 0.25,
+        maxLife: 0.8,
+        grow: -0.2,
+        spin: 6.0,
+        gravity: 11.5,
+      });
+    }
+  }
+
   update(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];

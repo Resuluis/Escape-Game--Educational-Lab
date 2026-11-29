@@ -123,6 +123,50 @@ export const SOUND_CATALOG = [
     status: 'active',
     play: (sfx) => sfx.playVictory(),
   },
+  {
+    id: 'treeCrash',
+    name: 'Ağaç Devirme / Çatırtı',
+    category: 'combat',
+    categoryLabel: 'Çatışma',
+    trigger: 'Pickup yüksek hızda (>=8 m/s) bir ağaca çarpıp devirdiğinde.',
+    recipe: 'sawtooth 140->45Hz + square 280->75Hz + triangle 520->180Hz',
+    method: 'playTreeCrash',
+    status: 'active',
+    play: (sfx) => sfx.playTreeCrash(),
+  },
+  {
+    id: 'valveTurn',
+    name: 'Köprü Vanası Çevirme',
+    category: 'interact',
+    categoryLabel: 'Etkileşim',
+    trigger: 'Nehir kenarındaki kırmızı vana F tuşuyla çevrildiğinde.',
+    recipe: '4x metalik triangle klik (420..540Hz -> 260..350Hz)',
+    method: 'playValveTurn',
+    status: 'active',
+    play: (sfx) => sfx.playValveTurn(),
+  },
+  {
+    id: 'bridgeLower',
+    name: 'Asma Köprü İndirme Vinç Sesi',
+    category: 'interact',
+    categoryLabel: 'Etkileşim',
+    trigger: 'Köprü güvertesi hidrolik vinçle nehir üstüne inerken.',
+    recipe: 'sawtooth 95->70Hz (550ms) + triangle 180->110Hz (650ms)',
+    method: 'playBridgeLower',
+    status: 'active',
+    play: (sfx) => sfx.playBridgeLower(),
+  },
+  {
+    id: 'bridgeSettle',
+    name: 'Köprü Oturma Gümbürtüsü',
+    category: 'interact',
+    categoryLabel: 'Etkileşim',
+    trigger: 'İnen köprü karşı kıyıya kilitlenip oturduğunda.',
+    recipe: 'square 110->35Hz (350ms) + triangle 220->60Hz (250ms)',
+    method: 'playBridgeSettle',
+    status: 'active',
+    play: (sfx) => sfx.playBridgeSettle(),
+  },
 ];
 
 // Candidate/prototype SFX presets for upcoming game audio work in Audio Lab
@@ -206,6 +250,9 @@ export class SoundFX {
     this.engineGain = null;
     this.started = false;
     this._noiseBuffer = null;
+    this._windGain = null;
+    this._windSource = null;
+    this._windLfo = null;
 
     // Live-tunable EV engine parameters (used by default in game & editable in Audio Lab)
     this.engineConfig = {
@@ -420,10 +467,392 @@ export class SoundFX {
     this._beep({ type: 'square', f0: 145, f1: 68, duration: 0.18, gain: 0.09 });
   }
 
+  playTreeCrash() {
+    // Heavy crunch, splintering noise and snap
+    this._beep({ type: 'sawtooth', f0: 140, f1: 45, duration: 0.28, gain: 0.18 });
+    this._beep({ type: 'square', f0: 280, f1: 75, duration: 0.22, gain: 0.14, delay: 0.03 });
+    this._beep({ type: 'triangle', f0: 520, f1: 180, duration: 0.15, gain: 0.1, delay: 0.07 });
+    this.playNoiseBurst({ duration: 0.18, gain: 0.16, filterFreq: 850, filterType: 'bandpass' });
+  }
+
+  playValveTurn() {
+    // Mechanical metallic ratchet/wheel turn clicks
+    for (let i = 0; i < 4; i++) {
+      this._beep({
+        type: 'triangle',
+        f0: 420 + i * 40,
+        f1: 260 + i * 30,
+        duration: 0.08,
+        gain: 0.12,
+        delay: i * 0.08,
+      });
+    }
+  }
+
+  playBridgeLower() {
+    // Heavy winch gear groan and cable hum
+    this._beep({ type: 'sawtooth', f0: 95, f1: 70, duration: 0.55, gain: 0.14 });
+    this._beep({ type: 'triangle', f0: 180, f1: 110, duration: 0.65, gain: 0.11, delay: 0.08 });
+  }
+
+  playBridgeSettle() {
+    // Heavy bridge deck landing thud
+    this._beep({ type: 'square', f0: 110, f1: 35, duration: 0.35, gain: 0.22 });
+    this._beep({ type: 'triangle', f0: 220, f1: 60, duration: 0.25, gain: 0.16, delay: 0.04 });
+    this.playNoiseBurst({ duration: 0.22, gain: 0.18, filterFreq: 340, filterType: 'lowpass' });
+  }
+
   playVictory() {
     const chord = [523.25, 659.25, 783.99, 987.77, 1046.5];
     chord.forEach((n, idx) => {
       this._beep({ type: 'triangle', f0: n, f1: n * 1.01, duration: 0.35, gain: 0.12, delay: idx * 0.09 });
     });
+  }
+
+  // =========================================================================
+  // Intro Cinematic Procedural Cartoon SFX & Whistle Synth
+  // =========================================================================
+
+  startColdWind() {
+    if (!this.started || !this.ctx || !this._noiseBuffer || this._windSource) return;
+    const out = this._getOutputNode();
+    if (!out) return;
+    const now = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseBuffer;
+    src.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(340, now);
+    filter.Q.value = 1.8;
+
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    lfo.frequency.value = 0.22;
+    lfoGain.gain.value = 110;
+    lfo.connect(lfoGain);
+    lfoGain.connect(filter.frequency);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.032, now + 0.9);
+
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(out);
+    src.start(now);
+    lfo.start(now);
+
+    this._windSource = src;
+    this._windLfo = lfo;
+    this._windGain = g;
+  }
+
+  stopColdWind() {
+    if (!this._windSource || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    try {
+      if (this._windGain) {
+        this._windGain.gain.cancelScheduledValues(now);
+        this._windGain.gain.setTargetAtTime(0.0001, now, 0.08);
+      }
+      const src = this._windSource;
+      const lfo = this._windLfo;
+      setTimeout(() => {
+        try {
+          src.stop();
+          lfo.stop();
+        } catch {
+          // already stopped
+        }
+      }, 280);
+    } catch {
+      // ignore
+    }
+    this._windSource = null;
+    this._windLfo = null;
+    this._windGain = null;
+  }
+
+  playCabinDoorCreak() {
+    if (this.muted || !this.ctx) return;
+    const out = this._getOutputNode();
+    if (!out) return;
+    const now = this.ctx.currentTime;
+    // Latch click
+    this.playNoiseBurst({ duration: 0.045, gain: 0.14, filterFreq: 1100, filterType: 'bandpass' });
+    this._beep({ type: 'triangle', f0: 210, f1: 115, duration: 0.055, gain: 0.12 });
+
+    // Wooden hinge creak
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(220, now + 0.08);
+    osc.frequency.linearRampToValueAtTime(340, now + 0.36);
+    osc.frequency.linearRampToValueAtTime(275, now + 0.58);
+    osc.frequency.linearRampToValueAtTime(390, now + 0.82);
+
+    filter.type = 'bandpass';
+    filter.frequency.value = 620;
+    filter.Q.value = 4.2;
+
+    g.gain.setValueAtTime(0.0001, now + 0.08);
+    g.gain.linearRampToValueAtTime(0.055, now + 0.18);
+    g.gain.linearRampToValueAtTime(0.032, now + 0.52);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.88);
+
+    osc.connect(filter);
+    filter.connect(g);
+    g.connect(out);
+    osc.start(now + 0.08);
+    osc.stop(now + 0.92);
+  }
+
+  playAxeGrab() {
+    this._beep({ type: 'triangle', f0: 190, f1: 350, duration: 0.12, gain: 0.13 });
+    this._beep({ type: 'sine', f0: 1580, f1: 1220, duration: 0.11, gain: 0.055, delay: 0.03 });
+    this.playNoiseBurst({ duration: 0.08, gain: 0.11, filterFreq: 900, filterType: 'bandpass' });
+  }
+
+  playFootstep(running = false) {
+    this._beep({
+      type: 'sine',
+      f0: running ? 155 : 128,
+      f1: 58,
+      duration: running ? 0.055 : 0.065,
+      gain: running ? 0.11 : 0.075,
+    });
+    this.playNoiseBurst({
+      duration: running ? 0.055 : 0.065,
+      gain: running ? 0.1 : 0.065,
+      filterFreq: running ? 640 : 480,
+      filterType: 'bandpass',
+    });
+  }
+
+  playWhistleNote(freq = 1175, duration = 0.28, glideTo = null) {
+    if (this.muted || !this.ctx) return;
+    const out = this._getOutputNode();
+    if (!out) return;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    const g = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq * 0.96, now);
+    osc.frequency.exponentialRampToValueAtTime(freq, now + 0.045);
+    if (glideTo && glideTo !== freq) {
+      osc.frequency.exponentialRampToValueAtTime(glideTo, now + duration * 0.85);
+    }
+
+    // Gentle human whistle vibrato
+    lfo.frequency.value = 5.8;
+    lfoGain.gain.value = freq * 0.011;
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.105, now + 0.04);
+    g.gain.setValueAtTime(0.095, now + Math.max(0.05, duration - 0.06));
+    g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    osc.connect(g);
+    g.connect(out);
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + duration + 0.03);
+    lfo.stop(now + duration + 0.03);
+
+    // Subtle breathy air layer around whistle pitch
+    this.playNoiseBurst({
+      duration: duration * 0.9,
+      gain: 0.022,
+      filterFreq: Math.min(3400, freq * 1.4),
+      filterType: 'bandpass',
+    });
+  }
+
+  playAxeChop(hitIndex = 0) {
+    const pitchJitter = 1 + (hitIndex % 3) * 0.05;
+    this._beep({ type: 'triangle', f0: 210 * pitchJitter, f1: 68, duration: 0.13, gain: 0.22 });
+    this._beep({ type: 'square', f0: 480 * pitchJitter, f1: 185, duration: 0.07, gain: 0.08, delay: 0.006 });
+    this.playNoiseBurst({ duration: 0.11, gain: 0.22, filterFreq: 1250, filterType: 'bandpass' });
+    this.playNoiseBurst({ duration: 0.06, gain: 0.16, filterFreq: 380, filterType: 'lowpass' });
+  }
+
+  playZombieGrowl(intense = false) {
+    if (this.muted || !this.ctx) return;
+    const out = this._getOutputNode();
+    if (!out) return;
+    const now = this.ctx.currentTime;
+    const dur = intense ? 0.56 : 0.65;
+
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const amLfo = this.ctx.createOscillator();
+    const amGain = this.ctx.createGain();
+    const g = this.ctx.createGain();
+
+    osc1.type = 'sawtooth';
+    osc2.type = 'triangle';
+    const base = intense ? 116 : 92;
+    osc1.frequency.setValueAtTime(base, now);
+    osc1.frequency.exponentialRampToValueAtTime(base * 0.72, now + dur);
+    osc2.frequency.setValueAtTime(base * 1.07, now);
+    osc2.frequency.exponentialRampToValueAtTime(base * 0.68, now + dur);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(intense ? 460 : 340, now);
+    filter.Q.value = 2.4;
+
+    const peak = intense ? 0.15 : 0.12;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(peak, now + 0.08);
+    g.gain.setValueAtTime(peak * 0.85, now + dur * 0.68);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    // Guttural rattle modulation
+    amLfo.frequency.value = intense ? 24 : 18;
+    amGain.gain.value = peak * 0.45;
+    amLfo.connect(amGain);
+    amGain.connect(g.gain);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(g);
+    g.connect(out);
+
+    osc1.start(now);
+    osc2.start(now);
+    amLfo.start(now);
+    osc1.stop(now + dur + 0.04);
+    osc2.stop(now + dur + 0.04);
+    amLfo.stop(now + dur + 0.04);
+
+    this.playNoiseBurst({
+      duration: dur * 0.85,
+      gain: intense ? 0.11 : 0.075,
+      filterFreq: intense ? 520 : 360,
+      filterType: 'bandpass',
+      delay: 0.03,
+    });
+  }
+
+  playAxeThrow() {
+    for (let i = 0; i < 4; i++) {
+      this.playNoiseBurst({
+        duration: 0.09,
+        gain: 0.13 - i * 0.015,
+        filterFreq: 950 - i * 110,
+        filterType: 'bandpass',
+        delay: i * 0.11,
+      });
+      this._beep({
+        type: 'sine',
+        f0: 520 - i * 45,
+        f1: 240,
+        duration: 0.09,
+        gain: 0.065,
+        delay: i * 0.11,
+      });
+    }
+  }
+
+  playAxeImpact() {
+    this._beep({ type: 'triangle', f0: 155, f1: 52, duration: 0.16, gain: 0.22 });
+    this._beep({ type: 'sine', f0: 760, f1: 540, duration: 0.18, gain: 0.08, delay: 0.01 });
+    this.playNoiseBurst({ duration: 0.14, gain: 0.19, filterFreq: 880, filterType: 'lowpass' });
+  }
+
+  playCarDoorSlam() {
+    this._beep({ type: 'triangle', f0: 130, f1: 42, duration: 0.16, gain: 0.24 });
+    this.playNoiseBurst({ duration: 0.12, gain: 0.2, filterFreq: 420, filterType: 'lowpass' });
+    this._beep({ type: 'square', f0: 420, f1: 240, duration: 0.045, gain: 0.07, delay: 0.035 });
+  }
+
+  playIgnitionFail() {
+    // Classic sputtering starter crank "khh-khh-khh..." that refuses to catch
+    const pulses = [0, 0.22, 0.44, 0.68];
+    pulses.forEach((d, idx) => {
+      const fStart = 128 - idx * 8;
+      this._beep({ type: 'sawtooth', f0: fStart, f1: fStart * 0.62, duration: 0.16, gain: 0.11, delay: d });
+      this._beep({ type: 'triangle', f0: fStart * 1.9, f1: fStart * 1.15, duration: 0.13, gain: 0.06, delay: d });
+      this.playNoiseBurst({
+        duration: 0.13,
+        gain: 0.085,
+        filterFreq: 560,
+        filterType: 'bandpass',
+        delay: d,
+      });
+    });
+    // Sad sputter cough at the end
+    this._beep({ type: 'triangle', f0: 92, f1: 48, duration: 0.18, gain: 0.09, delay: 0.88 });
+  }
+
+  playWindowBang() {
+    this._beep({ type: 'triangle', f0: 168, f1: 54, duration: 0.15, gain: 0.24 });
+    this._beep({ type: 'sine', f0: 980, f1: 620, duration: 0.07, gain: 0.07 });
+    this.playNoiseBurst({ duration: 0.11, gain: 0.2, filterFreq: 1650, filterType: 'bandpass' });
+    this.playNoiseBurst({ duration: 0.09, gain: 0.18, filterFreq: 320, filterType: 'lowpass' });
+  }
+
+  playEngineStartRoar() {
+    if (this.muted || !this.ctx) return;
+    const out = this._getOutputNode();
+    if (!out) return;
+    const now = this.ctx.currentTime;
+
+    // Two quick starter cranks before catching!
+    [0, 0.19].forEach((d) => {
+      this._beep({ type: 'sawtooth', f0: 122, f1: 88, duration: 0.14, gain: 0.1, delay: d });
+      this.playNoiseBurst({ duration: 0.1, gain: 0.075, filterFreq: 540, filterType: 'bandpass', delay: d });
+    });
+
+    // Engine catches and surges forward!
+    const tCatch = now + 0.38;
+    const oscLow = this.ctx.createOscillator();
+    const oscEv = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+
+    oscLow.type = 'sawtooth';
+    oscLow.frequency.setValueAtTime(64, tCatch);
+    oscLow.frequency.exponentialRampToValueAtTime(168, tCatch + 0.52);
+    oscLow.frequency.exponentialRampToValueAtTime(132, tCatch + 1.25);
+    oscLow.frequency.exponentialRampToValueAtTime(205, tCatch + 2.1);
+
+    oscEv.type = 'triangle';
+    oscEv.frequency.setValueAtTime(180, tCatch);
+    oscEv.frequency.exponentialRampToValueAtTime(520, tCatch + 0.85);
+    oscEv.frequency.exponentialRampToValueAtTime(680, tCatch + 2.1);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(360, tCatch);
+    filter.frequency.exponentialRampToValueAtTime(1100, tCatch + 0.65);
+    filter.frequency.exponentialRampToValueAtTime(720, tCatch + 2.1);
+
+    g.gain.setValueAtTime(0.0001, tCatch);
+    g.gain.linearRampToValueAtTime(0.16, tCatch + 0.14);
+    g.gain.setValueAtTime(0.14, tCatch + 1.55);
+    g.gain.exponentialRampToValueAtTime(0.0001, tCatch + 2.25);
+
+    oscLow.connect(filter);
+    oscEv.connect(filter);
+    filter.connect(g);
+    g.connect(out);
+
+    oscLow.start(tCatch);
+    oscEv.start(tCatch);
+    oscLow.stop(tCatch + 2.3);
+    oscEv.stop(tCatch + 2.3);
+
+    this.playNoiseBurst({ duration: 0.55, gain: 0.12, filterFreq: 480, filterType: 'lowpass', delay: 0.4 });
   }
 }

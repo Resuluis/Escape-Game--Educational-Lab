@@ -87,6 +87,7 @@ export class EscapeVehicle {
     this.broken = false;
     this.pulseTimer = 0;
     this.hitFlashTimer = 0;
+    this.onTreeBreak = null;
 
     // Rescued passengers sit visibly inside the long American pickup bed!
     this.passengerMeshes = [];
@@ -405,7 +406,7 @@ export class EscapeVehicle {
       this.bodyPivot.add(arch);
     });
 
-    // Driver visible through cabin glass when driving
+    // Driver visible through cabin glass when driving (with matching mustard knit beanie!)
     this.driverHead = new THREE.Group();
     const dHead = new THREE.Mesh(
       new THREE.BoxGeometry(0.4, 0.4, 0.4),
@@ -413,11 +414,16 @@ export class EscapeVehicle {
     );
     dHead.position.y = 0.2;
     const dCap = new THREE.Mesh(
-      new THREE.BoxGeometry(0.44, 0.15, 0.48),
-      new THREE.MeshStandardMaterial({ color: 0x3b2618, flatShading: true })
+      new THREE.BoxGeometry(0.44, 0.17, 0.46),
+      new THREE.MeshStandardMaterial({ color: 0xe2a032, flatShading: true })
     );
-    dCap.position.set(0, 0.42, -0.04);
-    this.driverHead.add(dHead, dCap);
+    dCap.position.set(0, 0.43, -0.02);
+    const dPom = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.08, 0),
+      new THREE.MeshStandardMaterial({ color: 0xf3ead8, flatShading: true })
+    );
+    dPom.position.set(0, 0.56, 0);
+    this.driverHead.add(dHead, dCap, dPom);
     this.driverHead.position.set(-0.46, 1.52, -0.34);
     this.bodyPivot.add(this.driverHead);
 
@@ -500,6 +506,7 @@ export class EscapeVehicle {
       let blocked = false;
       for (let i = 0; i < colliders.length; i++) {
         const col = colliders[i];
+        if (col.radius <= 0) continue;
         const minD = 0.72 + col.radius;
         if ((x - col.x) ** 2 + (z - col.z) ** 2 < minD * minD) {
           blocked = true;
@@ -648,10 +655,11 @@ export class EscapeVehicle {
       }
     }
 
-    // Smooth sliding collision
+    // Smooth sliding collision + high-speed destructible tree smash
     const carRadius = 1.78;
     for (let i = 0; i < colliders.length; i++) {
       const c = colliders[i];
+      if (c.radius <= 0) continue;
       const dz = this.position.z - c.z;
       if (Math.abs(dz) > 10) continue;
       const dx = this.position.x - c.x;
@@ -659,6 +667,28 @@ export class EscapeVehicle {
       const minDist = carRadius + c.radius;
       const distSq = dx * dx + dz * dz;
       if (distSq < minDist * minDist && distSq > 0.0001) {
+        // High-speed tree smash: Break the tree forward in the direction of impact!
+        if (c.tree && !c.tree.broken && Math.abs(this.speed) >= 8.0) {
+          c.tree.broken = true;
+          if (!c.origRadius) c.origRadius = c.radius;
+          c.radius = 0; // Deactivate tree collider so pickup smashes through!
+
+          // Calculate fall axis perpendicular to travel direction so tree tips AWAY from the pickup
+          const dirSign = this.speed >= 0 ? 1 : -1;
+          const impactX = -Math.sin(this.yaw) * dirSign;
+          const impactZ = -Math.cos(this.yaw) * dirSign;
+          c.tree.fallAxis.set(impactZ, 0, -impactX).normalize();
+
+          // Vehicle takes a small jolt & cosmetic hull scratch
+          this.speed *= 0.72;
+          const broke = this.takeDamage(4.0);
+
+          if (this.onTreeBreak) {
+            this.onTreeBreak(c.tree, broke);
+          }
+          continue;
+        }
+
         const dist = Math.sqrt(distSq);
         const nx = dx / dist;
         const nz = dz / dist;

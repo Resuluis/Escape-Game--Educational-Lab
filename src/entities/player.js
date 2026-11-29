@@ -50,7 +50,9 @@ export class PlayerCharacter {
     this.jacketMat = jacketMat;
     const pantsMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85, flatShading: true });
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xf7c59f, roughness: 0.8, flatShading: true });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.9, flatShading: true });
+    const beanieMat = new THREE.MeshStandardMaterial({ color: 0xe2a032, roughness: 0.86, flatShading: true });
+    const creamMat = new THREE.MeshStandardMaterial({ color: 0xf3ead8, roughness: 0.86, flatShading: true });
+    const scarfMat = new THREE.MeshStandardMaterial({ color: 0x24787d, roughness: 0.85, flatShading: true });
     const packMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65, flatShading: true });
     const glowMat = new THREE.MeshStandardMaterial({
       color: 0x38f2ff,
@@ -71,11 +73,18 @@ export class PlayerCharacter {
     this.legR.castShadow = true;
     this.group.add(this.legR);
 
-    // Torso
+    // Torso (winter coat + cozy wrapped scarf matching opening cinematic!)
     this.torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.68, 0.38), jacketMat);
     this.torso.position.y = 0.96;
     this.torso.castShadow = true;
     this.group.add(this.torso);
+
+    const scarfWrap = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.44), scarfMat);
+    scarfWrap.position.y = 0.36;
+    this.torso.add(scarfWrap);
+    const scarfStripe = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.05, 0.46), creamMat);
+    scarfStripe.position.y = 0.36;
+    this.torso.add(scarfStripe);
 
     // 2035 Explorer Backpack with glowing battery strip
     const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.54, 0.26), packMat);
@@ -98,18 +107,24 @@ export class PlayerCharacter {
     this.armR.castShadow = true;
     this.group.add(this.armR);
 
-    // Stylized chunky head
+    // Stylized chunky head with knitted beanie matching opening cinematic
     this.headGroup = new THREE.Group();
     this.headGroup.position.y = 1.54;
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.48, 0.48), skinMat);
     head.castShadow = true;
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.2, 0.54), hairMat);
-    cap.position.y = 0.22;
+    const beanieCuff = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.14, 0.55), beanieMat);
+    beanieCuff.position.y = 0.21;
+    const beanieStripe = new THREE.Mesh(new THREE.BoxGeometry(0.53, 0.07, 0.52), creamMat);
+    beanieStripe.position.y = 0.3;
+    const beanieTop = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 0.18, 7), beanieMat);
+    beanieTop.position.y = 0.4;
+    const beaniePom = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09, 0), creamMat);
+    beaniePom.position.y = 0.53;
     const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.06), eyeMat);
     eyeL.position.set(-0.12, 0.04, -0.24);
     const eyeR = eyeL.clone();
     eyeR.position.x = 0.12;
-    this.headGroup.add(head, cap, eyeL, eyeR);
+    this.headGroup.add(head, beanieCuff, beanieStripe, beanieTop, beaniePom, eyeL, eyeR);
     this.group.add(this.headGroup);
   }
 
@@ -215,6 +230,7 @@ export class PlayerCharacter {
     const pRadius = 0.58;
     for (let i = 0; i < colliders.length; i++) {
       const c = colliders[i];
+      if (c.radius <= 0) continue;
       const dz = this.position.z - c.z;
       if (Math.abs(dz) > 8) continue;
       const dx = this.position.x - c.x;

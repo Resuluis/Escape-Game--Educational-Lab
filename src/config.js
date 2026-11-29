@@ -5,8 +5,15 @@ export const WORLD = {
   GOAL_Z: -1160,         // Safe Outpost (Tahliye Tepesi) location
   START_Z: -10,
   ROAD_HALF_WIDTH: 4.8,  // Narrow organic rural forest trail (patika)
-  VALLEY_HALF_WIDTH: 66, // Playable valley floor before steep cliff walls
-  MAX_X_OFFSET: 50,      // Hard clamp offset from trail center
+  VALLEY_HALF_WIDTH: 110, // Expanded valley specification from map team
+  MAX_X_OFFSET: 52,      // Clamped inside playable canyon floor (terrain walls rise beyond ~25m)
+};
+
+// Three parallel path types that merge at the river bridge
+export const PATH_TYPES = {
+  CLIFF: { label: 'Uçurum Kenarı', xOffset: -32, halfW: 3.5, speedMult: 1.15, danger: true },
+  MAIN: { label: 'Ana Patika', xOffset: 0, halfW: 4.8, speedMult: 1.00, danger: false },
+  FOREST: { label: 'Dar Orman Yolu', xOffset: +28, halfW: 3.0, speedMult: 0.80, danger: false },
 };
 
 export const VEHICLE = {
