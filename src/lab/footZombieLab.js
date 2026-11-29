@@ -225,6 +225,7 @@ export class FootZombieLab {
     this.vehicle = new EscapeVehicle(this.scene, this.env);
     this.player = new PlayerCharacter(this.scene, this.env);
     this.zombies = new ZombieManager(this.scene, this.colliders, { env: this.env, autoSpawn: false });
+    if (import.meta.env.DEV) window.__footLab = this; // Konsoldan inceleme / otomatik test için (yalnızca geliştirme)
     this.bottles = new BottleSystem(this.scene, this.env);
     this.fireRings = new FireRingSystem(this.scene, this.env);
 

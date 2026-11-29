@@ -34,7 +34,7 @@ export const VEHICLE = {
 };
 
 export const PLAYER = {
-  WALK_SPEED: 7.4,                    // Baz yürüme hızı (m/s)
+  WALK_SPEED: 6.0,                    // Baz yürüme hızı (m/s) — runner'dan (6.4) yürüyerek kaçılamaz, koşu bir karar olur
   SPRINT_SPEED: 11.4,                 // Koşu (sprint) hızı (m/s)
   MAX_HEALTH: 100,                    // Maksimum oyuncu canı
   MAX_STAMINA: 100,                   // Maksimum dayanıklılık (%100)
@@ -44,6 +44,11 @@ export const PLAYER = {
   STAMINA_REGEN_IDLE: 24,             // Hareketsiz dururken stamina yenilenme hızı (%/sn)
   STAMINA_EXHAUST_RECOVER_THRESHOLD: 25, // %0'a düşünce tekrar koşabilmek için gereken minimum eşik (%)
   MIN_HEALTH_SPEED_MULT: 0.55,        // Can %0'a yaklaştığında uygulanacak en düşük hız çarpanı
+  EXHAUST_SPEED_MULT: 0.8,            // Stamina tükenmişken (kilitliyken) yürüme hız çarpanı
+  USE_INERTIA: true,                  // Yumuşak hızlanma/yavaşlama (false = anında başla-dur)
+  ACCEL: 30,                          // Hızlanma ivmesi (m/s²)
+  DECEL: 38,                          // Tuş bırakınca durma ivmesi (m/s²)
+  SMOOTH_TERRAIN: true,               // Çamur/kayalık kenarlarında kademeli yavaşlama (yoğunluğa göre)
   STILLNESS_SILENCE_DELAY: 2.2,       // Hareketsiz kalınca sessizliğe geçme süresi (X saniye)
   WALK_NOISE_RADIUS: 12.0,            // Yürürken oluşan ses yarıçapı (m)
   SPRINT_NOISE_RADIUS: 21.0,          // Koşarken oluşan ses yarıçapı (m)

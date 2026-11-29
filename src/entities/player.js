@@ -4,6 +4,15 @@ import { getRoadCenterX, getSurfaceInfo, getTerrainHeight } from '../world/terra
 import { SpeedModifierSystem } from '../systems/speedModifier.js';
 import { testCircleVsVehicleOBB } from './vehicle.js';
 
+// (vx, vz) hızını (tx, tz) hedefine en fazla maxDelta kadar yaklaştırır — yönden bağımsız ivme
+function moveTowards2D(vx, vz, tx, tz, maxDelta) {
+  const dx = tx - vx;
+  const dz = tz - vz;
+  const d = Math.hypot(dx, dz);
+  if (d <= maxDelta || d < 1e-6) return [tx, tz];
+  return [vx + (dx / d) * maxDelta, vz + (dz / d) * maxDelta];
+}
+
 /**
  * Yaya Oyuncu Karakteri
  *
@@ -61,6 +70,12 @@ export class PlayerCharacter {
     this.currentSpeed = 0;
     this.maxMoveSpeed = PLAYER.WALK_SPEED;
     this.speedSystem = new SpeedModifierSystem(PLAYER.WALK_SPEED, { minSpeed: 0.6, maxSpeed: 30 });
+
+    // İvme (inertia) için anlık hız vektörü & yorgunluk duruşu zamanlayıcısı
+    this.velX = 0;
+    this.velZ = 0;
+    this.currentMud = 0; // 0–1 çamur yoğunluğu (çamurda kayma için)
+    this.breathTime = 0;
 
     this._buildMesh();
     this.group.visible = false;
@@ -188,6 +203,8 @@ export class PlayerCharacter {
     this.currentTerrainMult = 1.0;
     this.currentHealthMult = 1.0;
     this.currentSpeed = 0;
+    this.velX = 0;
+    this.velZ = 0;
     this.speedSystem.clear();
   }
 
@@ -198,6 +215,9 @@ export class PlayerCharacter {
     this.stillTimer = 0;
     this.isSilent = false;
     this.dashTimer = 0;
+    this.velX = 0;
+    this.velZ = 0;
+    this.currentSpeed = 0;
     this.group.position.copy(pos);
     this.group.rotation.y = yaw;
     this.group.visible = true;
@@ -212,6 +232,8 @@ export class PlayerCharacter {
     this.isSilent = false;
     this.noiseRadius = 0;
     this.currentSpeed = 0;
+    this.velX = 0;
+    this.velZ = 0;
   }
 
   takeDamage(amount) {
@@ -347,12 +369,23 @@ export class PlayerCharacter {
 
     const surf = this._getSurfaceInfo(this.position.x, this.position.z);
     const surfaceKey = surf && surf.surface ? surf.surface : 'trail';
-    const terrainMult =
+    let terrainMult =
       TERRAIN_SPEED[surfaceKey] !== undefined
         ? TERRAIN_SPEED[surfaceKey]
         : surf && surf.speedMult !== undefined
           ? surf.speedMult
           : 1.0;
+    this.currentMud = surf && surf.mud ? THREE.MathUtils.clamp(surf.mud, 0, 1) : 0;
+    if (PLAYER.SMOOTH_TERRAIN && surf) {
+      // Yumuşak geçiş: çamur/kayalık yoğunluğu (0–1) biliniyorsa kenarlarda kademeli yavaşla.
+      // Zeminin kendi türü (yol dışı, yüksek ot, bataklık) ile yoğunluk çarpanlarından en yavaşı kazanır.
+      const lerp = THREE.MathUtils.lerp;
+      const mudMult = lerp(1, TERRAIN_SPEED.mud, this.currentMud);
+      const rockyMult = lerp(1, TERRAIN_SPEED.rocky, THREE.MathUtils.clamp(surf.rocky || 0, 0, 1));
+      const groundMult =
+        surfaceKey === 'mud' || surfaceKey === 'rocky' ? 1 : TERRAIN_SPEED[surfaceKey] ?? terrainMult;
+      terrainMult = Math.min(groundMult, mudMult, rockyMult);
+    }
     this.currentSurface = surfaceKey;
     this.currentTerrainMult = terrainMult;
     this.speedSystem.setModifier('terrain', {
@@ -371,6 +404,14 @@ export class PlayerCharacter {
       type: 'mul',
       value: healthMult,
       order: 3,
+    });
+
+    // Stamina tükenmişken (koşu kilitliyken) yorgun yürüyüş
+    this.speedSystem.setModifier('exhaust', {
+      label: 'Yorgunluk',
+      type: 'mul',
+      value: this.staminaExhausted ? PLAYER.EXHAUST_SPEED_MULT : 1.0,
+      order: 4,
     });
 
     this.maxMoveSpeed = this.speedSystem.computeSpeed();
@@ -450,18 +491,33 @@ export class PlayerCharacter {
       this.currentSpeed = PLAYER.DASH_SPEED;
       this.position.x += this.dashDirX * PLAYER.DASH_SPEED * dt;
       this.position.z += this.dashDirZ * PLAYER.DASH_SPEED * dt;
-    } else if (len > 0.01) {
-      const nx = moveX / len;
-      const nz = moveZ / len;
-      this.currentSpeed = this.maxMoveSpeed;
-      this.position.x += nx * this.currentSpeed * dt;
-      this.position.z += nz * this.currentSpeed * dt;
-
-      const animSpeedScale = THREE.MathUtils.clamp(this.currentSpeed / Math.max(1, PLAYER.WALK_SPEED), 0.45, 1.8);
-      this.walkCycle += dt * 10 * animSpeedScale;
+      // Kaçınma bitince hamle yönünde normal hızla devam etsin (ani durma olmasın)
+      this.velX = this.dashDirX * this.maxMoveSpeed;
+      this.velZ = this.dashDirZ * this.maxMoveSpeed;
     } else {
-      this.currentSpeed = 0;
-      this.walkCycle = 0;
+      // Hedef hız: ortak hız sisteminden gelen maxMoveSpeed × giriş yönü
+      const targetVX = len > 0.01 ? (moveX / len) * this.maxMoveSpeed : 0;
+      const targetVZ = len > 0.01 ? (moveZ / len) * this.maxMoveSpeed : 0;
+      if (PLAYER.USE_INERTIA) {
+        // İvme: çamurda zemin kaygan → hem hızlanma hem durma gecikir
+        const grip = THREE.MathUtils.lerp(1, 0.55, this.currentMud);
+        const rate = (len > 0.01 ? PLAYER.ACCEL : PLAYER.DECEL) * grip;
+        [this.velX, this.velZ] = moveTowards2D(this.velX, this.velZ, targetVX, targetVZ, rate * dt);
+      } else {
+        this.velX = targetVX;
+        this.velZ = targetVZ;
+      }
+      this.position.x += this.velX * dt;
+      this.position.z += this.velZ * dt;
+      this.currentSpeed = Math.hypot(this.velX, this.velZ);
+
+      if (this.currentSpeed > 0.4) {
+        this.isMoving = true; // Kayarak dururken de adım sesi var
+        const animSpeedScale = THREE.MathUtils.clamp(this.currentSpeed / Math.max(1, PLAYER.WALK_SPEED), 0.45, 1.8);
+        this.walkCycle += dt * 10 * animSpeedScale;
+      } else {
+        this.walkCycle = 0;
+      }
     }
 
     // --- FARE (MOUSE) İLE BAKIŞ YÖNÜ / NİŞANGÂH KONTROLÜ ---
@@ -569,13 +625,22 @@ export class PlayerCharacter {
       this.armL.rotation.x = 0.55;
       this.armR.rotation.x = 0.55;
     } else {
-      this.torso.rotation.x = 0;
-      const swing = len > 0.01 ? Math.sin(this.walkCycle) * 0.62 : 0;
+      // Duruş: koşarken öne eğil, stamina tükenince kambur & nefes nefese
+      this.breathTime += dt;
+      let leanTarget = 0;
+      if (this.staminaExhausted) leanTarget = -0.3 + Math.sin(this.breathTime * 9) * 0.04;
+      else if (this.isSprinting) leanTarget = -0.15;
+      this.torso.rotation.x += (leanTarget - this.torso.rotation.x) * Math.min(1, dt * 10);
+
+      const swing = this.currentSpeed > 0.4 ? Math.sin(this.walkCycle) * 0.62 : 0;
+      const armAmp = this.staminaExhausted ? 0.35 : 0.85; // Yorgunken kollar sarkık
       this.legL.rotation.x = swing;
       this.legR.rotation.x = -swing;
-      this.armL.rotation.x = -swing * 0.85;
-      this.armR.rotation.x = swing * 0.85;
+      this.armL.rotation.x = -swing * armAmp;
+      this.armR.rotation.x = swing * armAmp;
     }
+    this.headGroup.position.z = this.torso.rotation.x * 0.35;
+    this.headGroup.position.y = 1.54 + this.torso.rotation.x * 0.12;
 
     if (this.throwAnimTimer > 0) {
       this.armR.rotation.x = -Math.PI * 0.72 * (this.throwAnimTimer / 0.26);
