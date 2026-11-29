@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BOTTLE, FIRE_RING, PLAYER, TERRAIN_SPEED, WORLD } from '../config.js';
 import { getRoadCenterX, getSurfaceInfo, getTerrainHeight } from '../world/terrain.js';
 import { SpeedModifierSystem } from '../systems/speedModifier.js';
+import { createPlayerMeshParts } from './characterMeshes.js';
 import { testCircleVsVehicleOBB } from './vehicle.js';
 
 /**
@@ -94,71 +95,18 @@ export class PlayerCharacter {
   }
 
   _buildMesh() {
-    const jacketMat = new THREE.MeshStandardMaterial({
-      color: 0xe84a43,
-      roughness: 0.72,
-      flatShading: true,
-    });
-    this.jacketMat = jacketMat;
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85, flatShading: true });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf7c59f, roughness: 0.8, flatShading: true });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.9, flatShading: true });
-    const packMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65, flatShading: true });
-    const glowMat = new THREE.MeshStandardMaterial({
-      color: 0x38f2ff,
-      emissive: 0x22d3ee,
-      emissiveIntensity: 1.4,
-      flatShading: true,
-    });
-    this.packLightMat = glowMat;
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
-
-    this.legL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.64, 0.26), pantsMat);
-    this.legL.position.set(-0.15, 0.32, 0);
-    this.legL.castShadow = true;
-    this.group.add(this.legL);
-
-    this.legR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.64, 0.26), pantsMat);
-    this.legR.position.set(0.15, 0.32, 0);
-    this.legR.castShadow = true;
-    this.group.add(this.legR);
-
-    this.torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.68, 0.38), jacketMat);
-    this.torso.position.y = 0.96;
-    this.torso.castShadow = true;
-    this.group.add(this.torso);
-
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.54, 0.26), packMat);
-    pack.position.set(0, 1.0, 0.28);
-    pack.castShadow = true;
-    this.group.add(pack);
-
-    const packLight = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.08), glowMat);
-    packLight.position.set(0, 1.12, 0.42);
-    this.group.add(packLight);
-
-    this.armL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.58, 0.22), jacketMat);
-    this.armL.position.set(-0.42, 0.94, 0);
-    this.armL.castShadow = true;
-    this.group.add(this.armL);
-
-    this.armR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.58, 0.22), jacketMat);
-    this.armR.position.set(0.42, 0.94, 0);
-    this.armR.castShadow = true;
-    this.group.add(this.armR);
-
-    this.headGroup = new THREE.Group();
-    this.headGroup.position.y = 1.54;
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.48, 0.48), skinMat);
-    head.castShadow = true;
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.2, 0.54), hairMat);
-    cap.position.y = 0.22;
-    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.06), eyeMat);
-    eyeL.position.set(-0.12, 0.04, -0.24);
-    const eyeR = eyeL.clone();
-    eyeR.position.x = 0.12;
-    this.headGroup.add(head, cap, eyeL, eyeR);
-    this.group.add(this.headGroup);
+    const parts = createPlayerMeshParts();
+    while (parts.group.children.length > 0) {
+      this.group.add(parts.group.children[0]);
+    }
+    this.legL = parts.legL;
+    this.legR = parts.legR;
+    this.armL = parts.armL;
+    this.armR = parts.armR;
+    this.torso = parts.torso;
+    this.headGroup = parts.headGroup;
+    this.jacketMat = parts.jacketMat;
+    this.packLightMat = parts.packLightMat;
   }
 
   resetState() {
@@ -566,8 +514,8 @@ export class PlayerCharacter {
       this.torso.rotation.x = -0.32;
       this.legL.rotation.x = 0.55;
       this.legR.rotation.x = -0.65;
-      this.armL.rotation.x = 0.55;
-      this.armR.rotation.x = 0.55;
+      this.armL.rotation.x = -0.55;
+      this.armR.rotation.x = -0.55;
     } else {
       this.torso.rotation.x = 0;
       const swing = len > 0.01 ? Math.sin(this.walkCycle) * 0.62 : 0;
@@ -578,10 +526,10 @@ export class PlayerCharacter {
     }
 
     if (this.throwAnimTimer > 0) {
-      this.armR.rotation.x = -Math.PI * 0.72 * (this.throwAnimTimer / 0.26);
+      this.armR.rotation.x = Math.PI * 0.72 * (this.throwAnimTimer / 0.26);
     } else if (this.tauntTimer > PLAYER.TAUNT_DURATION - 0.55) {
-      this.armL.rotation.x = -2.2;
-      this.armR.rotation.x = -2.2;
+      this.armL.rotation.x = 2.2;
+      this.armR.rotation.x = 2.2;
     }
 
     if (this.hitFlashTimer > 0) {

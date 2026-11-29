@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ENCOUNTERS } from '../config.js';
 import { getRoadCenterX, getTerrainHeight } from '../world/terrain.js';
+import { createStylizedDogMesh, createSurvivorMeshParts } from './characterMeshes.js';
 import {
   createHideoutTree,
   createWoodenCabin,
@@ -11,80 +12,11 @@ import {
 } from '../world/props.js';
 
 function createSurvivorFigure(coatColor, hatColor, scale = 1, pose = 'peek') {
-  const group = new THREE.Group();
-  const coatMat = new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.72, flatShading: true });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85, flatShading: true });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf7c59f, roughness: 0.8, flatShading: true });
-  const hatMat = new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.75, flatShading: true });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
-
-  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.24), pantsMat);
-  legL.position.set(-0.14, 0.31, 0);
-  const legR = legL.clone();
-  legR.position.x = 0.14;
-
-  // Seated/crouched poses look super natural on tree branches or inside caves!
-  if (pose === 'tree_sit') {
-    legL.rotation.x = -1.25;
-    legL.position.set(-0.14, 0.42, 0.22);
-    legR.rotation.x = -1.25;
-    legR.position.set(0.14, 0.42, 0.22);
-  } else if (pose === 'crouch') {
-    legL.scale.y = 0.72;
-    legL.position.y = 0.22;
-    legR.scale.y = 0.72;
-    legR.position.y = 0.22;
-  }
-
-  const torsoY = pose === 'crouch' ? 0.78 : 0.96;
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.68, 0.36), coatMat);
-  torso.position.y = torsoY;
-  torso.castShadow = true;
-
-  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.56, 0.18), coatMat);
-  armL.position.set(-0.4, torsoY + 0.16, 0.08);
-  armL.rotation.z = pose === 'tree_sit' ? 0.4 : 0.3;
-
-  // One arm raised calling/waving from cover (not standing stiffly on road!)
-  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.56, 0.18), coatMat);
-  armR.position.set(0.4, torsoY + 0.36, 0.08);
-  armR.rotation.z = -2.55;
-
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), skinMat);
-  head.position.y = torsoY + 0.58;
-  head.castShadow = true;
-
-  const hat = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.2, 0.52), hatMat);
-  hat.position.y = torsoY + 0.86;
-
-  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.06), eyeMat);
-  eyeL.position.set(-0.11, torsoY + 0.6, 0.23);
-  const eyeR = eyeL.clone();
-  eyeR.position.x = 0.11;
-
-  group.add(legL, legR, torso, armL, armR, head, hat, eyeL, eyeR);
-  group.scale.setScalar(scale);
-  return { group, armL, armR };
+  return createSurvivorMeshParts(coatColor, hatColor, scale, pose);
 }
 
 function createCartoonDog() {
-  const dog = new THREE.Group();
-  const furMat = new THREE.MeshStandardMaterial({ color: 0xf8f1e5, roughness: 0.85, flatShading: true });
-  const earMat = new THREE.MeshStandardMaterial({ color: 0xc59467, roughness: 0.85, flatShading: true });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.72), furMat);
-  body.position.y = 0.42;
-  body.castShadow = true;
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.38), furMat);
-  head.position.set(0, 0.66, 0.42);
-  const earL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 0.14), earMat);
-  earL.position.set(-0.2, 0.68, 0.42);
-  const earR = earL.clone();
-  earR.position.x = 0.2;
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.28, 0.1), furMat);
-  tail.position.set(0, 0.62, -0.38);
-  tail.rotation.x = -0.5;
-  dog.add(body, head, earL, earR, tail);
-  return { dog, tail };
+  return createStylizedDogMesh();
 }
 
 export class SurvivorManager {
@@ -236,9 +168,9 @@ export class SurvivorManager {
       if (enc.resolved) continue;
       // Urgent waving from inside cover / tree branch / tower rail
       const wave = Math.sin(time * 7.8 + enc.index) * 0.45;
-      enc.primary.armR.rotation.z = -2.55 - wave;
+      enc.primary.armR.rotation.z = 2.55 + wave;
       enc.extras.forEach((ex) => {
-        ex.armR.rotation.z = -2.55 + wave;
+        ex.armR.rotation.z = 2.55 - wave;
       });
       if (enc.dogObj) {
         enc.dogObj.tail.rotation.z = Math.sin(time * 14) * 0.55;
