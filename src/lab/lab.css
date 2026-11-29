@@ -367,6 +367,20 @@ body.lab-body {
   background: var(--slate-dark);
   color: var(--paper);
 }
+/* Akıllı AI durumları (footMechanics.js) */
+.z-state-tag.st-search {
+  background: #a78bfa;
+  color: #fff;
+}
+.z-state-tag.st-investigate {
+  background: #38bdf8;
+  color: var(--ink);
+}
+.z-state-tag.st-blocked,
+.z-state-tag.st-patrol {
+  background: #fb923c;
+  color: var(--ink);
+}
 
 /* ==========================================================================
    Right Department Inspector Panel

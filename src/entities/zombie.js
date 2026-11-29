@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { WORLD, ENCOUNTERS } from '../config.js';
+import { WORLD, ENCOUNTERS, STEALTH, FIRE_RING } from '../config.js';
+import { NOISE_TYPES } from '../systems/noiseSystem.js';
+
+// Yürüyüş animasyonu oynatılan durumlar (eski: idle/chase, yeni: akıllı AI durumları)
+const WALKING_STATES = new Set(['idle', 'chase', 'search', 'investigate', 'blocked', 'patrol']);
+const SIGHT_COS_HALF_FOV = () => Math.cos(THREE.MathUtils.degToRad(STEALTH.SIGHT_FOV_DEG) * 0.5);
 import { getRoadCenterX, getTrailHalfWidth, getTerrainHeight } from '../world/terrain.js';
 import { testCircleVsVehicleOBB } from './vehicle.js';
 
@@ -362,7 +367,35 @@ export class ZombieManager {
       respawnCooldown: 0,
       attackCooldown: 0,
       hitGrace: 0,
+
+      // Akıllı AI (gizlilik / şişe / ateş çemberi) — yalnızca perception verilirse kullanılır
+      pendingStun: 0,      // Stagger bitince uygulanacak sersemleme süresi
+      aggroTimer: 0,       // Taunt sonrası zorunlu takip süresi
+      loseTimer: 0,        // Algı bittikten sonra kalan takip süresi
+      distractTimer: 0,    // Şişe sesi sonrası oyuncunun adım sesini duymama süresi
+      lingerTimer: 0,      // Arama / ses noktasında oyalanma
+      waitTimer: 0,        // Ateş çemberi sınırında bekleme
+      patrolDir: 1,
+      goalX: 0,
+      goalZ: 0,
+      lastKnownX: 0,
+      lastKnownZ: 0,
+      arrived: false,
+      seesPlayer: false,
     });
+  }
+
+  // Şişe isabeti: kısa geri sekme (hasar tepkisi) → ardından uzun sersemleme
+  stunZombie(z, duration, dirX = 0, dirZ = 0) {
+    if (z.state === 'dead' || z.state === 'ko') return false;
+    z.state = 'stagger';
+    z.timer = 0.3;
+    z.airY = 0;
+    z.vel.set(dirX * 3.5, 1.6, dirZ * 3.5);
+    z.pendingStun = duration;
+    z.aggroTimer = 0;
+    z.seesPlayer = false;
+    return true;
   }
 
   // Triggered by EV Sonic Horn or Player Shove: clean backward stagger slide ABOVE ground (never rolling underground!)
@@ -498,6 +531,204 @@ export class ZombieManager {
     return true;
   }
 
+  // ===========================================================================
+  // AKILLI AI (gizlilik, taunt, şişe, ateş çemberi)
+  //
+  // Durumlar:
+  //   idle        → evinin çevresinde dolanır
+  //   chase       → oyuncuyu görüyor/duyuyor (veya taunt aldı) → üstüne yürür
+  //   search      → oyuncuyu kaybetti → son görüldüğü yere gidip etrafa bakar
+  //   investigate → şişe sesi duydu → sesin geldiği yere gidip oyalanır
+  //   blocked     → oyuncu ateş çemberinde → sınırda bekler
+  //   patrol      → bekleme bitti → çemberin etrafında devriye gezer
+  // (stagger / stunned / ko üst döngüde ayrı işlenir)
+  // ===========================================================================
+
+  /** Zombi oyuncuyu doğrudan görüyor mu? (mesafe + görüş konisi + siper) */
+  _canSee(z, target, dist, colliders) {
+    if (dist < STEALTH.SIGHT_CLOSE) return true;
+    if (dist > STEALTH.SIGHT_RANGE) return false;
+
+    // Zombinin bakış yönü: yaw = atan2(-dx, -dz) olduğundan ileri = (-sin, -cos)
+    const fx = -Math.sin(z.yaw);
+    const fz = -Math.cos(z.yaw);
+    const dx = (target.x - z.pos.x) / dist;
+    const dz = (target.z - z.pos.z) / dist;
+    if (fx * dx + fz * dz < SIGHT_COS_HALF_FOV()) return false;
+
+    if (STEALTH.SIGHT_BLOCKED_BY_COVER && colliders) {
+      // Zombi → oyuncu doğru parçası herhangi bir siperi kesiyor mu?
+      for (let i = 0; i < colliders.length; i++) {
+        const c = colliders[i];
+        const cx = c.x - z.pos.x;
+        const cz = c.z - z.pos.z;
+        const proj = cx * dx + cz * dz; // Parça üzerindeki izdüşüm
+        if (proj <= 0 || proj >= dist) continue;
+        const perpSq = cx * cx + cz * cz - proj * proj;
+        if (perpSq < c.radius * c.radius * 0.8) return false;
+      }
+    }
+    return true;
+  }
+
+  /** Hedefe doğru yürüt; vardıysa true döner. */
+  _walkTo(z, tx, tz, speed, dt, stopDist = 0.35) {
+    const dx = tx - z.pos.x;
+    const dz = tz - z.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d <= stopDist) return true;
+    const step = Math.min(d, speed * dt);
+    z.pos.x += (dx / d) * step;
+    z.pos.z += (dz / d) * step;
+    z.yaw = Math.atan2(-dx, -dz);
+    return false;
+  }
+
+  /** Arama / sese yönelme durumunu başlat. */
+  _goInvestigate(z, state, x, z2, linger) {
+    z.state = state;
+    z.goalX = x;
+    z.goalZ = z2;
+    z.lingerTimer = linger;
+    z.arrived = false;
+  }
+
+  /** Vazgeçip bulunduğu yerde avareliğe dön (geri yürümesin diye evini buraya taşır). */
+  _giveUp(z) {
+    z.state = 'idle';
+    z.homeX = z.pos.x;
+    z.homeZ = z.pos.z;
+    z.arrived = false;
+  }
+
+  _updateSmartAI(z, dt, targetPos, targetInVehicle, P, playerSafe, chaseSpeed, colliders) {
+    const dx = targetPos.x - z.pos.x;
+    const dz = targetPos.z - z.pos.z;
+    const dist = Math.hypot(dx, dz);
+
+    // 1) Anlık ses olayları (taunt / şişe)
+    if (P.noiseEvents) {
+      for (const ev of P.noiseEvents) {
+        if (Math.hypot(ev.x - z.pos.x, ev.z - z.pos.z) > ev.radius) continue;
+        if (ev.type === NOISE_TYPES.TAUNT) {
+          z.aggroTimer = STEALTH.TAUNT_AGGRO_TIME; // Oyuncunun yerini "bilir"
+        } else if (!z.seesPlayer) {
+          // Oyuncuyu görmüyorsa sese yönelir; bir süre oyuncunun adım sesini duymaz
+          this._goInvestigate(z, 'investigate', ev.x, ev.z, ev.linger || 0);
+          z.distractTimer = 1.5;
+          z.aggroTimer = 0;
+          z.loseTimer = 0;
+        }
+      }
+    }
+
+    // 2) Algı: görme + duyma + taunt
+    const onFoot = !targetInVehicle && P.playerVisible !== false;
+    const sees = onFoot && this._canSee(z, targetPos, dist, colliders);
+    const hears = z.distractTimer <= 0 && P.playerNoise > 0 && dist < P.playerNoise;
+    const aware = sees || hears || z.aggroTimer > 0;
+    z.seesPlayer = sees;
+
+    if (aware) {
+      z.lastKnownX = targetPos.x;
+      z.lastKnownZ = targetPos.z;
+      z.loseTimer = STEALTH.LOSE_TRACK_TIME;
+      if (playerSafe) {
+        if (z.state !== 'blocked' && z.state !== 'patrol') {
+          z.state = 'blocked';
+          z.waitTimer = FIRE_RING.WAIT_AT_EDGE_TIME;
+        }
+      } else {
+        z.state = 'chase';
+        z.arrived = false;
+      }
+    } else if (z.state === 'chase' || z.state === 'blocked' || z.state === 'patrol') {
+      // Sessizlik / görüş dışı: kısa bir süre daha takip et, sonra son görülen yeri ara
+      z.loseTimer -= dt;
+      if (z.loseTimer <= 0) {
+        if (z.state === 'chase') this._goInvestigate(z, 'search', z.lastKnownX, z.lastKnownZ, STEALTH.SEARCH_TIME);
+        else this._giveUp(z);
+      }
+    }
+    if ((z.state === 'blocked' || z.state === 'patrol') && !playerSafe && aware) z.state = 'chase';
+
+    // 3) Duruma göre hareket
+    const slowSpeed = chaseSpeed * STEALTH.SEARCH_SPEED_MULT;
+    switch (z.state) {
+      case 'chase': {
+        if (dist > 0.35) this._walkTo(z, targetPos.x, targetPos.z, chaseSpeed, dt);
+        break;
+      }
+
+      case 'search':
+      case 'investigate': {
+        if (!z.arrived) {
+          z.arrived = this._walkTo(z, z.goalX, z.goalZ, slowSpeed, dt, 0.9);
+          // Hedef bir ateş çemberinin içindeyse sınıra varmak yeterli
+          if (!z.arrived && P.fireRings && P.fireRings.containing(z.goalX, z.goalZ)) {
+            const ring = P.fireRings.containing(z.goalX, z.goalZ);
+            const edge = ring.radius + FIRE_RING.EDGE_BUFFER + z.radius + 0.3;
+            if (Math.hypot(z.pos.x - ring.x, z.pos.z - ring.z) <= edge) z.arrived = true;
+          }
+        } else {
+          // Vardı: etrafa bakın ve oyalan
+          z.yaw += Math.sin(z.lingerTimer * 2.2) * dt * 1.8;
+          z.lingerTimer -= dt;
+          if (z.lingerTimer <= 0) this._giveUp(z);
+        }
+        break;
+      }
+
+      case 'blocked': {
+        // Çemberin oyuncuya en yakın kenarına git, orada oyuncuya bakarak bekle
+        const ring = P.fireRings && P.fireRings.containing(targetPos.x, targetPos.z);
+        let atEdge = true;
+        if (ring) {
+          const R = ring.radius + FIRE_RING.EDGE_BUFFER + z.radius;
+          const ax = z.pos.x - ring.x;
+          const az = z.pos.z - ring.z;
+          const ad = Math.hypot(ax, az) || 1;
+          atEdge = ad - R < 0.8;
+          // Sınıra koş (oyuncuya doğru); kalabalıkta tam sınıra ulaşamayan da "vardı" sayılır
+          if (!atEdge) this._walkTo(z, targetPos.x, targetPos.z, chaseSpeed, dt);
+        }
+        z.yaw = Math.atan2(-dx, -dz);
+        // Bekleme süresi ancak sınıra varınca işler
+        if (atEdge || z.waitTimer < FIRE_RING.WAIT_AT_EDGE_TIME) z.waitTimer -= dt;
+        if (z.waitTimer <= 0) {
+          z.state = 'patrol';
+          z.patrolDir = Math.random() < 0.5 ? -1 : 1;
+        }
+        break;
+      }
+
+      case 'patrol': {
+        // Çemberin dışında, sınırdan PATROL_DISTANCE uzakta daire çizerek dolaş
+        const ring = P.fireRings && P.fireRings.containing(targetPos.x, targetPos.z);
+        if (!ring) {
+          this._giveUp(z);
+          break;
+        }
+        const R = ring.radius + FIRE_RING.EDGE_BUFFER + z.radius + FIRE_RING.PATROL_DISTANCE;
+        const ang = Math.atan2(z.pos.z - ring.z, z.pos.x - ring.x);
+        const offOrbit = Math.abs(Math.hypot(z.pos.x - ring.x, z.pos.z - ring.z) - R) > 1.5;
+        // Yörüngeden uzaksa önce normal hızla yörüngeye gel, sonra yavaş devriye
+        const pSpeed = chaseSpeed * (offOrbit ? 0.8 : FIRE_RING.PATROL_SPEED_MULT);
+        const next = ang + z.patrolDir * (pSpeed / R) * 0.6; // Biraz ilerideki noktayı hedefle
+        this._walkTo(z, ring.x + Math.cos(next) * R, ring.z + Math.sin(next) * R, pSpeed, dt, 0.05);
+        break;
+      }
+
+      default: {
+        // idle: evinin çevresinde avare dolaş
+        z.phase += dt * 1.1;
+        const wx = z.homeX + Math.sin(z.phase * 0.6) * 2.5;
+        const wz = z.homeZ + Math.cos(z.phase * 0.5) * 2.5;
+        this._walkTo(z, wx, wz, 1.2, dt, 0.2);
+      }
+    }
+  }
+
   update(dt, targetPos, targetInVehicle, vehicle, worldColliders, hordeFrontZ, zoneSpeedMult, callbacks, labOverrides = null) {
     const baseNoise = targetInVehicle
       ? 22 + Math.min(22, Math.abs(vehicle ? vehicle.speed : 0) * 0.9)
@@ -506,11 +737,19 @@ export class ZombieManager {
     const attackCd = labOverrides && labOverrides.attackCooldown != null ? labOverrides.attackCooldown : 1.35;
     const freezeAI = !!(labOverrides && labOverrides.freezeAI);
 
+    // Akıllı AI bağlamı (gizlilik, ses olayları, ateş çemberleri). Verilmezse eski davranış aynen çalışır.
+    //   perception = { playerNoise, playerVisible, noiseEvents: [], fireRings: FireRingManager }
+    const perception = labOverrides && labOverrides.perception ? labOverrides.perception : null;
+    const fireRings = perception && perception.fireRings ? perception.fireRings : null;
+    const playerSafe = !!(fireRings && !targetInVehicle && fireRings.containing(targetPos.x, targetPos.z));
+
     // Collect indices of active nearby zombies for proper crowd separation
     const activeIndices = [];
 
     for (let i = 0; i < this.zombies.length; i++) {
       const z = this.zombies[i];
+      if (z.distractTimer > 0) z.distractTimer -= dt;
+      if (z.aggroTimer > 0) z.aggroTimer -= dt;
       if (z.attackCooldown > 0) z.attackCooldown -= dt;
       if (z.hitGrace > 0) z.hitGrace -= dt;
 
@@ -651,6 +890,10 @@ export class ZombieManager {
           z.vel.x *= -0.35;
           z.vel.z *= -0.35;
         }
+        if (fireRings && fireRings.pushOutside(z.pos, z.radius)) {
+          z.vel.x *= -0.35;
+          z.vel.z *= -0.35;
+        }
         this._resolveVehicleOBB(z, vehicle, targetInVehicle, callbacks);
 
         z.pos.y = this._getTerrainHeight(z.pos.x, z.pos.z) + z.airY;
@@ -667,7 +910,8 @@ export class ZombieManager {
 
         if (z.timer <= 0) {
           z.state = 'stunned';
-          z.timer = 1.15;
+          z.timer = z.pendingStun > 0 ? z.pendingStun : 1.15;
+          z.pendingStun = 0;
           z.airY = 0;
         }
         continue;
@@ -677,6 +921,7 @@ export class ZombieManager {
       if (z.state === 'stunned') {
         z.timer -= dt;
         pushOutOfWorldColliders(z.pos, z.radius, worldColliders);
+        if (fireRings) fireRings.pushOutside(z.pos, z.radius);
         this._resolveVehicleOBB(z, vehicle, targetInVehicle, callbacks);
 
         z.pos.y = this._getTerrainHeight(z.pos.x, z.pos.z);
@@ -695,8 +940,13 @@ export class ZombieManager {
         continue;
       }
 
-      // --- STATES: IDLE & CHASE ---
-      if (!freezeAI) {
+      // --- AKILLI AI: görüş + ses + taunt + şişe + ateş çemberi (yalnızca Lab/perception verilince) ---
+      if (!freezeAI && perception && !z.isHordePack) {
+        const spd = z.variant.speed * zoneSpeedMult;
+        this._updateSmartAI(z, dt, targetPos, targetInVehicle, perception, playerSafe, spd, worldColliders);
+      }
+      // --- STATES: IDLE & CHASE (orijinal basit AI — ana oyun & sürü) ---
+      else if (!freezeAI) {
         const dx = targetPos.x - z.pos.x;
         const dz = targetPos.z - z.pos.z;
         const dist = Math.hypot(dx, dz);
@@ -779,7 +1029,8 @@ export class ZombieManager {
           } else {
             z.pos.x += pMin;
           }
-          if (!freezeAI && z.attackCooldown <= 0) {
+          // Ateş çemberindeki oyuncu güvende: ısırık yok
+          if (!freezeAI && !playerSafe && z.attackCooldown <= 0) {
             z.attackCooldown = attackCd;
             if (callbacks && callbacks.onZombieHit) {
               callbacks.onZombieHit(z, false);
@@ -787,6 +1038,9 @@ export class ZombieManager {
           }
         }
       }
+
+      // HARD CONSTRAINT: Ateş çemberinin içine hiçbir zombi giremez (kalabalık itişi dahil her şeyden sonra)
+      if (fireRings) fireRings.pushOutside(z.pos, z.radius);
 
       // FINAL HARD CONSTRAINT: Vehicle OBB collision (runs AFTER movement & crowd push so NO zombie can EVER enter the vehicle!)
       this._resolveVehicleOBB(z, vehicle, targetInVehicle, callbacks);
@@ -801,17 +1055,19 @@ export class ZombieManager {
       z.mesh.position.copy(z.pos);
       z.mesh.rotation.set(0, z.yaw, 0);
 
-      if (z.state === 'idle' || z.state === 'chase') {
+      if (WALKING_STATES.has(z.state)) {
         z.parts.pivot.position.y = STAND_PIVOT_Y;
         z.parts.pivot.rotation.set(0, 0, Math.sin(z.phase * 4.5) * 0.08);
         z.parts.armL.rotation.x = Math.PI * 0.44;
         z.parts.armR.rotation.x = Math.PI * 0.44;
 
-        // Goofy zombie waddle animation
+        // Goofy zombie waddle animation (takip > arama/ses > bekleme/devriye)
+        const busy = z.state === 'chase' ? 1 : z.state === 'search' || z.state === 'investigate' ? 0.6 : 0.3;
+        const standing = z.arrived && (z.state === 'search' || z.state === 'investigate');
         if (!freezeAI) {
-          z.phase += dt * (z.state === 'chase' ? 2.4 : 0.8);
+          z.phase += dt * (0.8 + busy * 1.6);
         }
-        const stride = freezeAI ? 0 : Math.sin(z.phase * 4.5) * (z.state === 'chase' ? 0.65 : 0.25);
+        const stride = freezeAI || standing ? 0 : Math.sin(z.phase * 4.5) * (0.25 + busy * 0.4);
         z.parts.legL.rotation.x = stride;
         z.parts.legR.rotation.x = -stride;
         z.parts.head.rotation.z = freezeAI ? 0 : Math.sin(z.phase * 3.1) * 0.16;

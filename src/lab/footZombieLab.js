@@ -16,6 +16,13 @@ import {
   createSupplyPickup,
 } from '../world/props.js';
 import { icon } from '../ui/icons.js';
+import {
+  FootMechanics,
+  ARENA_FIXED_RING,
+  arenaSurfaceInfo,
+  tintArenaColor,
+  STATE_LABELS,
+} from './footMechanics.js';
 
 const DEFAULT_PLAYER_CONFIG = {
   WALK_SPEED: PLAYER.WALK_SPEED,
@@ -35,18 +42,8 @@ function createArenaEnv() {
     getRoadCenterX: () => 0,
     getTerrainHeight: () => 0,
     getTerrainNormal: (_x, _z, target = new THREE.Vector3()) => target.set(0, 1, 0),
-    getSurfaceInfo: (x, z) => {
-      const onPath = Math.abs(x) < 5.5 || Math.abs(z) < 5.5;
-      return {
-        surface: onPath ? 'trail' : 'offroad',
-        mud: 0,
-        rocky: 0,
-        speedMult: onPath ? 1.0 : 0.78,
-        dragMult: onPath ? 1.0 : 1.5,
-        gripMult: onPath ? 1.0 : 0.86,
-        bumpiness: onPath ? 0.16 : 0.45,
-      };
-    },
+    // Patika / yol dışı + çamur, kayalık, yüksek ot yamaları (bkz. footMechanics.js ARENA_PATCHES)
+    getSurfaceInfo: (x, z) => arenaSurfaceInfo(x, z),
     clampBounds: (pos) => {
       let hit = false;
       if (pos.x < -half) { pos.x = -half; hit = true; }
@@ -137,6 +134,11 @@ export class FootZombieLab {
     this.shoveRing = this._createDebugRing(1, 0xfacc15, 0.85);
     this.scene.add(this.alertRing, this.shoveRing);
 
+    // Yeni yaya mekanikleri (taunt, sessizlik, şişe, ateş çemberi, zemin, hız sistemi)
+    this.mech = new FootMechanics(this.ctx, this);
+    this.mech.init();
+    if (import.meta.env.DEV) window.__footLab = this; // Konsoldan inceleme için (yalnızca geliştirme)
+
     this._loadScenario('broken-loop');
   }
 
@@ -180,6 +182,7 @@ export class FootZombieLab {
         const edge = Math.max(Math.abs(cx), Math.abs(cz)) > 42;
         tmp.copy(edge ? cGrassDeep : cGrass);
       }
+      tintArenaColor(tmp, cx, cz); // Çamur / kayalık / yüksek ot yamaları
       const jitter = (Math.sin(cx * 1.3 + cz * 1.7) * 0.5 + 0.5) * 0.06 - 0.03;
       tmp.offsetHSL(0, 0, jitter);
       for (let k = 0; k < 3; k++) {
@@ -320,9 +323,39 @@ export class FootZombieLab {
 
     this.player.health = PLAYER.MAX_HEALTH;
     this.player.stamina = PLAYER.MAX_STAMINA;
+    this.player.exhausted = false;
     this.player.shoveTimer = 0;
+    if (this.mech) this.mech.resetRound();
 
-    if (scenarioId === 'broken-loop') {
+    if (scenarioId === 'terrain') {
+      // Zemin testi: zombi yok; batıda çamur, doğuda kayalık, kuzeydoğuda yüksek ot
+      this.inVehicle = false;
+      this.vehicle.setDriverVisible(false);
+      this.player.spawnAt(new THREE.Vector3(-6, 0, 0), Math.PI / 2);
+      this.ctx.toast('Zemin Testi: batı ÇAMUR, doğu KAYALIK, güneydoğu YÜKSEK OT. HIZ çipini izle.', 'foot');
+    } else if (scenarioId === 'stealth') {
+      // Gizlilik testi: dağınık boşta zombiler; yürü/koş/dur, siper, şişe ve taunt dene
+      this.inVehicle = false;
+      this.vehicle.setDriverVisible(false);
+      this.player.spawnAt(new THREE.Vector3(0, 0, 18), 0);
+      [
+        [-9, -6, 'casual'],
+        [9, -8, 'worker'],
+        [0, -20, 'office'],
+        [-20, -8, 'runner'],
+      ].forEach(([x, z, vid]) => this.zombies.spawnZombieAt(x, z, vid, false, this.colliders));
+      this.ctx.toast('Gizlilik: yürürken 11m, koşarken 22m duyulursun. 2 sn dur → SESSİZ. Şişe (G) ile dikkat dağıt.', 'zombie');
+    } else if (scenarioId === 'fire') {
+      // Ateş çemberi testi: zombiler oyuncuyu biliyor; sol üstteki çembere sığın
+      this.inVehicle = false;
+      this.vehicle.setDriverVisible(false);
+      this.player.spawnAt(new THREE.Vector3(ARENA_FIXED_RING.x + 8, 0, ARENA_FIXED_RING.z - 6), 0);
+      ['casual', 'worker', 'runner', 'office', 'bruiser', 'casual'].forEach((vid, i) => {
+        const z = this.zombies.spawnZombieAt(-6 + i * 3, 2 + (i % 2) * 4, vid, false, this.colliders);
+        z.aggroTimer = 4; // Oyuncunun yerini biliyorlar
+      });
+      this.ctx.toast('Ateş Çemberi: sol üstteki çembere koş. Zombiler sınırda bekler, sonra devriye gezer.', 'health');
+    } else if (scenarioId === 'broken-loop') {
       // Core Loop Test: Broken smoking pickup, player on foot, 1 repair kit in world + 1 in bag, 5 zombies!
       this.vehicle.takeDamage(999);
       this.inVehicle = false;
@@ -489,6 +522,7 @@ export class FootZombieLab {
 
   _restoreDefaults() {
     Object.assign(PLAYER, DEFAULT_PLAYER_CONFIG);
+    if (this.mech) this.mech.restoreDefaults(); // PLAYER yeni alanları + STEALTH/BOTTLE/FIRE_RING
   }
 
   mount() {
@@ -528,6 +562,7 @@ export class FootZombieLab {
       { key: 'E', label: 'Araç İn / Bin' },
       { key: '1 2 3', label: 'Şarj / Tamir / Medkit' },
       { key: 'C', label: 'Kamera' },
+      ...(this.mech ? this.mech.keyHints() : []),
     ]);
   }
 
@@ -550,6 +585,8 @@ export class FootZombieLab {
           <button class="lab-btn foot-cam-btn ${this.cameraMode === 'tactical' ? 'active' : ''}" data-cam="tactical">Tepeden</button>
         </div>
       </div>
+
+      ${this.mech ? this.mech.inspectorHTML() : ''}
 
       <div class="lab-card">
         <div class="lab-card-head">
@@ -581,7 +618,7 @@ export class FootZombieLab {
         </label>
         ${this._sliderHTML('foot-timescale', 'Zaman Ölçeği (Slow-Mo)', this.timeScale, 0.1, 1.5, 0.05, 'x')}
         ${this._sliderHTML('foot-zspd', 'Zombi Hız Çarpanı', this.zombieSpeedMult, 0.2, 2.4, 0.05, 'x')}
-        ${this._sliderHTML('foot-alert', 'Algılama / Gürültü Çapı', this.alertRadius, 4, 38, 0.5, 'm')}
+        ${this._sliderHTML('foot-alert', 'Algılama Çapı (yalnızca orijinal AI)', this.alertRadius, 4, 38, 0.5, 'm')}
       </div>
 
       <div class="lab-card">
@@ -687,12 +724,7 @@ export class FootZombieLab {
     });
     document.getElementById('foot-btn-copycfg').addEventListener('click', () => {
       const data = {
-        PLAYER: {
-          WALK_SPEED: PLAYER.WALK_SPEED,
-          SPRINT_SPEED: PLAYER.SPRINT_SPEED,
-          STAMINA_DRAIN: PLAYER.STAMINA_DRAIN,
-          SHOVE_RADIUS: PLAYER.SHOVE_RADIUS,
-        },
+        ...this.mech.jsonConfig(), // PLAYER (tümü), STEALTH, BOTTLE, FIRE_RING
         LAB_ZOMBIE: {
           zombieSpeedMult: this.zombieSpeedMult,
           alertRadius: this.alertRadius,
@@ -701,6 +733,8 @@ export class FootZombieLab {
       };
       this.ctx.copyText(JSON.stringify(data, null, 2), 'Yaya & Zombi ayarları');
     });
+
+    if (this.mech) this.mech.bindInspector((scen) => this._loadScenario(scen));
   }
 
   _sliderHTML(id, label, value, min, max, step, unit) {
@@ -727,7 +761,16 @@ export class FootZombieLab {
     });
   }
 
+  onPointerMove(e) {
+    if (this.mech) this.mech.onPointerMove(e);
+  }
+
+  onPointerDown(e) {
+    if (this.mech) this.mech.onPointerDown(e);
+  }
+
   onKeyDown(code) {
+    if (this.mech && this.mech.onKeyDown(code)) return; // T / G / Q
     if (code === 'KeyE') this._toggleVehicle();
     else if (code === 'Space') this._triggerAbility();
     else if (code === 'KeyC') {
@@ -773,7 +816,9 @@ export class FootZombieLab {
       el.style.left = `${sx}px`;
       el.style.top = `${sy}px`;
       el.className = `z-state-tag st-${z.state}`;
-      el.textContent = `${z.variant.id.toUpperCase()} · ${z.state.toUpperCase()}${z.variant.hp > 1 ? ` (${z.hp})` : ''}`;
+      const stateTxt = STATE_LABELS[z.state] || z.state.toUpperCase();
+      const eye = z.seesPlayer && this.mech.smartAI ? ' · GÖRÜYOR' : '';
+      el.textContent = `${z.variant.id.toUpperCase()} · ${stateTxt}${eye}${z.variant.hp > 1 ? ` (${z.hp})` : ''}`;
     }
   }
 
@@ -790,6 +835,7 @@ export class FootZombieLab {
       this.vehicle,
       this.perks
     );
+    this.mech.update(dt, elapsed); // Şişe uçuşu, ateş çemberleri, taunt bekleme, nişan
 
     if (this.vehicle.broken) {
       this.smokeTimer -= rawDt;
@@ -853,8 +899,9 @@ export class FootZombieLab {
         },
       },
       {
-        noiseRadius: this.alertRadius,
+        noiseRadius: this.alertRadius, // Yalnızca orijinal AI kullanır
         freezeAI: this.freezeAI,
+        perception: this.mech.buildPerception(), // Akıllı AI (kapalıysa null)
       }
     );
 
@@ -865,8 +912,15 @@ export class FootZombieLab {
     this.alertRing.visible = this.showDebugVisuals;
     this.shoveRing.visible = this.showDebugVisuals;
     if (this.showDebugVisuals) {
+      // Kırmızı halka: akıllı AI'de oyuncunun o anki gürültü yarıçapı, orijinal AI'de sabit algılama çapı
+      const ringR = this.mech.smartAI
+        ? this.inVehicle
+          ? 22 + Math.min(22, Math.abs(this.vehicle.speed) * 0.9)
+          : this.player.noiseRadius
+        : this.alertRadius;
+      this.alertRing.visible = ringR > 0.1;
       this.alertRing.position.set(focusPos.x, 0.08, focusPos.z);
-      this.alertRing.scale.setScalar(this.alertRadius);
+      this.alertRing.scale.setScalar(Math.max(0.1, ringR));
       this.shoveRing.position.set(focusPos.x, 0.1, focusPos.z);
       this.shoveRing.scale.setScalar(this.inVehicle ? VEHICLE.PULSE_RADIUS : PLAYER.SHOVE_RADIUS);
     }
@@ -905,10 +959,11 @@ export class FootZombieLab {
         { label: 'FPS', value: `${this.ctx.getFps()}`, accent: 'pine' },
         { label: 'MOD', value: this.inVehicle ? 'ARAÇ' : 'YAYA', accent: this.inVehicle ? 'ochre' : 'teal' },
         { label: 'CAN', value: `${Math.round(this.player.health)}`, accent: this.player.health < 40 ? 'alert' : 'pine' },
-        { label: 'KONDİSYON', value: `${Math.round(this.player.stamina)}%` },
+        ...this.mech.hudChips(), // KONDİSYON, HIZ, ZEMİN, SES, ŞİŞE, ATEŞ
         { label: 'ARAÇ', value: this.vehicle.broken ? 'BOZUK' : `${Math.round(this.vehicle.hull)}%`, accent: this.vehicle.broken ? 'alert' : '' },
         { label: 'ZOMBİ', value: `${alive} (${chase} takip)`, accent: chase > 0 ? 'alert' : '' },
       ]);
+      this.mech.refreshInspector();
 
       const setTxt = (id, v) => {
         const el = document.getElementById(id);

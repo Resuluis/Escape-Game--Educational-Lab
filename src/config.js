@@ -34,7 +34,8 @@ export const VEHICLE = {
 };
 
 export const PLAYER = {
-  WALK_SPEED: 7.4,
+  // Yürüme: sıradan zombilerden (4.2–4.5) kaçar ama runner'lardan (6.4+) kaçamaz → koşu bir karar olur
+  WALK_SPEED: 6.0,
   SPRINT_SPEED: 11.4,
   MAX_HEALTH: 100,
   MAX_STAMINA: 100,
@@ -44,6 +45,100 @@ export const PLAYER = {
   SHOVE_RADIUS: 4.6,
   ENTER_EXIT_RADIUS: 5.2,
   LOOT_RADIUS: 3.6,
+
+  // ---------------------------------------------------------------------------
+  // YAYA HAREKET MEKANİKLERİ
+  // Tüm hız değiştiriciler src/systems/speedModifiers.js içindeki ortak yığında
+  // çarpılarak birleşir (koşu × zemin × yorgunluk × can). Her biri USE_* ile kapatılabilir.
+  // ---------------------------------------------------------------------------
+
+  // Ivme: anında başla-dur yerine yumuşak hızlanma
+  USE_INERTIA: true,
+  ACCEL: 30,                    // m/s² — hedef hıza ulaşma ivmesi
+  DECEL: 38,                    // m/s² — tuş bırakınca durma ivmesi
+
+  // Stamina (yüzde bazlı: 0–100). STAMINA_DRAIN / STAMINA_REGEN yukarıda (puan/sn).
+  USE_EXHAUSTION: true,         // %0'a düşünce koşu kilitlenir
+  SPRINT_RESUME_STAMINA: 35,    // Kilit açılması için gereken stamina eşiği (%)
+  EXHAUST_SPEED_MULT: 0.8,      // Yorgunken yürüme hız çarpanı
+  STAMINA_REGEN_IDLE_MULT: 1.35, // Dururken yenilenme yürürkenkinden bu kadar hızlı
+
+  // Zemin / arazi: yol dışı, çamur-bataklık, yüksek ot, kayalık
+  USE_TERRAIN: true,
+  OFFROAD_SPEED_MULT: 0.88,     // Patikadan çıkınca (çim / toprak)
+  MUD_SPEED_MULT: 0.55,         // Tam çamur / bataklıkta
+  TALLGRASS_SPEED_MULT: 0.72,   // Yüksek otun içinde
+  ROCKY_SPEED_MULT: 0.85,       // Kayalıkta
+  MUD_STAMINA_MULT: 1.25,       // Çamurda koşarken stamina tüketim çarpanı
+  ROCKY_STAMINA_MULT: 1.4,      // Kayalıkta koşarken stamina tüketim çarpanı
+
+  // Hasara bağlı hareket cezası: can oranı HEALTH_PENALTY_START altına inince
+  // hız doğrusal olarak düşer; can 0'a yaklaşırken HEALTH_MIN_SPEED_MULT'a iner.
+  USE_HEALTH_PENALTY: true,
+  HEALTH_PENALTY_START: 0.7,    // Can %70'in altına inince ceza başlar
+  HEALTH_MIN_SPEED_MULT: 0.6,   // Can ~%0'dayken hız çarpanı
+};
+
+// -----------------------------------------------------------------------------
+// GİZLİLİK: ses, görüş, taunt ve iz kaybettirme
+// Zombi bir oyuncuyu ya GÖRÜR (görüş konisi + engel kontrolü) ya da DUYAR
+// (oyuncunun o anki gürültü yarıçapı). İkisi de yoksa LOSE_TRACK_TIME sonra
+// takibi bırakır, son görülen yere gidip arar ve vazgeçer.
+// -----------------------------------------------------------------------------
+export const STEALTH = {
+  NOISE_SPRINT: 22,             // Koşarken gürültü yarıçapı (m)
+  NOISE_WALK: 11,               // Yürürken
+  NOISE_IDLE: 5,                // Yeni durduysan (nefes, adım sesi)
+  SILENCE_DELAY: 2.0,           // Bu kadar saniye hareketsiz kalınca SESSİZ (gürültü = 0)
+
+  SIGHT_RANGE: 13,              // Görüş menzili (m)
+  SIGHT_FOV_DEG: 110,           // Görüş konisi açısı (derece)
+  SIGHT_CLOSE: 2.6,             // Bu mesafenin içindeki oyuncu her yönden fark edilir
+  SIGHT_BLOCKED_BY_COVER: true, // Ağaç / kaya / kulübe görüşü keser
+
+  LOSE_TRACK_TIME: 1.4,         // Algı bittikten sonra takibe devam etme süresi (sn)
+  SEARCH_TIME: 3.5,             // Son görülen noktada arama süresi (sn)
+  SEARCH_SPEED_MULT: 0.7,       // Arama / sese yönelme yürüyüş hızı çarpanı
+
+  TAUNT_RADIUS: 28,             // Taunt'un ulaştığı mesafe (m)
+  TAUNT_COOLDOWN: 6,            // Taunt bekleme süresi (sn)
+  TAUNT_AGGRO_TIME: 5,          // Taunt duyan zombi bu süre boyunca oyuncuyu "bilir"
+};
+
+// -----------------------------------------------------------------------------
+// ŞİŞE: boş alana atılırsa ses tuzağı, zombiye isabet ederse sersemletme
+// -----------------------------------------------------------------------------
+export const BOTTLE = {
+  START_COUNT: 3,               // Başlangıçta envanterdeki şişe
+  COOLDOWN: 0.8,                // Atışlar arası bekleme (sn)
+  MIN_RANGE: 3,
+  MAX_RANGE: 20,                // Fırlatma menzili (m)
+  DEFAULT_RANGE: 12,            // Fare ile nişan yoksa ileri atış mesafesi
+  FLIGHT_SPEED: 17,             // Yatay uçuş hızı (m/s) → uçuş süresi = mesafe / hız
+  ARC_HEIGHT: 3.0,              // Yay tepesi yüksekliği (m)
+  HIT_RADIUS: 0.55,             // Şişe + zombi yarıçapı ile isabet kontrolü
+  HIT_MAX_HEIGHT: 2.2,          // Bu yüksekliğin altındaysa zombiye çarpabilir
+
+  NOISE_RADIUS: 16,             // Kırıldığı yerde oluşan ses alanı (m)
+  LURE_LINGER: 3.5,             // Zombiler ses noktasında bu kadar oyalanır (sn)
+  STUN_DURATION: 3.0,           // İsabet eden zombinin sersemleme süresi (sn)
+  HIT_NOISE_RADIUS: 6,          // İsabette çıkan (küçük) ses
+};
+
+// -----------------------------------------------------------------------------
+// ATEŞ ÇEMBERİ: zombilerin giremediği güvenli bölge
+// -----------------------------------------------------------------------------
+export const FIRE_RING = {
+  RADIUS: 4.6,                  // Çember yarıçapı (m)
+  EDGE_BUFFER: 0.35,            // Zombiler sınırdan bu kadar uzakta durur
+  DURATION: 18,                 // Oyuncunun yaktığı çemberin ömrü (sn). 0 = kalıcı
+  COOLDOWN: 20,                 // Yeni çember yakma bekleme süresi (sn)
+  CHARGES: 2,                   // Yakılabilecek çember sayısı
+  MAX_ACTIVE: 2,                // Aynı anda en fazla aktif çember
+
+  WAIT_AT_EDGE_TIME: 3.5,       // Hedef çemberdeyse sınırda bekleme süresi (sn)
+  PATROL_DISTANCE: 2.2,         // Devriye: sınırın bu kadar dışında dolaşır
+  PATROL_SPEED_MULT: 0.45,      // Devriye hız çarpanı
 };
 
 export const HORDE = {

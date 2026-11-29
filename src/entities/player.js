@@ -1,7 +1,17 @@
 import * as THREE from 'three';
-import { PLAYER, WORLD } from '../config.js';
-import { getRoadCenterX, getTerrainHeight } from '../world/terrain.js';
+import { PLAYER, WORLD, STEALTH } from '../config.js';
+import { getRoadCenterX, getTerrainHeight, getSurfaceInfo } from '../world/terrain.js';
+import { SpeedModifierStack } from '../systems/speedModifiers.js';
 import { testCircleVsVehicleOBB } from './vehicle.js';
+
+// Moves (vx, vz) toward (tx, tz) by at most maxDelta — keeps acceleration direction-independent
+function moveTowards2D(vx, vz, tx, tz, maxDelta) {
+  const dx = tx - vx;
+  const dz = tz - vz;
+  const d = Math.hypot(dx, dz);
+  if (d <= maxDelta || d < 1e-6) return [tx, tz];
+  return [vx + (dx / d) * maxDelta, vz + (dz / d) * maxDelta];
+}
 
 export class PlayerCharacter {
   constructor(scene, env = null) {
@@ -18,6 +28,25 @@ export class PlayerCharacter {
     this.isSprinting = false;
     this.hitFlashTimer = 0;
 
+    // Yaya hareket durumu (HUD & Lab tarafından okunur)
+    this.velX = 0;
+    this.velZ = 0;
+    this.currentSpeed = 0;     // Anlık yatay hız (m/s)
+    this.exhausted = false;    // Kondisyon bitti → koşu kilitli, yavaş yürüyüş
+    this.surface = 'trail';    // 'trail' | 'offroad' | 'mud' | 'rocky'
+    this.terrainMult = 1;      // Zeminden gelen hız çarpanı
+    this.mud = 0;              // 0–1 zemin yoğunlukları
+    this.rocky = 0;
+    this.tallGrass = 0;
+    this.speedMods = new SpeedModifierStack(); // Ortak hız çarpanı yığını
+
+    // Gizlilik
+    this.stillTime = 0;        // Kaç saniyedir hareketsiz
+    this.isSilent = false;     // SILENCE_DELAY doldu → hiç ses çıkarmıyor
+    this.noiseRadius = 0;      // Zombilerin oyuncuyu duyabildiği yarıçap (m)
+
+    this.breathTime = 0;
+
     this._buildMesh();
     this.group.visible = false; // Starts inside the vehicle
     scene.add(this.group);
@@ -25,6 +54,10 @@ export class PlayerCharacter {
 
   _getTerrainHeight(x, z) {
     return this.env && this.env.getTerrainHeight ? this.env.getTerrainHeight(x, z) : getTerrainHeight(x, z);
+  }
+
+  _getSurfaceInfo(x, z) {
+    return this.env && this.env.getSurfaceInfo ? this.env.getSurfaceInfo(x, z) : getSurfaceInfo(x, z);
   }
 
   _clampPosition() {
@@ -119,12 +152,20 @@ export class PlayerCharacter {
     this.group.position.copy(pos);
     this.group.rotation.y = yaw;
     this.group.visible = true;
+    this.velX = 0;
+    this.velZ = 0;
+    this.currentSpeed = 0;
+    this.stillTime = 0; // Araçtan inmek / doğmak ses çıkarır
+    this.isSilent = false;
   }
 
   hideInVehicle() {
     this.group.visible = false;
     this.isMoving = false;
     this.isSprinting = false;
+    this.velX = 0;
+    this.velZ = 0;
+    this.currentSpeed = 0;
   }
 
   takeDamage(amount) {
@@ -142,6 +183,89 @@ export class PlayerCharacter {
     return { eye, look };
   }
 
+  // ---------------------------------------------------------------------------
+  // Hareket alt sistemleri — her biri tek bir işi yapar, update() sırayla çağırır
+  // ---------------------------------------------------------------------------
+
+  /** Zemini okur, zemin hız çarpanını hesaplar. Dönüş: stamina tüketim çarpanı. */
+  _updateTerrain() {
+    const surf = this._getSurfaceInfo(this.position.x, this.position.z);
+    this.surface = surf ? surf.surface : 'trail';
+    this.mud = 0;
+    this.rocky = 0;
+    this.tallGrass = 0;
+    this.terrainMult = 1;
+    if (!PLAYER.USE_TERRAIN || !surf) return 1;
+
+    const lerp = THREE.MathUtils.lerp;
+    this.mud = surf.mud || 0;
+    this.rocky = surf.rocky || 0;
+    this.tallGrass = surf.tallGrass || 0;
+
+    const offroad = this.surface === 'offroad' ? PLAYER.OFFROAD_SPEED_MULT : 1;
+    // Aynı noktada birden fazla zemin olabilir → en yavaşlatan kazanır (üst üste çarpılıp aşırı yavaşlamaz)
+    this.terrainMult = Math.min(
+      offroad,
+      lerp(1, PLAYER.MUD_SPEED_MULT, this.mud),
+      lerp(1, PLAYER.TALLGRASS_SPEED_MULT, this.tallGrass),
+      lerp(1, PLAYER.ROCKY_SPEED_MULT, this.rocky)
+    );
+    return lerp(1, PLAYER.MUD_STAMINA_MULT, this.mud) * lerp(1, PLAYER.ROCKY_STAMINA_MULT, this.rocky);
+  }
+
+  /** Stamina tüketimi/yenilenmesi ve %0 kilidi. Dönüş: bu kare koşuyor mu. */
+  _updateStamina(dt, sprintPressed, hasInput, drainMult, perks) {
+    if (!PLAYER.USE_EXHAUSTION) this.exhausted = false;
+    const minSprintStamina = PLAYER.USE_EXHAUSTION ? 0 : 4;
+    const sprinting = sprintPressed && !this.exhausted && this.stamina > minSprintStamina;
+    this.isSprinting = sprinting;
+
+    if (sprinting) {
+      const base = perks.has('medic') ? PLAYER.STAMINA_DRAIN * 0.72 : PLAYER.STAMINA_DRAIN;
+      this.stamina = Math.max(0, this.stamina - base * drainMult * dt);
+      if (PLAYER.USE_EXHAUSTION && this.stamina <= 0) this.exhausted = true;
+    } else {
+      let regen = perks.has('medic') ? PLAYER.STAMINA_REGEN * 1.45 : PLAYER.STAMINA_REGEN;
+      if (!hasInput) regen *= PLAYER.STAMINA_REGEN_IDLE_MULT; // Dururken daha hızlı toparlan
+      this.stamina = Math.min(PLAYER.MAX_STAMINA, this.stamina + regen * dt);
+      if (this.exhausted && this.stamina >= PLAYER.SPRINT_RESUME_STAMINA) this.exhausted = false;
+    }
+    return sprinting;
+  }
+
+  /** Ortak hız yığınına tüm etkenleri yazar (koşu taban hızda, burada değil). */
+  _updateSpeedModifiers() {
+    this.speedMods.set('terrain', this.terrainMult, 'Zemin');
+    this.speedMods.set(
+      'exhaust',
+      PLAYER.USE_EXHAUSTION && this.exhausted ? PLAYER.EXHAUST_SPEED_MULT : 1,
+      'Yorgunluk'
+    );
+
+    let healthMult = 1;
+    if (PLAYER.USE_HEALTH_PENALTY) {
+      const ratio = THREE.MathUtils.clamp(this.health / PLAYER.MAX_HEALTH, 0, 1);
+      const start = PLAYER.HEALTH_PENALTY_START;
+      if (ratio < start) {
+        // ratio = start → 1.0, ratio = 0 → HEALTH_MIN_SPEED_MULT (doğrusal)
+        healthMult = THREE.MathUtils.lerp(PLAYER.HEALTH_MIN_SPEED_MULT, 1, ratio / start);
+      }
+    }
+    this.speedMods.set('health', healthMult, 'Yara');
+  }
+
+  /** Oyuncunun o anki gürültü yarıçapını hesaplar; uzun süre hareketsiz → sessiz. */
+  _updateNoise(dt) {
+    if (this.isMoving) this.stillTime = 0;
+    else this.stillTime += dt;
+
+    this.isSilent = !this.isMoving && this.stillTime >= STEALTH.SILENCE_DELAY;
+    if (this.isSilent) this.noiseRadius = 0;
+    else if (this.isSprinting) this.noiseRadius = STEALTH.NOISE_SPRINT;
+    else if (this.isMoving) this.noiseRadius = STEALTH.NOISE_WALK;
+    else this.noiseRadius = STEALTH.NOISE_IDLE;
+  }
+
   update(dt, input, cameraMode, colliders, vehicle, perks) {
     if (this.shoveTimer > 0) this.shoveTimer = Math.max(0, this.shoveTimer - dt);
 
@@ -152,6 +276,8 @@ export class PlayerCharacter {
 
     if (!this.group.visible) {
       this.stamina = Math.min(PLAYER.MAX_STAMINA, this.stamina + PLAYER.STAMINA_REGEN * dt);
+      if (this.stamina >= PLAYER.SPRINT_RESUME_STAMINA) this.exhausted = false;
+      this.noiseRadius = 0; // Araçtayken yaya gürültüsü yok (araç kendi gürültüsünü üretir)
       return;
     }
 
@@ -176,34 +302,55 @@ export class PlayerCharacter {
     }
 
     const len = Math.hypot(moveX, moveZ);
-    this.isMoving = len > 0.01;
+    const hasInput = len > 0.01;
+    if (hasInput) {
+      moveX /= len;
+      moveZ /= len;
+    }
 
-    const wantsSprint = input.sprint && this.isMoving && this.stamina > 4;
-    this.isSprinting = wantsSprint;
-    if (wantsSprint) {
-      const drain = perks.has('medic') ? PLAYER.STAMINA_DRAIN * 0.72 : PLAYER.STAMINA_DRAIN;
-      this.stamina = Math.max(0, this.stamina - drain * dt);
+    // 1) Zemin → hız & stamina çarpanları
+    const terrainDrainMult = this._updateTerrain();
+
+    // 2) Stamina & koşu kilidi
+    const wantsSprint = this._updateStamina(dt, input.sprint && hasInput, hasInput, terrainDrainMult, perks);
+
+    // 3) Ortak hız yığınını güncelle → hedef hız
+    this._updateSpeedModifiers();
+    const baseSpeed = wantsSprint ? PLAYER.SPRINT_SPEED : PLAYER.WALK_SPEED;
+    const targetSpeed = hasInput ? this.speedMods.apply(baseSpeed) : 0;
+    const targetVX = moveX * targetSpeed;
+    const targetVZ = moveZ * targetSpeed;
+
+    // 4) İvme (inertia)
+    if (PLAYER.USE_INERTIA) {
+      // Çamurda zemin kaygan: hem hızlanma hem durma daha geç olur
+      const grip = THREE.MathUtils.lerp(1, 0.55, this.mud);
+      const rate = (hasInput ? PLAYER.ACCEL : PLAYER.DECEL) * grip;
+      [this.velX, this.velZ] = moveTowards2D(this.velX, this.velZ, targetVX, targetVZ, rate * dt);
     } else {
-      const regen = perks.has('medic') ? PLAYER.STAMINA_REGEN * 1.45 : PLAYER.STAMINA_REGEN;
-      this.stamina = Math.min(PLAYER.MAX_STAMINA, this.stamina + regen * dt);
+      this.velX = targetVX;
+      this.velZ = targetVZ;
+    }
+
+    this.position.x += this.velX * dt;
+    this.position.z += this.velZ * dt;
+    this.currentSpeed = Math.hypot(this.velX, this.velZ);
+    this.isMoving = hasInput || this.currentSpeed > 0.4;
+
+    // 5) Gürültü / sessizlik (zombi algısı bunu okur)
+    this._updateNoise(dt);
+
+    if (hasInput && cameraMode !== 'fp') {
+      const targetYaw = Math.atan2(-moveX, -moveZ);
+      let diff = targetYaw - this.yaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.yaw += diff * Math.min(1, dt * 12);
     }
 
     if (this.isMoving) {
-      moveX /= len;
-      moveZ /= len;
-      const speed = wantsSprint ? PLAYER.SPRINT_SPEED : PLAYER.WALK_SPEED;
-      this.position.x += moveX * speed * dt;
-      this.position.z += moveZ * speed * dt;
-
-      if (cameraMode !== 'fp') {
-        const targetYaw = Math.atan2(-moveX, -moveZ);
-        let diff = targetYaw - this.yaw;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        this.yaw += diff * Math.min(1, dt * 12);
-      }
-
-      this.walkCycle += dt * (wantsSprint ? 15 : 10);
+      // Adım temposu gerçek hıza bağlı (7.4 m/s ≈ eski yürüyüş temposu)
+      this.walkCycle += dt * Math.max(4, this.currentSpeed * 1.35);
     } else {
       this.walkCycle = 0;
     }
@@ -254,10 +401,20 @@ export class PlayerCharacter {
 
     // Cartoon swing animation
     const swing = this.isMoving ? Math.sin(this.walkCycle) * 0.62 : 0;
+    const armAmp = this.exhausted ? 0.35 : 0.85; // Yorgunken kollar sarkık
     this.legL.rotation.x = swing;
     this.legR.rotation.x = -swing;
-    this.armL.rotation.x = -swing * 0.85;
-    this.armR.rotation.x = swing * 0.85;
+    this.armL.rotation.x = -swing * armAmp;
+    this.armR.rotation.x = swing * armAmp;
+
+    // Duruş: koşarken öne eğil, yorgunken kambur & nefes nefese
+    this.breathTime += dt;
+    let leanTarget = 0;
+    if (this.exhausted) leanTarget = -0.32 + Math.sin(this.breathTime * 9) * 0.04;
+    else if (this.isSprinting) leanTarget = -0.16;
+    this.torso.rotation.x += (leanTarget - this.torso.rotation.x) * Math.min(1, dt * 10);
+    this.headGroup.position.z = this.torso.rotation.x * 0.35;
+    this.headGroup.position.y = 1.54 + this.torso.rotation.x * 0.12;
 
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer -= dt;
