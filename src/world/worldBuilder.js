@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD } from '../config.js';
+import { CHECKPOINT_GATES, WORLD, ENCOUNTERS, TRADER_OUTPOSTS } from '../config.js';
 import {
   TERRAIN_ZONES,
   RIVER_CONFIG,
@@ -195,11 +195,18 @@ export function buildWorld(scene, options = {}) {
     landmarkCenters.push({ ...lm, side: chosenSide, x: chosenX, attachX, targetY });
   });
 
-  // Register Terrain Pads for Encounter Shelters, Extraction Pads, 3 Camp Alcoves & Military Base (zero-burial guarantee!)
+  // Register Terrain Pads for Encounter Shelters, Trader Outposts, Extraction Pads, 3 Camp Alcoves & Military Base (zero-burial guarantee!)
   encounterCoords.forEach((ec) => {
     const roadX = getRoadCenterX(ec.z);
     const targetY = computePadTargetY(roadX, ec.x, ec.z);
     registerTerrainPad({ x: ec.x, z: ec.z, flatR: 5.4, blendR: 4.8, targetY });
+  });
+
+  TRADER_OUTPOSTS.forEach((op) => {
+    const roadX = getRoadCenterX(op.z);
+    const ox = roadX + op.sideOffset;
+    const targetY = computePadTargetY(roadX, ox, op.z);
+    registerTerrainPad({ x: ox, z: op.z, flatR: 6.2, blendR: 5.2, targetY });
   });
 
   const extractionSpecs = Array.isArray(cfgIn.extractionPoints)
@@ -312,6 +319,17 @@ export function buildWorld(scene, options = {}) {
       if (Math.abs(z - ec.z) < 14 && getDistanceToRoad(x, z) < getTrailHalfWidth(z) + 3.5) {
         return true;
       }
+    }
+    for (const op of TRADER_OUTPOSTS) {
+      const ox = getRoadCenterX(op.z) + op.sideOffset;
+      const distSq = (x - ox) ** 2 + (z - op.z) ** 2;
+      if (distSq < (pad + 1.5) * (pad + 1.5)) return true;
+      if (Math.abs(z - op.z) < 15 && getDistanceToRoad(x, z) < getTrailHalfWidth(z) + 4.0) {
+        return true;
+      }
+    }
+    for (const cp of CHECKPOINT_GATES) {
+      if (Math.abs(z - cp.z) < 11.5 && getDistanceToRoad(x, z) < 19.5) return true;
     }
     for (const cc of campCenters) {
       if (Math.abs(z - cc.z) > 10) continue;
@@ -891,6 +909,7 @@ export function buildWorld(scene, options = {}) {
     [
       [cx, z, t1],
       [cx + side * 0.4, z + 2.4, t2],
+      [cx - side * 1.1, z - 2.1, 'parts'],
     ].forEach(([lx, lz, ltype]) => {
       const ly = getTerrainHeight(lx, lz);
       const mesh = createSupplyPickup(ltype);
@@ -906,6 +925,41 @@ export function buildWorld(scene, options = {}) {
         collected: false,
         bonusFoot: true,
       });
+    });
+  });
+
+  // Off-road Salvage Parts Crates (Hurda Parça) — placed off the main patika so earning upgrades requires effort!
+  const salvagePartSpots = [
+    { z: -98, side: 1, off: 5.8 },
+    { z: -226, side: 1, off: 6.4 },
+    { z: -396, side: 1, off: 6.6 },
+    { z: -526, side: -1, off: 6.5 },
+    { z: -614, side: 1, off: 6.8 },
+    { z: -772, side: -1, off: 6.5 },
+    { z: -878, side: 1, off: 6.8 },
+    { z: -1018, side: 1, off: 6.2 },
+  ];
+  salvagePartSpots.forEach((sp, i) => {
+    if (sp.z <= goalZ + 28) return;
+    const halfW = getTrailHalfWidth(sp.z);
+    let px = trailOffsetToWorldX(sp.z, sp.side * (halfW + sp.off));
+    if (isInWaterFeature(px, sp.z, 3.0)) {
+      px = trailOffsetToWorldX(sp.z, -sp.side * (halfW + sp.off));
+    }
+    if (isInWaterFeature(px, sp.z, 2.5)) return;
+    const py = getTerrainHeight(px, sp.z);
+    const mesh = createSupplyPickup('parts');
+    mesh.position.set(px, py, sp.z);
+    addToChunk(mesh, sp.z);
+    pickups.push({
+      id: `parts_${i}`,
+      type: 'parts',
+      x: px,
+      z: sp.z,
+      baseY: py,
+      mesh,
+      collected: false,
+      bonusFoot: true,
     });
   });
 

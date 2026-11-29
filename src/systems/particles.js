@@ -416,6 +416,113 @@ export class ParticleSystem {
     }
   }
 
+  // Pyro zombi alev püskürtme jeti (fromPos -> toPos)
+  spawnFlameJet(fromPos, toPos, count = 14) {
+    const dir = new THREE.Vector3(toPos.x - fromPos.x, (toPos.y + 0.7) - (fromPos.y + 1.35), toPos.z - fromPos.z);
+    const dist = Math.max(1.5, dir.length());
+    dir.normalize();
+    const colors = [0xff4500, 0xf97316, 0xfacc15, 0xdc2626];
+
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: colors[i % colors.length],
+        transparent: true,
+        opacity: 0.95,
+      });
+      const mesh = new THREE.Mesh(i % 3 === 0 ? this.dustGeo : this.starGeo, mat);
+      const t = (i / count) * 0.35;
+      mesh.position.set(
+        fromPos.x + dir.x * t * dist + (Math.random() - 0.5) * 0.25,
+        fromPos.y + 1.35 + dir.y * t * dist + (Math.random() - 0.5) * 0.2,
+        fromPos.z + dir.z * t * dist + (Math.random() - 0.5) * 0.25
+      );
+      mesh.scale.setScalar(0.55 + Math.random() * 0.45);
+      this.scene.add(mesh);
+
+      const spd = Math.min(20, dist * 1.9) + Math.random() * 3.5;
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(
+          dir.x * spd + (Math.random() - 0.5) * 1.8,
+          dir.y * spd + 0.6 + Math.random() * 1.2,
+          dir.z * spd + (Math.random() - 0.5) * 1.8
+        ),
+        life: 0.42 + Math.random() * 0.22,
+        maxLife: 0.64,
+        grow: 1.15,
+        spin: 8.0,
+      });
+    }
+  }
+
+  // Yanan araç kaputu alev + koyu duman parçacıkları
+  spawnVehicleFire(pos, count = 3) {
+    const colors = [0xff4500, 0xf97316, 0xfde047, 0x262626];
+    for (let i = 0; i < count; i++) {
+      const isSmoke = i === count - 1 && Math.random() < 0.65;
+      const mat = new THREE.MeshBasicMaterial({
+        color: isSmoke ? 0x2b2d30 : colors[Math.floor(Math.random() * 3)],
+        transparent: true,
+        opacity: isSmoke ? 0.68 : 0.94,
+      });
+      const mesh = new THREE.Mesh(isSmoke ? this.dustGeo : this.starGeo, mat);
+      mesh.position.set(
+        pos.x + (Math.random() - 0.5) * 1.05,
+        pos.y + 0.2 + Math.random() * 0.35,
+        pos.z + (Math.random() - 0.5) * 1.05
+      );
+      mesh.scale.setScalar(isSmoke ? 0.68 : 0.5 + Math.random() * 0.45);
+      this.scene.add(mesh);
+
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(
+          (Math.random() - 0.5) * 1.1,
+          (isSmoke ? 2.8 : 2.3) + Math.random() * 1.6,
+          (Math.random() - 0.5) * 1.1
+        ),
+        life: isSmoke ? 0.9 : 0.48 + Math.random() * 0.22,
+        maxLife: isSmoke ? 0.9 : 0.7,
+        grow: isSmoke ? 1.5 : -0.45,
+        spin: 6.5,
+      });
+    }
+  }
+
+  // Yangın söndürme tüpü beyaz CO2 köpük püskürtmesi
+  spawnExtinguisherFoam(fromPos, toPos, count = 6) {
+    const dir = new THREE.Vector3(toPos.x - fromPos.x, (toPos.y + 0.4) - (fromPos.y + 1.15), toPos.z - fromPos.z).normalize();
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0xf8fafc : 0xe0f2fe,
+        transparent: true,
+        opacity: 0.88,
+      });
+      const mesh = new THREE.Mesh(this.dustGeo, mat);
+      mesh.position.set(
+        fromPos.x + dir.x * 0.55 + (Math.random() - 0.5) * 0.18,
+        fromPos.y + 1.12 + (Math.random() - 0.5) * 0.14,
+        fromPos.z + dir.z * 0.55 + (Math.random() - 0.5) * 0.18
+      );
+      mesh.scale.setScalar(0.35 + Math.random() * 0.28);
+      this.scene.add(mesh);
+
+      const spd = 6.5 + Math.random() * 3.5;
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(
+          dir.x * spd + (Math.random() - 0.5) * 1.6,
+          dir.y * spd + 0.4 + Math.random() * 0.9,
+          dir.z * spd + (Math.random() - 0.5) * 1.6
+        ),
+        life: 0.42 + Math.random() * 0.18,
+        maxLife: 0.6,
+        grow: 1.9,
+        spin: 4.5,
+      });
+    }
+  }
+
   update(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];

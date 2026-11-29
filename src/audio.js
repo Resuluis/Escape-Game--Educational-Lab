@@ -1588,4 +1588,42 @@ export class SoundFX {
     this._beep({ type: 'square', f0: 780, f1: 1180, duration: 0.045, gain: 0.07 });
     this._beep({ type: 'triangle', f0: 420, f1: 280, duration: 0.06, gain: 0.08, delay: 0.05 });
   }
+
+  playNpcBlip(pitch = 440) {
+    this._beep({ type: 'triangle', f0: pitch, f1: pitch * 1.16, duration: 0.065, gain: 0.075 });
+    this._beep({ type: 'sine', f0: pitch * 1.22, f1: pitch * 1.04, duration: 0.075, gain: 0.06, delay: 0.055 });
+  }
+
+  playTradeBuy() {
+    this._beep({ type: 'triangle', f0: 260, f1: 190, duration: 0.08, gain: 0.1 });
+    this._beep({ type: 'sine', f0: 587.33, f1: 783.99, duration: 0.12, gain: 0.1, delay: 0.05 });
+    this._beep({ type: 'triangle', f0: 880, f1: 1174.66, duration: 0.16, gain: 0.1, delay: 0.13 });
+  }
+
+  playDogBark(aggressive = false) {
+    const fStart = aggressive ? 210 : 380;
+    const fPeak = aggressive ? 140 : 560;
+    this._beep({ type: aggressive ? 'sawtooth' : 'triangle', f0: fStart, f1: fPeak, duration: 0.09, gain: 0.11 });
+    this._beep({ type: aggressive ? 'sawtooth' : 'triangle', f0: fPeak * 0.9, f1: fStart * 0.72, duration: 0.1, gain: 0.09, delay: 0.09 });
+  }
+
+  playFlameWhoosh() {
+    this.playNoiseBurst({ duration: 0.45, gain: 0.18, filterFreq: 680, filterType: 'bandpass' });
+    this._beep({ type: 'sawtooth', f0: 150, f1: 280, duration: 0.32, gain: 0.08 });
+  }
+
+  playExtinguishSpray() {
+    this.playNoiseBurst({ duration: 0.24, gain: 0.12, filterFreq: 2100, filterType: 'highpass' });
+  }
+
+  playBatSwing() {
+    this.playNoiseBurst({ duration: 0.12, gain: 0.13, filterFreq: 620, filterType: 'bandpass' });
+    this._beep({ type: 'triangle', f0: 260, f1: 110, duration: 0.11, gain: 0.12 });
+  }
+
+  playCheckpointUnlock() {
+    this._beep({ type: 'triangle', f0: 440, f1: 554.37, duration: 0.13, gain: 0.11 });
+    this._beep({ type: 'triangle', f0: 554.37, f1: 659.25, duration: 0.14, gain: 0.11, delay: 0.11 });
+    this._beep({ type: 'sine', f0: 659.25, f1: 880, duration: 0.22, gain: 0.12, delay: 0.22 });
+  }
 }

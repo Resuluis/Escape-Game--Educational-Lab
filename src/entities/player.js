@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import { BOTTLE, FIRE_RING, PLAYER, TERRAIN_SPEED, WORLD } from '../config.js';
 import { getRoadCenterX, getSurfaceInfo, getTerrainHeight } from '../world/terrain.js';
 import { SpeedModifierSystem } from '../systems/speedModifier.js';
-import { createPlayerMeshParts } from './characterMeshes.js';
+import {
+  createPlayerMeshParts,
+  createSpikedBatMesh,
+  createFireExtinguisherMesh,
+} from './characterMeshes.js';
 import { testCircleVsVehicleOBB } from './vehicle.js';
 
 // (vx, vz) hızını (tx, tz) hedefine en fazla maxDelta kadar yaklaştırır — yönden bağımsız ivme
@@ -154,6 +158,23 @@ export class PlayerCharacter {
     this.wrenchGroup.visible = false;
     this.armR.add(this.wrenchGroup);
 
+    // 3D Spiked Bat (Çivili Sopa — 10s Lucky Helper reward!)
+    this.spikedBatGroup = createSpikedBatMesh();
+    this.spikedBatGroup.position.set(0, -0.48, -0.05);
+    this.spikedBatGroup.visible = false;
+    this.armR.add(this.spikedBatGroup);
+
+    // 3D Fire Extinguisher (Yangın Söndürme Tüpü)
+    this.extinguisherGroup = createFireExtinguisherMesh();
+    this.extinguisherGroup.position.set(0, -0.46, -0.06);
+    this.extinguisherGroup.visible = false;
+    this.armR.add(this.extinguisherGroup);
+
+    this.spikedBatTimer = 0;
+    this.batSwingTimer = 0;
+    this.batSwingCooldown = 0;
+    this.extinguishAnimActive = false;
+
     // Headlamp SpotLight + soft local fill light for night / midnight levels
     this.headlampLight = new THREE.SpotLight(0xfff1cc, 0, 34, 0.56, 0.55, 1.3);
     this.headlampLight.position.set(0, 1.65, -0.15);
@@ -191,6 +212,12 @@ export class PlayerCharacter {
     this.fireRingCooldown = 0;
     this.fAbilityCooldown = 0;
     this.throwAnimTimer = 0;
+    this.spikedBatTimer = 0;
+    this.batSwingTimer = 0;
+    this.batSwingCooldown = 0;
+    this.extinguishAnimActive = false;
+    if (this.spikedBatGroup) this.spikedBatGroup.visible = false;
+    if (this.extinguisherGroup) this.extinguisherGroup.visible = false;
     this.stillTimer = 0;
     this.isSilent = false;
     this.noiseRadius = 0;
@@ -227,6 +254,7 @@ export class PlayerCharacter {
     this.isMoving = false;
     this.isSprinting = false;
     this.setRepairAnim(false);
+    this.setExtinguishAnim(false);
     this.setPushAnim(false);
     this.dashTimer = 0;
     this.stillTimer = 0;
@@ -277,6 +305,29 @@ export class PlayerCharacter {
       this.armL.rotation.x = 0;
       this.armR.rotation.x = 0;
     }
+  }
+
+  setExtinguishAnim(active) {
+    this.extinguishAnimActive = active;
+    if (this.extinguisherGroup) this.extinguisherGroup.visible = active;
+    if (!active) {
+      this.armL.rotation.x = 0;
+      this.armR.rotation.x = 0;
+      this.armR.rotation.z = 0;
+    }
+  }
+
+  grantSpikedBat(duration = 10.0) {
+    this.spikedBatTimer = duration;
+    this.batSwingCooldown = 0;
+    if (this.spikedBatGroup) this.spikedBatGroup.visible = true;
+  }
+
+  triggerBatSwing() {
+    if (this.spikedBatTimer <= 0 || this.batSwingCooldown > 0) return false;
+    this.batSwingTimer = 0.28;
+    this.batSwingCooldown = 0.42;
+    return true;
   }
   takeDamage(amount) {
     this.health = Math.max(0, this.health - amount);
@@ -481,14 +532,28 @@ export class PlayerCharacter {
     if (this.fireRingCooldown > 0) this.fireRingCooldown = Math.max(0, this.fireRingCooldown - dt);
     if (this.fAbilityCooldown > 0) this.fAbilityCooldown = Math.max(0, this.fAbilityCooldown - dt);
     if (this.throwAnimTimer > 0) this.throwAnimTimer = Math.max(0, this.throwAnimTimer - dt);
+    if (this.batSwingTimer > 0) this.batSwingTimer = Math.max(0, this.batSwingTimer - dt);
+    if (this.batSwingCooldown > 0) this.batSwingCooldown = Math.max(0, this.batSwingCooldown - dt);
+    if (this.spikedBatTimer > 0) {
+      this.spikedBatTimer = Math.max(0, this.spikedBatTimer - dt);
+      if (this.spikedBatGroup) {
+        this.spikedBatGroup.visible = this.spikedBatTimer > 0 && !this.repairAnimActive && !this.extinguishAnimActive;
+      }
+    }
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
 
-    if (perks && perks.has('medic') && this.health < PLAYER.MAX_HEALTH && this.health > 0) {
-      this.health = Math.min(PLAYER.MAX_HEALTH, this.health + 2.5 * dt);
+    const hasDoctor = !!(perks && (perks.has('medic') || perks.has('doctor')));
+    const hasChef = !!(perks && perks.has('chef'));
+    const conflictPenalty = !!(perks && perks.has('conflict_penalty'));
+    const buffMult = conflictPenalty ? 0.55 : 1.0;
+
+    if (hasDoctor && this.health < PLAYER.MAX_HEALTH && this.health > 0) {
+      this.health = Math.min(PLAYER.MAX_HEALTH, this.health + 2.4 * buffMult * dt);
     }
 
     if (!this.group.visible) {
-      this.stamina = Math.min(PLAYER.MAX_STAMINA, this.stamina + PLAYER.STAMINA_REGEN_IDLE * dt);
+      const idleRegen = PLAYER.STAMINA_REGEN_IDLE * (hasChef ? 1 + 0.85 * buffMult : 1);
+      this.stamina = Math.min(PLAYER.MAX_STAMINA, this.stamina + idleRegen * dt);
       if (this.staminaExhausted && this.stamina >= PLAYER.STAMINA_EXHAUST_RECOVER_THRESHOLD) {
         this.staminaExhausted = false;
       }
@@ -513,7 +578,8 @@ export class PlayerCharacter {
     this.isSprinting = wantsSprint;
 
     if (wantsSprint) {
-      const drain = perks && perks.has('medic') ? PLAYER.STAMINA_DRAIN * 0.72 : PLAYER.STAMINA_DRAIN;
+      const drainMult = hasChef ? 1 - 0.25 * buffMult : hasDoctor ? 0.82 : 1.0;
+      const drain = PLAYER.STAMINA_DRAIN * drainMult;
       this.stamina = Math.max(0, this.stamina - drain * dt);
       if (this.stamina <= 0) {
         this.stamina = 0;
@@ -522,7 +588,8 @@ export class PlayerCharacter {
       }
     } else if (this.dashTimer <= 0) {
       const baseRegen = len > 0.01 ? PLAYER.STAMINA_REGEN_WALK : PLAYER.STAMINA_REGEN_IDLE;
-      const regen = perks && perks.has('medic') ? baseRegen * 1.45 : baseRegen;
+      const regenMult = hasChef ? 1 + 0.85 * buffMult : hasDoctor ? 1.25 : 1.0;
+      const regen = baseRegen * regenMult;
       this.stamina = Math.min(PLAYER.MAX_STAMINA, this.stamina + regen * dt);
       if (this.staminaExhausted && this.stamina >= PLAYER.STAMINA_EXHAUST_RECOVER_THRESHOLD) {
         this.staminaExhausted = false;
@@ -732,11 +799,30 @@ export class PlayerCharacter {
     }
 
     if (!this.repairAnimActive && !this.pushAnimActive && !this.carriedPartMesh) {
-      if (this.throwAnimTimer > 0) {
+      if (this.extinguishAnimActive) {
+        this.repairAnimClock += 0.24;
+        this.torso.rotation.x = -0.14;
+        this.armL.rotation.x = 1.05;
+        this.armR.rotation.x = 1.25 + Math.sin(this.repairAnimClock * 2.2) * 0.12;
+        this.armR.rotation.z = Math.sin(this.repairAnimClock * 3.0) * 0.28;
+      } else if (this.batSwingTimer > 0) {
+        const u = 1 - this.batSwingTimer / 0.28;
+        this.armR.rotation.x = 1.35;
+        this.armR.rotation.z = THREE.MathUtils.lerp(-1.25, 1.45, u);
+        this.torso.rotation.y = THREE.MathUtils.lerp(-0.28, 0.34, u);
+      } else if (this.spikedBatTimer > 0) {
+        this.armR.rotation.x = 0.72;
+        this.armR.rotation.z = -0.25;
+        this.torso.rotation.y = 0;
+      } else if (this.throwAnimTimer > 0) {
         this.armR.rotation.x = Math.PI * 0.72 * (this.throwAnimTimer / 0.26);
+        this.torso.rotation.y = 0;
       } else if (this.tauntTimer > PLAYER.TAUNT_DURATION - 0.55) {
         this.armL.rotation.x = 2.2;
         this.armR.rotation.x = 2.2;
+        this.torso.rotation.y = 0;
+      } else {
+        this.torso.rotation.y = 0;
       }
     }
 

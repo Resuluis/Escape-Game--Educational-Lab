@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ENCOUNTERS, FIRE_RING, WORLD, ZOMBIE_AI } from '../config.js';
+import { CHECKPOINT_GATES, ENCOUNTERS, FIRE_RING, TRADER_OUTPOSTS, WORLD, ZOMBIE_AI } from '../config.js';
 import {
   getRoadCenterX,
   getTerrainHeight,
@@ -17,12 +17,14 @@ import {
   CrawlerZombie,
   HowlerZombie,
   LYING_PIVOT_Y,
+  PyroZombie,
   STAND_PIVOT_Y,
   ZOMBIE_VARIANTS,
+  ZombieDog,
   createEnemyInstance,
 } from './enemyClasses.js';
 
-export { BaseZombie, BehemothZombie, CrawlerZombie, HowlerZombie, ZOMBIE_VARIANTS };
+export { BaseZombie, BehemothZombie, CrawlerZombie, HowlerZombie, PyroZombie, ZOMBIE_VARIANTS, ZombieDog };
 
 function pushOutOfWorldColliders(pos, radius, colliders) {
   if (!colliders || colliders.length === 0) return false;
@@ -100,6 +102,121 @@ export class ZombieManager {
     return this.zombies[this.zombies.length - 1];
   }
 
+  /**
+   * Ölen evcil köpeği anında saldırgan bir Zombi Köpeğe dönüştürür!
+   */
+  spawnTurnedPetDogAt(x, z, worldColliders = [], targetPos = null, petName = 'Köpek') {
+    const startYaw = targetPos
+      ? Math.atan2(-(targetPos.x - x), -(targetPos.z - z))
+      : Math.random() * Math.PI * 2;
+    const zObj = this._addZombie(x, z, 'zombie_dog', false, Math.random() * Math.PI * 2, worldColliders, startYaw);
+    zObj.hp = 2;
+    zObj.maxHp = 2;
+    zObj.state = 'chase';
+    zObj.alertTimer = 28.0;
+    zObj.isTurnedPetDog = true;
+    zObj.turnedPetName = petName;
+    if (targetPos) {
+      zObj.lastKnownX = targetPos.x;
+      zObj.lastKnownZ = targetPos.z;
+    }
+    return zObj;
+  }
+
+  /**
+   * Reddedilen veya arabada ihanet eden enfekte NPC'yi anında saldırgan düşmana dönüştürür!
+   */
+  spawnHostileInfectedAt(x, z, worldColliders = [], targetPos = null, npcName = 'Enfekte Kurtulan') {
+    const startYaw = targetPos
+      ? Math.atan2(-(targetPos.x - x), -(targetPos.z - z))
+      : Math.random() * Math.PI * 2;
+    const zObj = this._addZombie(x, z, 'runner', false, Math.random() * Math.PI * 2, worldColliders, startYaw);
+    zObj.hp = 2;
+    zObj.maxHp = 2;
+    zObj.state = 'chase';
+    zObj.alertTimer = 24.0;
+    zObj.isInfectedNpc = true;
+    zObj.infectedNpcName = npcName;
+    if (targetPos) {
+      zObj.lastKnownX = targetPos.x;
+      zObj.lastKnownZ = targetPos.z;
+    }
+    return zObj;
+  }
+
+  /**
+   * 10 saniyelik Çivili Sopa yakın dövüş savurma darbesi — ön konideki zombileri sertçe savurur & devirir!
+   */
+  applyMeleeBatSwing(origin, yaw, radius = 3.9, arcCos = 0.05, onHit = null) {
+    const fwdX = -Math.sin(yaw);
+    const fwdZ = -Math.cos(yaw);
+    let hits = 0;
+
+    for (const z of this.zombies) {
+      if (z.state === 'dead' || z.state === 'ko') continue;
+      const dx = z.pos.x - origin.x;
+      const dz = z.pos.z - origin.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > radius + z.radius) continue;
+
+      const nx = dist > 0.01 ? dx / dist : fwdX;
+      const nz = dist > 0.01 ? dz / dist : fwdZ;
+      const dot = nx * fwdX + nz * fwdZ;
+      if (dist > 1.35 && dot < arcCos) continue;
+
+      z.hp = Math.max(0, z.hp - 2);
+      z.hitFlashTimer = 0.36;
+      const killed = z.hp <= 0;
+      const launchSpd = killed ? 12.8 : 10.5 * z.getKnockbackResistance();
+      this._launchVehicleKnockout(z, nx, nz, launchSpd, killed);
+      hits++;
+      if (onHit) onHit(z, killed);
+    }
+    return hits;
+  }
+
+  /**
+   * Dost Evcil Köpek ısırığı — zombiyi sersemletir, geri iter ve canını azaltır.
+   */
+  damageZombieFromPet(z, damage = 1, dirX = 0, dirZ = 1) {
+    if (!z || z.state === 'dead' || z.state === 'ko') return { hit: false, killed: false };
+    const len = Math.hypot(dirX, dirZ) || 1;
+    const nx = dirX / len;
+    const nz = dirZ / len;
+    z.hp = Math.max(0, z.hp - damage);
+    z.hitFlashTimer = 0.3;
+    const killed = z.hp <= 0;
+    if (killed) {
+      this._launchVehicleKnockout(z, nx, nz, 8.8, true);
+    } else {
+      z.onStunInterrupted();
+      z.state = 'stagger';
+      z.timer = 0.55;
+      z.airY = 0;
+      const kb = 6.2 * z.getKnockbackResistance();
+      z.vel.set(nx * kb, 1.2, nz * kb);
+      z.yaw = Math.atan2(nx, nz);
+    }
+    return { hit: true, killed };
+  }
+
+  /**
+   * Verilen noktaya en yakın aktif zombiyi bulur (Evcil köpek AI & yakınlık altyazıları için).
+   */
+  getNearestActiveZombie(pos, maxDist = 15) {
+    let best = null;
+    let bestD = maxDist;
+    for (const z of this.zombies) {
+      if (z.state === 'dead' || z.state === 'ko') continue;
+      const d = Math.hypot(z.pos.x - pos.x, z.pos.z - pos.z);
+      if (d < bestD) {
+        bestD = d;
+        best = z;
+      }
+    }
+    return best ? { zombie: best, dist: bestD } : null;
+  }
+
   knockoutAll(origin) {
     let count = 0;
     for (const z of this.zombies) {
@@ -135,6 +252,13 @@ export class ZombieManager {
         const ex = this._getRoadCenterX(enc.z) + enc.sideOffset;
         if ((x - ex) ** 2 + (z - enc.z) ** 2 < 9.5 * 9.5) return true;
       }
+      for (const op of TRADER_OUTPOSTS) {
+        const ox = this._getRoadCenterX(op.z) + op.sideOffset;
+        if ((x - ox) ** 2 + (z - op.z) ** 2 < 12.0 * 12.0) return true;
+      }
+      for (const cp of CHECKPOINT_GATES) {
+        if (Math.abs(z - cp.z) < 10.0) return true;
+      }
       return false;
     };
 
@@ -161,12 +285,29 @@ export class ZombieManager {
         if (nearEncounter(x, zz)) continue;
         if (isInWaterFeature(x, zz, 2.8)) continue;
 
-        const eliteBoost = Math.max(0, densityMult - 1.0) * 0.16;
+        // Seviyeye ve ilerlemeye göre kademeli düşman havuzu:
+        // Erken bölge (z > -410): Standart zombiler (+ ileri seviyelerde erken runner/howler)
+        // Orta bölge (-410 >= z > -810): Enfekte Köpekler (+ Howler, Bruiser, Runner)
+        // İleri bölge (z <= -810): Alev Püskürten Zombiler (+ Enfekte Köpekler, Behemoth, Howler, Bruiser)
+        const eliteBoost = Math.max(0, densityMult - 1.0) * 0.14 + extraChance * 0.18;
         let typeId = ['crawler', 'casual', 'worker', 'office'][Math.floor(rand() * 4)];
-        if (progress > 0.18 && rand() < 0.22 + extraChance * 0.25 + eliteBoost) typeId = 'howler';
-        else if (progress > 0.26 && rand() < 0.26 + extraChance * 0.3 + eliteBoost) typeId = 'runner';
-        if (progress > 0.48 && rand() < 0.2 + extraChance * 0.25 + eliteBoost) typeId = 'behemoth';
-        else if (progress > 0.58 && rand() < 0.18 + extraChance * 0.2 + eliteBoost) typeId = 'bruiser';
+        if (zz > -410) {
+          if (zz < -240 && rand() < 0.16 + eliteBoost) typeId = 'runner';
+          else if (level >= 2 && zz < -180 && rand() < 0.12 + eliteBoost * 0.5) typeId = 'howler';
+        } else if (zz > -810) {
+          const r = rand();
+          if (r < 0.28) typeId = 'zombie_dog';
+          else if (r < 0.44 + eliteBoost * 0.3) typeId = 'howler';
+          else if (r < 0.58 + eliteBoost * 0.4) typeId = 'bruiser';
+          else if (r < 0.72 + eliteBoost * 0.4) typeId = 'runner';
+        } else {
+          const r = rand();
+          if (r < 0.26) typeId = 'pyro';
+          else if (r < 0.46) typeId = 'zombie_dog';
+          else if (r < 0.60 + eliteBoost * 0.3) typeId = 'behemoth';
+          else if (r < 0.74 + eliteBoost * 0.3) typeId = 'howler';
+          else if (r < 0.84 + eliteBoost * 0.3) typeId = 'bruiser';
+        }
 
         this._addZombie(x, zz, typeId, false, rand() * Math.PI * 2, worldColliders);
       }
@@ -190,7 +331,12 @@ export class ZombieManager {
       const ex = this._getRoadCenterX(enc.z) + enc.sideOffset;
       const dirToRoad = enc.sideOffset > 0 ? -1 : 1;
       const guards = enc.shelterType === 'tree' || enc.shelterType === 'watchtower' ? 3 : 2;
-      const guardPool = ['crawler', 'casual', 'worker'];
+      const guardPool =
+        enc.z <= -810
+          ? ['pyro', 'zombie_dog', 'worker']
+          : enc.z <= -410
+            ? ['zombie_dog', 'crawler', 'casual']
+            : ['crawler', 'casual', 'worker'];
       for (let g = 0; g < guards; g++) {
         const angle = (g / guards) * Math.PI * 1.4 - 0.7;
         const gx = ex + dirToRoad * (3.6 + Math.cos(angle) * 2.1);
@@ -623,9 +769,9 @@ export class ZombieManager {
             z.landed = false;
             z.vel.set(0, 0, 0);
             z.parts.stunStars.visible = false;
-            z.parts.pivot.position.y = STAND_PIVOT_Y;
+            z.parts.pivot.position.y = z.parts.isQuadruped ? 0.46 : STAND_PIVOT_Y;
             z.parts.pivot.rotation.set(0, 0, 0);
-            z.mesh.scale.setScalar(z.getDisplayScale());
+            z.syncScale();
             z.mesh.position.copy(z.pos);
             z.mesh.visible = true;
           }
@@ -679,8 +825,9 @@ export class ZombieManager {
           const targetRotX = z.koFallDir * (Math.PI * 0.5);
           z.parts.pivot.rotation.x = THREE.MathUtils.lerp(z.parts.pivot.rotation.x, targetRotX, Math.min(1, dt * 10));
           z.parts.pivot.rotation.z = THREE.MathUtils.lerp(z.parts.pivot.rotation.z, 0, Math.min(1, dt * 8));
+          const standY = z.parts.isQuadruped ? 0.46 : STAND_PIVOT_Y;
           const heightBlend = THREE.MathUtils.clamp(z.airY / 0.85, 0, 1);
-          z.parts.pivot.position.y = THREE.MathUtils.lerp(LYING_PIVOT_Y, STAND_PIVOT_Y, heightBlend);
+          z.parts.pivot.position.y = THREE.MathUtils.lerp(LYING_PIVOT_Y, standY, heightBlend);
 
           z.pos.y = floorY + z.airY;
           z.mesh.position.copy(z.pos);
@@ -750,11 +897,13 @@ export class ZombieManager {
         z.mesh.rotation.set(0, z.yaw, 0);
 
         const slideIntensity = Math.min(1, Math.hypot(z.vel.x, z.vel.z) / 8.0);
-        z.parts.pivot.position.y = STAND_PIVOT_Y;
+        z.parts.pivot.position.y = z.parts.isQuadruped ? 0.46 : STAND_PIVOT_Y;
         z.parts.pivot.rotation.x = THREE.MathUtils.lerp(z.parts.pivot.rotation.x, 0.38 * slideIntensity, Math.min(1, dt * 12));
         z.parts.pivot.rotation.z = Math.sin(z.timer * 18) * 0.16;
-        z.parts.armL.rotation.x = Math.PI * 0.72;
-        z.parts.armR.rotation.x = Math.PI * 0.72;
+        if (!z.parts.isQuadruped) {
+          z.parts.armL.rotation.x = Math.PI * 0.72;
+          z.parts.armR.rotation.x = Math.PI * 0.72;
+        }
 
         if (z.timer <= 0) {
           z.state = 'stunned';
@@ -784,11 +933,13 @@ export class ZombieManager {
         z.pos.y = this._getTerrainHeight(z.pos.x, z.pos.z);
         z.mesh.position.copy(z.pos);
         z.mesh.rotation.set(0, z.yaw, 0);
-        z.parts.pivot.position.y = STAND_PIVOT_Y;
+        z.parts.pivot.position.y = z.parts.isQuadruped ? 0.46 : STAND_PIVOT_Y;
         z.parts.pivot.rotation.x = THREE.MathUtils.lerp(z.parts.pivot.rotation.x, 0.12, Math.min(1, dt * 10));
         z.parts.pivot.rotation.z = Math.sin(z.timer * 14) * 0.22;
-        z.parts.armL.rotation.x = Math.PI * 0.25;
-        z.parts.armR.rotation.x = Math.PI * 0.25;
+        if (!z.parts.isQuadruped) {
+          z.parts.armL.rotation.x = Math.PI * 0.25;
+          z.parts.armR.rotation.x = Math.PI * 0.25;
+        }
         z.parts.head.rotation.z = Math.sin(z.timer * 10) * 0.24;
 
         z.parts.stunStars.visible = true;
@@ -832,6 +983,7 @@ export class ZombieManager {
           alerted,
           targetSilent,
           targetFireZone,
+          targetInVehicle,
           ignorePlayer,
           fireZones,
           zoneSpeedMult,
@@ -842,6 +994,11 @@ export class ZombieManager {
             const count = this.broadcastHowlerAlert(howler, howlRadius, targetPos);
             if (callbacks && callbacks.onHowlerScream) {
               callbacks.onHowlerScream(howler, howlRadius, count);
+            }
+          },
+          onPyroFlame: (pyro, tPos, inVeh) => {
+            if (callbacks && callbacks.onPyroFlame) {
+              callbacks.onPyroFlame(pyro, tPos, inVeh);
             }
           },
         });
@@ -895,7 +1052,7 @@ export class ZombieManager {
           } else {
             z.pos.x += pMin;
           }
-          if (!freezeAI && !targetInvulnerable && z.attackCooldown <= 0 && z.state !== 'howl') {
+          if (!freezeAI && !targetInvulnerable && z.attackCooldown <= 0 && z.state !== 'howl' && z.state !== 'flame') {
             z.attackCooldown = z.getAttackCooldown(attackCdOverride ?? 1.35);
             if (callbacks && callbacks.onZombieHit) {
               callbacks.onZombieHit(z, false);
@@ -915,7 +1072,7 @@ export class ZombieManager {
       z.mesh.position.copy(z.pos);
       z.mesh.rotation.set(0, z.yaw, 0);
 
-      if (z.state === 'idle' || z.state === 'chase' || z.state === 'search' || z.state === 'howl' || z.state === 'investigate' || z.state === 'wait_fire') {
+      if (z.state === 'idle' || z.state === 'chase' || z.state === 'search' || z.state === 'howl' || z.state === 'flame' || z.state === 'investigate' || z.state === 'wait_fire') {
         z.updatePose(dt, freezeAI);
       }
     }

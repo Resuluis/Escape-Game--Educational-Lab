@@ -127,6 +127,11 @@
                 <div class="meter-track"><div id="bar-stamina" class="meter-fill f-moss" style="width: 100%"></div></div>
                 <span id="val-stamina" class="meter-num">100</span>
               </div>
+              <div id="pet-row" class="meter-row hidden" title="Sadık Evcil Köpeğin Canı">
+                <span id="ico-pet" class="ico-slot m-ico c-ochre"></span>
+                <div class="meter-track"><div id="bar-pet" class="meter-fill f-pet" style="width: 100%"></div></div>
+                <span id="val-pet" class="meter-num">100</span>
+              </div>
               <div id="foot-status-strip" class="foot-status-strip hidden">
                 <span id="pill-stealth" class="foot-pill">SESLİ</span>
                 <span id="pill-surface" class="foot-pill">PATİKA</span>
@@ -136,8 +141,23 @@
           </div>
         </div>
 
-        <!-- Top-Right: Level Tag + Reputation + Camera -->
+        <!-- Top-Right: Checkpoint Status + Alerts + Level/Time/Loot + Reputation + Radio + Camera -->
         <div class="hud-top-right">
+          <div id="fire-alert-pill" class="field-plate fire-alert-pill hidden">
+            <span id="ico-fire-alert" class="ico-slot"></span>
+            <span>ARAÇ YANIYOR! İN &amp; [F] SÖNDÜR</span>
+          </div>
+
+          <div id="bat-timer-pill" class="field-plate bat-timer-pill hidden">
+            <span id="ico-bat-timer" class="ico-slot"></span>
+            <span id="bat-timer-val">ÇİVİLİ SOPA 10.0s</span>
+          </div>
+
+          <div id="checkpoint-pill" class="field-plate checkpoint-pill" title="Sonraki Kontrol Noktası İçin Gerekli Temiz NPC">
+            <span id="ico-checkpoint" class="ico-slot c-teal"></span>
+            <span id="checkpoint-val">SV.1 · NPC 0/1</span>
+          </div>
+
           <div id="combo-pill" class="field-plate combo-pill hidden">
             <div class="combo-head">
               <span id="combo-count" class="combo-num">x2 COMBO</span>
@@ -169,6 +189,12 @@
             <span id="val-rep" class="rep-val">50</span>
           </div>
 
+          <button id="btn-crew-chat" class="field-btn crew-chat-btn hidden" title="Kurtarılan Ekip ile Telsiz Sohbeti (B)">
+            <span id="ico-crew-chat" class="ico-slot"></span>
+            <span class="btn-lbl">TELSİZ</span>
+            <span id="crew-chat-cnt" class="crew-cnt-pill">0</span>
+            <span class="key-tag">B</span>
+          </button>
           <button id="btn-cam" class="field-btn cam-btn" title="Kamera Bakışı Değiştir (C)">
             <span id="ico-cam" class="ico-slot"></span>
             <span id="cam-label" class="btn-lbl">3. KİŞİ</span>
@@ -177,8 +203,10 @@
         </div>
       </div>
 
-      <!-- Transient Notification Strip & Context Prompt -->
+      <!-- Transient Notification Strip, Live NPC Subtitle Strip & Context Prompt -->
       <div id="toast-box" class="toast-box"></div>
+      <div id="npc-chatter-box" class="npc-chatter-box hidden"></div>
+      <div id="npc-subtitle-bar" class="npc-subtitle-bar hidden"></div>
       <div id="context-prompt" class="context-prompt hidden"></div>
 
       <!-- Bottom Row: Mode-Aware 4-Skill Bar (Left) + Field Radar (Right) -->
@@ -190,6 +218,10 @@
                 <span id="ico-skill-mode" class="ico-slot"></span>
                 <span id="skill-mode-title">ARAÇ YETENEKLERİ</span>
                 <span class="skill-mode-cap">4/4</span>
+              </span>
+              <span id="slot-parts" class="skill-parts-pill" title="Hurda Parça — Hurdacı Kaya tezgâhında takas ve geliştirme için kullanılır">
+                <span id="ico-slot-parts" class="ico-slot c-parts"></span>
+                <span id="cnt-parts">0</span>
               </span>
               <button id="btn-open-skills" class="skill-cfg-btn" type="button" title="Yetenek ve Tuş Atamalarını Düzenle">
                 <span id="ico-skill-cfg" class="ico-slot"></span>
@@ -300,14 +332,18 @@
       </div>
     </div>
 
-    <!-- Dilemma Choice Modal -->
-    <div id="choice-modal" class="overlay hidden">
+    <!-- Dilemma Choice Modal (First-Person NPC Inspect View — Sheet anchored right!) -->
+    <div id="choice-modal" class="overlay overlay-fp-right hidden">
       <div class="sheet choice-sheet">
         <div class="choice-top">
           <div id="choice-avatar" class="choice-emblem"></div>
           <div class="choice-id">
-            <div class="sheet-kicker">YOL KENARI KARARI</div>
-            <h2 id="choice-title">Mekanik Kerem</h2>
+            <div class="npc-meta-row">
+              <span class="sheet-kicker">1. KİŞİ YÜZ YÜZE İNCELEME</span>
+              <span id="choice-temperament" class="npc-id-chip">SAKİN</span>
+              <span id="choice-rep-req" class="npc-mood-pill mood-calm">İTİBAR 30+</span>
+            </div>
+            <h2 id="choice-title">Kurtulan</h2>
             <div id="choice-perk" class="choice-perk"></div>
           </div>
           <div id="choice-seats-badge" class="seats-tag">0 / 4</div>
@@ -317,11 +353,128 @@
 
         <div id="choice-no-vehicle-warn" class="warn-strip warn-danger hidden"></div>
 
+        <div id="choice-inquiry-box" class="choice-inquiry-box hidden">
+          <div class="inquiry-head">
+            <span class="npc-id-chip">SORGULAMA</span>
+            <span>Yalan veya enfeksiyon şüphesini anlamak için soru sor:</span>
+          </div>
+          <div id="choice-inquiry-btns" class="inquiry-btns"></div>
+          <div id="choice-inquiry-reply" class="inquiry-reply hidden"></div>
+        </div>
+
+        <div id="choice-rep-warn" class="warn-strip warn-rep hidden"></div>
+        <div id="choice-conflict-box" class="warn-strip warn-conflict hidden"></div>
+
         <div id="choice-overload-warn" class="warn-strip hidden">
           Araç koltukları dolu. Yine de kurtarırsan yolcular kasaya sıkışır ve araç hızı düşer.
         </div>
 
         <div id="choice-buttons" class="choice-buttons"></div>
+      </div>
+    </div>
+
+    <!-- Lucky Helper Modal (10s Spiked Bat Grant — 1st-Person View) -->
+    <div id="helper-modal" class="overlay overlay-fp-right hidden">
+      <div class="sheet helper-sheet">
+        <div class="choice-top">
+          <div id="helper-avatar" class="choice-emblem helper-emblem"></div>
+          <div class="choice-id">
+            <div class="npc-meta-row">
+              <span class="sheet-kicker">ŞANSLI YARDIMCI</span>
+              <span class="npc-id-chip">10 SN BONUS</span>
+            </div>
+            <h2 id="helper-name">Gezgin Barış</h2>
+            <div class="choice-perk">Çivili Sopa — 10 saniye boyunca zombileri savur &amp; devir!</div>
+          </div>
+        </div>
+        <p id="helper-quote" class="choice-story"></p>
+        <div class="choice-buttons">
+          <button id="btn-helper-accept" class="choice-opt tone-good" type="button">
+            <div>
+              <div class="opt-title">Çivili Sopayı Al (10 Saniye)</div>
+              <div class="opt-sub">Yaya modda Sol Tık veya [F] ile zombileri savur &amp; devir! (+8 İtibar)</div>
+            </div>
+            <span class="opt-badge">AL (10sn)</span>
+          </button>
+          <button id="btn-helper-decline" class="choice-opt tone-neutral" type="button">
+            <div>
+              <div class="opt-title">Teşekkür Et &amp; Yola Devam Et</div>
+              <div class="opt-sub">Sopa burada kalır, araçla devam edersin</div>
+            </div>
+            <span class="opt-badge">GEÇ</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Crew Radio Chat Modal (Bounded NPC AI & Dialogue) -->
+    <div id="crew-chat-modal" class="overlay overlay-fp-right hidden">
+      <div class="sheet crew-chat-sheet">
+        <div class="choice-top">
+          <div id="crew-chat-avatar" class="choice-emblem"></div>
+          <div class="choice-id">
+            <div class="npc-meta-row">
+              <span class="sheet-kicker">EKİP TELSİZİ</span>
+              <span class="npc-id-chip">NPC AI</span>
+              <span id="crew-chat-mood" class="npc-mood-pill mood-calm">SAKİN</span>
+            </div>
+            <h2 id="crew-chat-name">Mekanik Kerem</h2>
+            <div id="crew-chat-trait" class="choice-perk">Tamirci · Pratik</div>
+          </div>
+          <button id="btn-crew-chat-close" class="field-btn" title="Telsizi Kapat (ESC / B)">KAPAT</button>
+        </div>
+
+        <div id="crew-chat-tabs" class="crew-chat-tabs"></div>
+
+        <div class="npc-trust-row">
+          <span class="npc-trust-lbl">EKİP GÜVENİ</span>
+          <div class="meter-track npc-trust-track">
+            <div id="crew-chat-trust-bar" class="meter-fill f-pine" style="width: 55%"></div>
+          </div>
+          <span id="crew-chat-trust-val" class="npc-trust-val">55%</span>
+        </div>
+
+        <div id="crew-chat-bubble" class="choice-story npc-dialogue-bubble"></div>
+        <div id="crew-chat-options" class="choice-buttons"></div>
+      </div>
+    </div>
+
+    <!-- Hurdacı Kaya Trader NPC Modal (Bounded Chat + Upgrade & Barter Counter) -->
+    <div id="trader-modal" class="overlay overlay-fp-right hidden">
+      <div class="sheet trader-sheet">
+        <div class="trader-header">
+          <div class="trader-id-wrap">
+            <div id="trader-avatar" class="choice-emblem trader-emblem"></div>
+            <div>
+              <div class="npc-meta-row">
+                <span class="sheet-kicker">SEYYAR TAKAS ATÖLYESİ</span>
+                <span class="npc-id-chip">TÜCCAR NPC</span>
+                <span id="trader-mood" class="npc-mood-pill mood-calm">SAKİN</span>
+              </div>
+              <h2 id="trader-title">Hurdacı Kaya</h2>
+              <div id="trader-subtitle" class="choice-perk">Çamlı Kavşak Tezgâhı · Malzeme Getir, Parça Takalım</div>
+            </div>
+          </div>
+          <button id="btn-trader-close" class="field-btn" title="Tezgâhtan Ayrıl (ESC)">YOLA DÖN</button>
+        </div>
+
+        <div id="trader-wallet" class="trader-wallet"></div>
+
+        <div class="trader-grid">
+          <section class="trader-chat-col">
+            <div class="mini-head">KAYA İLE SOHBET &amp; PAZARLIK</div>
+            <div id="trader-dialogue" class="choice-story npc-dialogue-bubble"></div>
+            <div id="trader-chat-options" class="trader-chat-options"></div>
+          </section>
+
+          <section class="trader-shop-col">
+            <div class="trader-subtabs">
+              <button id="btn-trader-tab-upgrades" class="trader-tab active" type="button">ARAÇ GELİŞTİRMELERİ</button>
+              <button id="btn-trader-tab-barter" class="trader-tab" type="button">MALZEME TAKASI &amp; BAKIM</button>
+            </div>
+            <div id="trader-shop-list" class="trader-shop-list"></div>
+          </section>
+        </div>
       </div>
     </div>
 
@@ -339,16 +492,15 @@
 
         <div id="title-key-grid" class="key-grid">
           <div class="key-item"><kbd>W A S D</kbd><span>Sürüş / Yürüyüş</span></div>
-          <div class="key-item"><kbd>E / F</kbd><span>Araçtan İn-Bin / Etkileşim &amp; Tahliye</span></div>
+          <div class="key-item"><kbd>E / F / B</kbd><span>İn-Bin · Etkileşim &amp; Tahliye · Telsiz</span></div>
           <div class="key-item"><kbd>C / R</kbd><span>1./3. Kişi Kamera / Araç Tamiri</span></div>
           <div class="key-item"><kbd>1–5 · SHIFT</kbd><span>Özelleştirilebilir 4 Yetenek Slotu</span></div>
         </div>
 
         <div class="field-note">
-          <strong>Ana Üs, Kulübe &amp; Garaj:</strong> Üs avlusunda <strong>Bilim Kulübesi</strong> iç mekanında
-          <strong>Dr. Selin</strong> ile üssü ve sefer planını geliştir; <strong>Araç Garajı</strong>'ndan aracını seç/modifiye et
-          ve Kuzey Kapısından bölüme çık. Araç ve Yaya modlarında özelleştirilebilir <strong>4'lü yetenek seti</strong> kullanılır;
-          bölümden bitişte veya <strong>Tahliye Noktasından [F]</strong> üsse dönebilirsin.
+          <strong>Ana Üs, Kulübe, Garaj &amp; Saha:</strong> Üs avlusunda <strong>Dr. Selin</strong> ve <strong>Araç Garajı</strong> ile hazırlan;
+          seferde <strong>Hurdacı Kaya</strong> tezgâhlarından geliştirme al, kurtardığın ekiple <strong>[B] Telsiz</strong>den konuş,
+          kontrol noktalarını aç ve <strong>Tahliye Noktası [F]</strong> veya <strong>Askeri Üs</strong> üzerinden üsse dön.
         </div>
 
         <div class="start-actions-row">
@@ -406,6 +558,10 @@
         </div>
 
         <div class="end-actions-row">
+          <button id="btn-respawn-checkpoint" class="cta-btn cta-ochre-soft hidden">
+            <span id="ico-respawn-cp" class="ico-slot"></span>
+            <span id="respawn-cp-label">KONTROL NOKTASINDAN DEVAM ET</span>
+          </button>
           <button id="btn-next-level" class="cta-btn cta-pine hidden">
             <span id="ico-next-level" class="ico-slot"></span>
             <span>SONRAKİ SEVİYE</span>

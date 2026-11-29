@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD, ENCOUNTERS, getLevelConfig } from '../config.js';
+import { WORLD, ENCOUNTERS, TRADER_OUTPOSTS, getLevelConfig } from '../config.js';
 
 // Primary river crossing (interactive drawbridge)
 export const RIVER_CONFIG = {

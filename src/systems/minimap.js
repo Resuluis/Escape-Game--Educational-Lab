@@ -26,6 +26,10 @@ export class MinimapRadar {
     inVehicle,
     zombies,
     encounters,
+    traders = [],
+    checkpoints = [],
+    petDogs = [],
+    luckyHelpers = [],
     pickups,
     hordeZ,
     scoutBonus,
@@ -240,6 +244,18 @@ export class MinimapRadar {
       }
     }
 
+    // Physical Checkpoint Barrier Gates (red = locked, green = open)
+    for (const g of checkpoints) {
+      if (Math.abs(g.z - focusPos.z) > range * 1.4) continue;
+      const gPt = toScreen(g.roadX, g.z);
+      ctx.strokeStyle = g.unlocked ? '#22c55e' : '#ef4444';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(gPt.x - 12, gPt.y);
+      ctx.lineTo(gPt.x + 12, gPt.y);
+      ctx.stroke();
+    }
+
     // EV Charging Stations (cyan diamond pins when unused)
     if (evStations && evStations.length > 0) {
       for (const st of evStations) {
@@ -326,7 +342,24 @@ export class MinimapRadar {
       ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
     }
 
-    // Unresolved Survivor Encounters
+    // Trader Outposts (distinct golden-teal workshop diamonds!)
+    for (const op of traders) {
+      const pt = toScreen(op.pos.x, op.pos.z);
+      if (pt.x < -10 || pt.x > w + 10 || pt.y < -10 || pt.y > h + 10) continue;
+      ctx.fillStyle = '#27948d';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pt.x, pt.y - 5.2);
+      ctx.lineTo(pt.x + 5.2, pt.y);
+      ctx.lineTo(pt.x, pt.y + 5.2);
+      ctx.lineTo(pt.x - 5.2, pt.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Unresolved Survivor Encounters (warm amber rings)
     for (const enc of encounters) {
       if (enc.resolved) continue;
       const pt = toScreen(enc.pos.x, enc.pos.z);
@@ -342,14 +375,49 @@ export class MinimapRadar {
       ctx.fill();
     }
 
-    // Zombies
+    // Lucky Helpers (emerald circles)
+    for (const h of luckyHelpers) {
+      if (h.claimed) continue;
+      const pt = toScreen(h.pos.x, h.pos.z);
+      if (pt.x < -8 || pt.x > w + 8 || pt.y < -8 || pt.y > h + 8) continue;
+      ctx.fillStyle = '#22c55e';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Pet Dogs (strays & active companion in warm gold)
+    for (const d of petDogs) {
+      if (!d.alive) continue;
+      const pt = toScreen(d.pos.x, d.pos.z);
+      if (pt.x < -8 || pt.x > w + 8 || pt.y < -8 || pt.y > h + 8) continue;
+      ctx.fillStyle = d.adopted ? '#fde047' : '#f59e0b';
+      ctx.strokeStyle = '#1f241f';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, d.adopted ? 3.5 : 3.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Zombies (skip defeated/KO'd)
     for (const z of zombies) {
       if (z.state === 'dead' || z.state === 'ko') continue;
       const pt = toScreen(z.pos.x, z.pos.z);
       if (pt.x < 0 || pt.x > w || pt.y < 0 || pt.y > h) continue;
-      ctx.fillStyle = z.state === 'chase' ? '#e05744' : '#7ea846';
+      ctx.fillStyle =
+        z.type === 'pyro'
+          ? '#f97316'
+          : z.type === 'zombie_dog'
+            ? '#fb7185'
+            : z.state === 'chase'
+              ? '#e05744'
+              : '#7ea846';
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, z.variant.id === 'bruiser' ? 3.1 : 2.1, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, z.variant.id === 'bruiser' || z.type === 'behemoth' ? 3.1 : 2.1, 0, Math.PI * 2);
       ctx.fill();
     }
 

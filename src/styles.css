@@ -3653,3 +3653,850 @@ kbd {
 .hud.is-cabin-mode .time-plate {
   display: none !important;
 }
+
+/* ==========================================================================
+   NPC AI, Crew Radio Chat ([B]), Live Chatter & Hurdacı Kaya Trader Hub
+   ========================================================================== */
+
+.c-parts {
+  color: #c2410c;
+}
+
+.dock-parts-slot {
+  background: #f4e6d2;
+  border-style: dashed;
+  cursor: default;
+}
+
+.dock-parts-slot:hover {
+  background: #f4e6d2;
+}
+
+.crew-chat-btn {
+  background: var(--teal);
+  color: #fff;
+}
+
+.crew-chat-btn:hover {
+  background: var(--teal-deep);
+}
+
+.crew-chat-btn .key-tag {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.crew-cnt-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 10px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Live Autonomous Cabin NPC Radio Chatter Banner */
+.npc-chatter-box {
+  position: fixed;
+  left: 16px;
+  bottom: 78px;
+  max-width: 390px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-left: 5px solid var(--teal);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 0 var(--ink);
+  padding: 9px 12px;
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 16;
+  animation: chatterPop 0.22s ease-out;
+}
+
+.npc-chatter-box.mood-tense {
+  border-left-color: var(--alert);
+}
+
+.npc-chatter-box.mood-hyped {
+  border-left-color: var(--ochre);
+}
+
+@keyframes chatterPop {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.npc-chatter-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--ink);
+  background: var(--slate-dark);
+  color: var(--paper);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.npc-chatter-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.npc-chatter-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 3px;
+}
+
+.npc-chatter-name {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.2px;
+}
+
+.npc-chatter-text {
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.npc-chatter-hint {
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--teal-deep);
+}
+
+.npc-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.npc-meta-row .sheet-kicker {
+  margin-bottom: 0;
+}
+
+.npc-id-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1.5px solid var(--ink);
+  background: var(--ochre);
+  color: #fff;
+}
+
+.npc-mood-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1.5px solid var(--ink);
+}
+
+.npc-mood-pill.mood-calm {
+  background: #dcebc2;
+  color: #2f4b10;
+}
+
+.npc-mood-pill.mood-alert {
+  background: #fde6b8;
+  color: #7c4505;
+}
+
+.npc-mood-pill.mood-hyped {
+  background: #cceff0;
+  color: #114c49;
+}
+
+.npc-mood-pill.mood-tense {
+  background: #f9d1cc;
+  color: #7d1e12;
+}
+
+/* Pre-Rescue Bounded Inquiry inside Choice Modal */
+.choice-inquiry-box {
+  background: #ebe2d0;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  margin-bottom: 12px;
+}
+
+.inquiry-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  margin-bottom: 7px;
+}
+
+.inquiry-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.inquiry-chip {
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink);
+  background: #fff;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 0 var(--ink);
+  padding: 5px 9px;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.12s ease;
+}
+
+.inquiry-chip:hover {
+  background: #fdf8ee;
+  transform: translateY(-1px);
+}
+
+.inquiry-chip.is-asked {
+  background: var(--paper-alt);
+  color: var(--ink-soft);
+  box-shadow: none;
+}
+
+.inquiry-reply {
+  margin-top: 8px;
+  padding: 7px 10px;
+  background: var(--paper);
+  border-left: 3.5px solid var(--teal);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+/* Crew Radio Chat Modal ([B]) */
+.crew-chat-sheet {
+  max-width: 600px;
+}
+
+.crew-chat-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.crew-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--ink);
+  background: var(--paper-alt);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.crew-tab.active {
+  background: var(--slate-dark);
+  color: var(--paper);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.npc-trust-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 11px;
+}
+
+.npc-trust-lbl {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.7px;
+  color: var(--ink-soft);
+}
+
+.npc-trust-track {
+  flex: 1;
+}
+
+.npc-trust-val {
+  font-size: 11px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  min-width: 32px;
+  text-align: right;
+}
+
+.npc-dialogue-bubble {
+  border-left-color: var(--teal);
+  font-weight: 650;
+}
+
+/* Hurdacı Kaya Trader Hub Modal */
+.trader-sheet {
+  max-width: 920px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+}
+
+.trader-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 11px;
+}
+
+.trader-id-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.trader-emblem {
+  background: #7c2d12;
+  color: #fde68a;
+}
+
+.trader-wallet {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--slate-dark);
+  color: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  padding: 8px 11px;
+  margin-bottom: 12px;
+}
+
+.wallet-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--slate-mid);
+  border: 1.5px solid rgba(243, 236, 224, 0.25);
+  border-radius: 3px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-discount {
+  margin-left: auto;
+  background: var(--pine);
+  color: #fff;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  padding: 4px 8px;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+}
+
+.trader-grid {
+  display: grid;
+  grid-template-columns: 310px 1fr;
+  gap: 14px;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.trader-chat-col {
+  display: flex;
+  flex-direction: column;
+  background: var(--paper-alt);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  padding: 11px;
+  overflow-y: auto;
+}
+
+.trader-chat-options {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.trader-shop-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.trader-subtabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin-bottom: 9px;
+}
+
+.trader-tab {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  padding: 8px 10px;
+  background: var(--paper-alt);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.trader-tab.active {
+  background: var(--ochre);
+  color: #fff;
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.trader-shop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow-y: auto;
+  padding-right: 4px;
+  max-height: 430px;
+}
+
+.shop-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 0 var(--ink);
+  padding: 9px 11px;
+}
+
+.shop-card.is-owned {
+  background: #e9f2dc;
+  border-color: var(--pine-deep);
+}
+
+.shop-card-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+}
+
+.shop-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--ink);
+  background: var(--paper-alt);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.shop-card.is-owned .shop-ico {
+  background: var(--pine);
+  color: #fff;
+}
+
+.shop-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.shop-name {
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.tier-tag {
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid var(--ink);
+  background: var(--paper-alt);
+  color: var(--ink-soft);
+}
+
+.shop-desc {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  margin: 2px 0 5px;
+  line-height: 1.3;
+}
+
+.shop-costs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cost-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1.5px solid var(--ink);
+  background: #f5efe3;
+  color: var(--ink);
+}
+
+.cost-chip.is-missing {
+  background: #fbe1dd;
+  border-color: var(--alert);
+  color: var(--alert-deep);
+}
+
+.cost-chip.is-discount {
+  background: #dff2c9;
+  border-color: var(--pine-deep);
+  color: #2f4b10;
+}
+
+.shop-buy-btn {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  padding: 8px 11px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 0 var(--ink);
+  background: var(--ochre);
+  color: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.shop-buy-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.shop-buy-btn:disabled {
+  background: var(--paper-deep);
+  color: var(--ink-soft);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.shop-buy-btn.is-owned-btn {
+  background: var(--pine);
+  color: #fff;
+  opacity: 0.92;
+}
+
+/* Trader Shout Bubble Variant & Garage Locked Upgrade Style */
+.shout-bubble.is-trader {
+  background: #fef3c7;
+  border-color: #7c2d12;
+  color: #451a03;
+}
+
+.g-up-btn.is-locked-up {
+  opacity: 0.72;
+  background: #e9e1d2;
+}
+
+.g-up-btn.is-locked-up .g-up-tag {
+  background: var(--slate-dark);
+  color: #fde68a;
+}
+
+@media (max-width: 820px) {
+  .trader-grid {
+    grid-template-columns: 1fr;
+  }
+  .trader-shop-list {
+    max-height: 260px;
+  }
+  .npc-chatter-box {
+    max-width: 280px;
+    bottom: 72px;
+  }
+}
+
+/* ==========================================================================
+   Wave 2: 1st-Person NPC Inspection Framing, Live Subtitles, Pet, Bat, Fire, Checkpoints
+   ========================================================================== */
+
+/* Transparent left side so the 3D stylized NPC stands clearly visible in 1st-person close-up! */
+.overlay.overlay-fp-right {
+  background: linear-gradient(90deg, rgba(14, 20, 18, 0.05) 0%, rgba(14, 20, 18, 0.22) 48%, rgba(14, 20, 18, 0.68) 100%);
+  backdrop-filter: none;
+  justify-content: flex-end;
+  padding-right: 26px;
+}
+
+.overlay.overlay-fp-right .choice-sheet,
+.overlay.overlay-fp-right .crew-chat-sheet,
+.overlay.overlay-fp-right .helper-sheet {
+  width: min(500px, 92vw);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.overlay.overlay-fp-right .trader-sheet {
+  width: min(740px, 64vw);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.helper-emblem {
+  background: #15803d;
+  color: #fef08a;
+}
+
+/* Live Cinema Subtitle Strip (crash / zombie proximity / fire / betrayal / checkpoints) */
+.npc-subtitle-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  max-width: min(640px, 88vw);
+  background: rgba(20, 26, 22, 0.9);
+  color: #f6efe0;
+  border: 2px solid #ebe2cf;
+  border-left: 6px solid var(--ochre);
+  border-radius: 6px;
+  padding: 9px 16px;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.38;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
+  z-index: 16;
+  pointer-events: none;
+  animation: subPop 0.22s ease-out;
+}
+
+.npc-subtitle-bar .sub-speaker {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: #fde047;
+  margin-right: 7px;
+}
+
+.npc-subtitle-bar.tone-danger {
+  border-left-color: #ef4444;
+  background: rgba(45, 14, 14, 0.93);
+}
+
+.npc-subtitle-bar.tone-good {
+  border-left-color: #22c55e;
+  background: rgba(15, 38, 24, 0.92);
+}
+
+@keyframes subPop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* Status Pills: Checkpoint Progress, 10s Spiked Bat, Vehicle Fire Alert */
+.checkpoint-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+}
+
+.checkpoint-pill.is-ready {
+  background: #dcfce7;
+  border-color: #166534;
+  color: #14532d;
+}
+
+.bat-timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  background: #166534;
+  color: #fef08a;
+  border-color: #14532d;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+}
+
+.fire-alert-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  background: #dc2626;
+  color: #fff;
+  border-color: #7f1d1d;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  animation: fireBlink 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes fireBlink {
+  from {
+    transform: scale(1);
+    box-shadow: 0 2px 0 #7f1d1d, 0 0 8px rgba(239, 68, 68, 0.5);
+  }
+  to {
+    transform: scale(1.03);
+    box-shadow: 0 2px 0 #7f1d1d, 0 0 18px rgba(249, 115, 22, 0.9);
+  }
+}
+
+.meter-fill.f-pet {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+
+/* Inquiry suspicion cue & conflict/reputation warning strips */
+.inquiry-reply.is-suspicious {
+  background: #fef2f2;
+  border-color: #dc2626;
+  color: #7f1d1d;
+}
+
+.warn-strip.warn-rep {
+  background: #fef3c7;
+  border-color: #b45309;
+  color: #78350f;
+}
+
+.warn-strip.warn-conflict {
+  background: #fee2e2;
+  border-color: #b91c1c;
+  color: #7f1d1d;
+}
+
+.tone-neutral .opt-badge {
+  background: var(--slate-dark);
+  color: var(--paper);
+}
+
+.choice-opt.c-expose {
+  background: #fef2f2;
+  border-color: #991b1b;
+}
+
+.choice-opt.c-gift {
+  background: #f0fdfa;
+  border-color: #0f766e;
+}
+
+.choice-opt.c-gift .opt-badge {
+  background: #0f766e;
+  color: #fff;
+}
+
+.shout-bubble.is-helper {
+  background: #dcfce7;
+  border-color: #15803d;
+  color: #14532d;
+}
+
+.shout-bubble.is-pet {
+  background: #fef9c3;
+  border-color: #b45309;
+  color: #713f12;
+}
+
+@media (max-width: 900px) {
+  .overlay.overlay-fp-right {
+    justify-content: center;
+    padding-right: 12px;
+  }
+  .overlay.overlay-fp-right .trader-sheet {
+    width: 96vw;
+  }
+}
+
+
+/* Compact Salvage Parts pill inside 4-slot Skill Bar header + hide NPC combat HUD in Base/Cabin */
+.skill-parts-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  background: rgba(180, 83, 9, 0.14);
+  border: 1.5px solid #b45309;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #9a3412;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+  margin-right: 4px;
+}
+.hud.is-base-mode #checkpoint-pill,
+.hud.is-base-mode #fire-alert-pill,
+.hud.is-base-mode #bat-timer-pill,
+.hud.is-base-mode #btn-crew-chat,
+.hud.is-cabin-mode #checkpoint-pill,
+.hud.is-cabin-mode #fire-alert-pill,
+.hud.is-cabin-mode #bat-timer-pill,
+.hud.is-cabin-mode #btn-crew-chat {
+  display: none !important;
+}

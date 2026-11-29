@@ -95,6 +95,30 @@ export const ZOMBIE_VARIANTS = [
     hp: 2,
     accessory: 'helmet',
   },
+  {
+    id: 'zombie_dog',
+    classType: 'zombie_dog',
+    skin: 0x4d7c3f,
+    shirt: 0x2f3e28,
+    pants: 0x1f2937,
+    eye: 0xfacc15,
+    speed: ENEMY_CLASSES.zombie_dog.speed,
+    scale: ENEMY_CLASSES.zombie_dog.scale,
+    hp: ENEMY_CLASSES.zombie_dog.hp,
+    accessory: 'zombie_dog',
+  },
+  {
+    id: 'pyro',
+    classType: 'pyro',
+    skin: 0x7c2d12,
+    shirt: 0x9a3412,
+    pants: 0x1c1917,
+    eye: 0xfef08a,
+    speed: ENEMY_CLASSES.pyro.speed,
+    scale: ENEMY_CLASSES.pyro.scale,
+    hp: ENEMY_CLASSES.pyro.hp,
+    accessory: 'pyro_flame',
+  },
 ];
 
 export const STAND_PIVOT_Y = 0.9;
@@ -211,8 +235,9 @@ export class BaseZombie {
   syncScale() {
     if (this.state === 'ko' || this.state === 'dead') return;
     const s = this.getDisplayScale();
-    this.mesh.scale.setScalar(s);
-    this.radius = 0.48 * s;
+    const bs = this.parts && this.parts.buildScale ? this.parts.buildScale : { x: 1, y: 1, z: 1 };
+    this.mesh.scale.set(s * bs.x, s * bs.y, s * bs.z);
+    this.radius = (this.isQuadruped ? 0.44 : 0.48) * s;
   }
 
   /**
@@ -703,6 +728,145 @@ export class BehemothZombie extends BaseZombie {
 }
 
 /**
+ * 4. ZombieDog (Enfekte Köpek — Seviye 2+)
+ * Dört ayaklı, alçak siluetli, çok hızlı koşan saldırgan mutant köpek.
+ */
+export class ZombieDog extends BaseZombie {
+  constructor(opts) {
+    super(opts);
+    this.isQuadruped = true;
+    this.radius = 0.44 * this.getDisplayScale();
+  }
+
+  updatePose(dt, freezeAI) {
+    const isFast = this.state === 'chase' || this.state === 'investigate' || this.state === 'search';
+    if (!freezeAI) {
+      this.phase += dt * (isFast ? 4.4 : 1.6);
+    }
+    const gallop = freezeAI || this.state === 'wait_fire' ? 0 : Math.sin(this.phase * 4.2);
+    const amp = isFast ? 0.78 : 0.3;
+    const bounce = freezeAI || this.state === 'wait_fire' ? 0 : Math.abs(gallop) * (isFast ? 0.1 : 0.03);
+
+    this.parts.pivot.position.y = 0.46 + bounce;
+    this.parts.pivot.rotation.set(isFast ? gallop * 0.12 : 0, 0, gallop * 0.05);
+    // Ön ayaklar (armL/armR) ve arka ayaklar (legL/legR) dörtnala salınır
+    this.parts.armL.rotation.set(gallop * amp, 0, 0);
+    this.parts.armR.rotation.set(gallop * amp * 0.85 + 0.18, 0, 0);
+    this.parts.legL.rotation.set(-gallop * amp, 0, 0);
+    this.parts.legR.rotation.set(-gallop * amp * 0.85 - 0.18, 0, 0);
+    this.parts.head.rotation.set(isFast ? -0.14 : 0, 0, freezeAI ? 0 : Math.sin(this.phase * 3.5) * 0.1);
+  }
+}
+
+/**
+ * 5. PyroZombie (Alev Püskürten Zombi — Seviye 3)
+ * Menzile girdiğinde turuncu parlayıp araca veya oyuncuya alev püskürterek aracı yakar!
+ */
+export class PyroZombie extends BaseZombie {
+  constructor(opts) {
+    super(opts);
+    this.flameCooldown = 1.6;
+    this.flameWindupTimer = 0;
+    this.flameActiveTimer = 0;
+  }
+
+  tickCooldowns(dt) {
+    super.tickCooldowns(dt);
+    if (this.flameCooldown > 0) this.flameCooldown = Math.max(0, this.flameCooldown - dt);
+  }
+
+  onStunInterrupted() {
+    this.flameWindupTimer = 0;
+    this.flameActiveTimer = 0;
+  }
+
+  updateActiveBehavior(dt, context) {
+    const {
+      targetPos,
+      dx,
+      dz,
+      dist,
+      canSee,
+      hearsPlayer,
+      taunted,
+      alerted,
+      ignorePlayer,
+      targetInVehicle,
+    } = context;
+
+    if (this.state === 'flame') {
+      if (ignorePlayer) {
+        this.state = 'idle';
+        this.flameWindupTimer = 0;
+        this.flameActiveTimer = 0;
+        return;
+      }
+      this.rotateToward(Math.atan2(-dx, -dz), dt);
+      if (this.flameWindupTimer > 0) {
+        this.flameWindupTimer -= dt;
+        if (this.flameWindupTimer <= 0) {
+          this.flameWindupTimer = 0;
+          this.flameActiveTimer = 0.72;
+          this.flameCooldown = ENEMY_CLASSES.pyro.flameCooldown;
+          if (context.onPyroFlame) {
+            context.onPyroFlame(this, targetPos, !!targetInVehicle);
+          }
+        }
+      } else {
+        this.flameActiveTimer -= dt;
+        if (this.flameActiveTimer <= 0) {
+          this.state = 'chase';
+        }
+      }
+      return;
+    }
+
+    const flameRange = ENEMY_CLASSES.pyro.flameRange || 13.5;
+    if (
+      (this.state === 'chase' || this.state === 'wait_fire') &&
+      this.flameCooldown <= 0 &&
+      !ignorePlayer &&
+      dist <= flameRange &&
+      (canSee || hearsPlayer || taunted || alerted)
+    ) {
+      this.state = 'flame';
+      this.flameWindupTimer = Math.max(0.25, ENEMY_CLASSES.pyro.flameWindup || 0.7);
+      this.flameActiveTimer = 0;
+      return;
+    }
+
+    super.updateActiveBehavior(dt, context);
+  }
+
+  updatePose(dt, freezeAI) {
+    if (this.state === 'flame') {
+      this.parts.pivot.position.y = STAND_PIVOT_Y;
+      const spitting = this.flameWindupTimer <= 0;
+      this.parts.pivot.rotation.set(spitting ? 0.14 : -0.18, 0, Math.sin(this.phase * 16) * 0.05);
+      this.parts.head.rotation.x = spitting ? 0.18 : -0.25;
+      this.parts.head.rotation.z = 0;
+      this.parts.armL.rotation.set(Math.PI * 0.56, 0, -0.35);
+      this.parts.armR.rotation.set(Math.PI * 0.56, 0, 0.35);
+      this.parts.legL.rotation.x = 0;
+      this.parts.legR.rotation.x = 0;
+      if (this.parts.throatMat) {
+        this.parts.throatMat.emissiveIntensity = spitting ? 3.6 : 2.1;
+      }
+      if (this.hitFlashTimer <= 0) {
+        this.parts.skinMat.emissive.setHex(spitting ? 0xff5500 : 0xd97706);
+        this.parts.skinMat.emissiveIntensity = spitting ? 0.65 : 0.35;
+      }
+      if (!freezeAI) this.phase += dt * 3.5;
+      return;
+    }
+    if (this.parts.throatMat) {
+      this.parts.throatMat.emissiveIntensity = this.flameCooldown <= 0 ? 1.5 : 0.45;
+    }
+    super.updatePose(dt, freezeAI);
+  }
+}
+
+/**
  * Verilen düşman tipi kimliğine göre uygun kalıtım sınıfı örneği üretir.
  */
 export function createEnemyInstance(typeId, opts) {
@@ -711,5 +875,7 @@ export function createEnemyInstance(typeId, opts) {
   if (variant.classType === 'crawler') return new CrawlerZombie(fullOpts);
   if (variant.classType === 'howler') return new HowlerZombie(fullOpts);
   if (variant.classType === 'behemoth') return new BehemothZombie(fullOpts);
+  if (variant.classType === 'zombie_dog') return new ZombieDog(fullOpts);
+  if (variant.classType === 'pyro') return new PyroZombie(fullOpts);
   return new BaseZombie(fullOpts);
 }
