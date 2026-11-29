@@ -533,7 +533,7 @@ export class EscapeVehicle {
    * Temiz 1. kişi telsiz/kabin sohbet kamerası: kabin duvarı veya koltuk başlıklarına çarpmadan
    * doğrudan seçili yolcunun yüzüne odaklanır ve yolcuyu ekranın sol tarafına hizalar!
    */
-  getCockpitPassengerLookPose(npcId = null) {
+  getCockpitPassengerLookPose(npcId = null, phase = 'talk') {
     const L = this.layout;
     this.group.updateMatrixWorld(true);
     let targetMesh = this.passengerMeshes.find((pm) => pm.userData.npcId === npcId) || this.passengerMeshes[0];
@@ -546,18 +546,27 @@ export class EscapeVehicle {
       };
     }
 
+    const isDecide = phase === 'decide';
     const pLocal = targetMesh.position;
     const headLocal = new THREE.Vector3(pLocal.x, pLocal.y + 0.64, pLocal.z);
     let eyeLocal;
     let lookLocal;
     if (targetMesh.userData.inCabin) {
-      // Ön koltuktaki yolcu: sol-ön kokpitten engelsiz doğrudan yüze bakış
+      // Ön koltuktaki yolcu: konuşmada tam merkezde, kararda sol üçte birde
       eyeLocal = new THREE.Vector3(L.driverX - 0.04, headLocal.y + 0.04, headLocal.z - 0.52);
-      lookLocal = new THREE.Vector3(headLocal.x + 0.12, headLocal.y - 0.04, headLocal.z + 0.18);
+      lookLocal = new THREE.Vector3(
+        headLocal.x + (isDecide ? 0.16 : 0.0),
+        headLocal.y + (isDecide ? -0.04 : -0.14),
+        headLocal.z + (isDecide ? 0.22 : 0.04)
+      );
     } else {
       // Açık kasadaki yolcu: kabin arka duvarının gerisinden engelsiz doğrudan yüze bakış!
-      eyeLocal = new THREE.Vector3(pLocal.x + 0.38, headLocal.y + 0.16, pLocal.z - 1.35);
-      lookLocal = new THREE.Vector3(headLocal.x + 0.28, headLocal.y - 0.06, headLocal.z);
+      eyeLocal = new THREE.Vector3(pLocal.x + (isDecide ? 0.38 : 0.18), headLocal.y + 0.16, pLocal.z - 1.35);
+      lookLocal = new THREE.Vector3(
+        headLocal.x + (isDecide ? 0.32 : 0.0),
+        headLocal.y + (isDecide ? -0.06 : -0.18),
+        headLocal.z
+      );
     }
     return {
       eye: eyeLocal.applyMatrix4(this.bodyPivot.matrixWorld),

@@ -498,148 +498,326 @@
       </div>
     </div>
 
-    <!-- Dilemma Choice Modal (First-Person NPC Inspect View — Sheet anchored right!) -->
-    <div id="choice-modal" class="overlay overlay-fp-right hidden">
-      <div class="sheet choice-sheet">
-        <div class="choice-top">
-          <div id="choice-avatar" class="choice-emblem"></div>
-          <div class="choice-id">
-            <div class="npc-meta-row">
-              <span class="sheet-kicker">1. KİŞİ YÜZ YÜZE İNCELEME</span>
-              <span id="choice-temperament" class="npc-id-chip">SAKİN</span>
-              <span id="choice-rep-req" class="npc-mood-pill mood-calm">İTİBAR 30+</span>
-            </div>
-            <h2 id="choice-title">Kurtulan</h2>
-            <div id="choice-perk" class="choice-perk"></div>
-          </div>
+    <!-- Dilemma Choice Modal (2-Phase Dialogue: 1. Konuşma & Sorgulama -> 2. Karar Anı) -->
+    <div id="choice-modal" class="overlay dlg-stage hidden" data-phase="talk">
+      <div class="dlg-topbar">
+        <div class="dlg-stepper" role="tablist" aria-label="Diyalog aşamaları">
+          <button id="btn-choice-phase-talk" class="dlg-step is-active" data-step="talk" type="button" role="tab">
+            <span class="dlg-step-num">1</span>
+            <span>KONUŞMA</span>
+          </button>
+          <span class="dlg-step-sep" aria-hidden="true">›</span>
+          <button id="btn-choice-phase-decide" class="dlg-step" data-step="decide" type="button" role="tab">
+            <span class="dlg-step-num">2</span>
+            <span>KARAR</span>
+          </button>
+        </div>
+        <div class="dlg-top-meta">
+          <span id="choice-rep-req" class="npc-mood-pill mood-calm">İTİBAR 30+</span>
           <div id="choice-seats-badge" class="seats-tag">0 / 4</div>
         </div>
+      </div>
 
-        <p id="choice-story" class="choice-story"></p>
-
-        <div id="choice-no-vehicle-warn" class="warn-strip warn-danger hidden"></div>
-
-        <div id="choice-inquiry-box" class="choice-inquiry-box hidden">
-          <div class="inquiry-head">
-            <span class="npc-id-chip">SORGULAMA</span>
-            <span>Yalan veya enfeksiyon şüphesini anlamak için soru sor:</span>
+      <!-- Phase 1: Konuşma & Sorgulama (Bottom Cinematic Stage) -->
+      <div class="dlg-talk-pane">
+        <div class="dlg-talk-card">
+          <div class="dlg-speaker-row">
+            <div id="choice-avatar" class="choice-emblem dlg-emblem"></div>
+            <div class="dlg-speaker-meta">
+              <div class="dlg-speaker-name-row">
+                <h2 id="choice-title">Kurtulan</h2>
+                <span id="choice-role-tag" class="dlg-role-tag">İDDİA: KURTULAN</span>
+                <span id="choice-temperament" class="npc-id-chip">SAKİN</span>
+              </div>
+              <div id="choice-perk" class="choice-perk"></div>
+            </div>
+            <div id="choice-clue-strip" class="dlg-clue-strip"></div>
           </div>
-          <div id="choice-inquiry-btns" class="inquiry-btns"></div>
-          <div id="choice-inquiry-reply" class="inquiry-reply hidden"></div>
+
+          <div id="choice-speech-wrap" class="dlg-speech-wrap">
+            <div id="choice-player-prompt" class="dlg-player-prompt hidden"></div>
+            <p id="choice-story" class="dlg-speech-text"></p>
+          </div>
+
+          <div class="dlg-talk-footer">
+            <div id="choice-inquiry-box" class="dlg-topic-col">
+              <div class="dlg-topic-label">SORGULA &amp; İPUCU TOPLA</div>
+              <div id="choice-inquiry-btns" class="dlg-topic-btns"></div>
+            </div>
+            <button id="btn-choice-go-decide" class="dlg-cta-btn" type="button">
+              <span class="dlg-cta-text">KARAR VER</span>
+              <span class="dlg-cta-arrow" aria-hidden="true">→</span>
+              <span class="dlg-key-hint">SPACE</span>
+            </button>
+          </div>
         </div>
+      </div>
 
-        <div id="choice-rep-warn" class="warn-strip warn-rep hidden"></div>
-        <div id="choice-conflict-box" class="warn-strip warn-conflict hidden"></div>
+      <!-- Phase 2: Karar Anı (Right Decision Drawer) -->
+      <div class="dlg-decide-pane">
+        <div class="sheet dlg-decide-sheet">
+          <div class="dlg-decide-head">
+            <div class="dlg-decide-id">
+              <span class="dlg-decide-kicker">2 · KARAR ANI</span>
+              <h2 id="choice-decide-title">Kurtulan</h2>
+              <div id="choice-decide-sub" class="dlg-decide-sub"></div>
+            </div>
+            <button id="btn-choice-back-talk" class="dlg-back-btn" type="button">← Konuşmaya Dön</button>
+          </div>
 
-        <div id="choice-overload-warn" class="warn-strip hidden">
-          Araç koltukları dolu. Yine de kurtarırsan yolcular kasaya sıkışır ve araç hızı düşer.
+          <div id="choice-clue-summary" class="dlg-summary-card"></div>
+
+          <div id="choice-no-vehicle-warn" class="warn-strip warn-danger hidden"></div>
+          <div id="choice-rep-warn" class="warn-strip warn-rep hidden"></div>
+          <div id="choice-conflict-box" class="warn-strip warn-conflict hidden"></div>
+          <div id="choice-overload-warn" class="warn-strip hidden">
+            Araç koltukları dolu. Yine de kurtarırsan yolcular kasaya sıkışır ve araç hızı düşer.
+          </div>
+
+          <div class="dlg-section-label">KARARINI SEÇ</div>
+          <div id="choice-buttons" class="choice-buttons"></div>
         </div>
-
-        <div id="choice-buttons" class="choice-buttons"></div>
       </div>
     </div>
 
-    <!-- Lucky Helper Modal (10s Spiked Bat Grant — 1st-Person View) -->
-    <div id="helper-modal" class="overlay overlay-fp-right hidden">
-      <div class="sheet helper-sheet">
-        <div class="choice-top">
-          <div id="helper-avatar" class="choice-emblem helper-emblem"></div>
-          <div class="choice-id">
-            <div class="npc-meta-row">
-              <span class="sheet-kicker">ŞANSLI YARDIMCI</span>
-              <span class="npc-id-chip">10 SN BONUS</span>
-            </div>
-            <h2 id="helper-name">Gezgin Barış</h2>
-            <div class="choice-perk">Çivili Sopa — 10 saniye boyunca zombileri savur &amp; devir!</div>
-          </div>
-        </div>
-        <p id="helper-quote" class="choice-story"></p>
-        <div class="choice-buttons">
-          <button id="btn-helper-accept" class="choice-opt tone-good" type="button">
-            <div>
-              <div class="opt-title">Çivili Sopayı Al (10 Saniye)</div>
-              <div class="opt-sub">Yaya modda Sol Tık veya [F] ile zombileri savur &amp; devir! (+8 İtibar)</div>
-            </div>
-            <span class="opt-badge">AL (10sn)</span>
+    <!-- Lucky Helper Modal (2-Phase Dialogue: 1. Konuşma -> 2. Karar) -->
+    <div id="helper-modal" class="overlay dlg-stage hidden" data-phase="talk">
+      <div class="dlg-topbar">
+        <div class="dlg-stepper" role="tablist" aria-label="Yardımcı aşamaları">
+          <button id="btn-helper-phase-talk" class="dlg-step is-active" data-step="talk" type="button" role="tab">
+            <span class="dlg-step-num">1</span>
+            <span>KONUŞMA</span>
           </button>
-          <button id="btn-helper-decline" class="choice-opt tone-neutral" type="button">
-            <div>
-              <div class="opt-title">Teşekkür Et &amp; Yola Devam Et</div>
-              <div class="opt-sub">Sopa burada kalır, araçla devam edersin</div>
+          <span class="dlg-step-sep" aria-hidden="true">›</span>
+          <button id="btn-helper-phase-decide" class="dlg-step" data-step="decide" type="button" role="tab">
+            <span class="dlg-step-num">2</span>
+            <span>KARAR</span>
+          </button>
+        </div>
+        <div class="dlg-top-meta">
+          <span class="npc-id-chip">ŞANSLI YARDIMCI · 10 SN BONUS</span>
+        </div>
+      </div>
+
+      <div class="dlg-talk-pane">
+        <div class="dlg-talk-card">
+          <div class="dlg-speaker-row">
+            <div id="helper-avatar" class="choice-emblem dlg-emblem helper-emblem"></div>
+            <div class="dlg-speaker-meta">
+              <div class="dlg-speaker-name-row">
+                <h2 id="helper-name">Gezgin Barış</h2>
+                <span class="dlg-role-tag dlg-tag-good">ÇİVİLİ SOPA</span>
+              </div>
+              <div class="choice-perk">10 saniye boyunca zombileri savur &amp; devir!</div>
             </div>
-            <span class="opt-badge">GEÇ</span>
+          </div>
+
+          <div class="dlg-speech-wrap">
+            <p id="helper-quote" class="dlg-speech-text"></p>
+          </div>
+
+          <div class="dlg-talk-footer is-simple">
+            <div class="dlg-talk-hint">Teklifi kabul etmek veya yola devam etmek için karar ekranına geç.</div>
+            <button id="btn-helper-go-decide" class="dlg-cta-btn" type="button">
+              <span class="dlg-cta-text">KARAR VER</span>
+              <span class="dlg-cta-arrow" aria-hidden="true">→</span>
+              <span class="dlg-key-hint">SPACE</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dlg-decide-pane">
+        <div class="sheet dlg-decide-sheet">
+          <div class="dlg-decide-head">
+            <div class="dlg-decide-id">
+              <span class="dlg-decide-kicker">2 · KARAR ANI</span>
+              <h2 id="helper-decide-name">Gezgin Barış</h2>
+              <div class="dlg-decide-sub">Çivili Sopa — 10 saniye yakın dövüş bonusu (+8 İtibar)</div>
+            </div>
+            <button id="btn-helper-back-talk" class="dlg-back-btn" type="button">← Konuşmaya Dön</button>
+          </div>
+
+          <div class="dlg-section-label">KARARINI SEÇ</div>
+          <div class="choice-buttons">
+            <button id="btn-helper-accept" class="choice-opt tone-good" type="button">
+              <div>
+                <div class="opt-title">Çivili Sopayı Al (10 Saniye)</div>
+                <div class="opt-sub">Yaya modda Sol Tık veya [F] ile zombileri savur &amp; devir! (+8 İtibar)</div>
+              </div>
+              <span class="opt-badge">AL (10sn)</span>
+            </button>
+            <button id="btn-helper-decline" class="choice-opt tone-neutral" type="button">
+              <div>
+                <div class="opt-title">Teşekkür Et &amp; Yola Devam Et</div>
+                <div class="opt-sub">Sopa burada kalır, araçla devam edersin</div>
+              </div>
+              <span class="opt-badge">GEÇ</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Crew Radio Chat Modal (2-Phase Dialogue: 1. Konuşma -> 2. Karar & Destek) -->
+    <div id="crew-chat-modal" class="overlay dlg-stage hidden" data-phase="talk">
+      <div class="dlg-topbar">
+        <div class="dlg-stepper" role="tablist" aria-label="Telsiz aşamaları">
+          <button id="btn-crew-phase-talk" class="dlg-step is-active" data-step="talk" type="button" role="tab">
+            <span class="dlg-step-num">1</span>
+            <span>KONUŞMA</span>
+          </button>
+          <span class="dlg-step-sep" aria-hidden="true">›</span>
+          <button id="btn-crew-phase-decide" class="dlg-step" data-step="decide" type="button" role="tab">
+            <span class="dlg-step-num">2</span>
+            <span>KARAR &amp; DESTEK</span>
+            <span id="crew-decide-alert-dot" class="dlg-alert-dot hidden" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div class="dlg-top-meta">
+          <div class="dlg-trust-pill" title="Ekip Güveni">
+            <span class="npc-trust-lbl">GÜVEN</span>
+            <div class="meter-track dlg-trust-track">
+              <div id="crew-chat-trust-bar" class="meter-fill f-pine" style="width: 55%"></div>
+            </div>
+            <span id="crew-chat-trust-val" class="npc-trust-val">55%</span>
+          </div>
+          <button id="btn-crew-chat-close" class="field-btn" title="Telsizi Kapat (ESC / B)">
+            <span>KAPAT</span>
+            <span class="key-tag">ESC</span>
           </button>
         </div>
       </div>
-    </div>
 
-    <!-- Crew Radio Chat Modal (Bounded NPC AI & Dialogue) -->
-    <div id="crew-chat-modal" class="overlay overlay-fp-right hidden">
-      <div class="sheet crew-chat-sheet">
-        <div class="choice-top">
-          <div id="crew-chat-avatar" class="choice-emblem"></div>
-          <div class="choice-id">
-            <div class="npc-meta-row">
-              <span class="sheet-kicker">EKİP TELSİZİ</span>
-              <span class="npc-id-chip">NPC AI</span>
-              <span id="crew-chat-mood" class="npc-mood-pill mood-calm">SAKİN</span>
+      <div class="dlg-talk-pane">
+        <div id="crew-chat-tabs" class="crew-chat-tabs dlg-floating-tabs"></div>
+        <div class="dlg-talk-card">
+          <div class="dlg-speaker-row">
+            <div id="crew-chat-avatar" class="choice-emblem dlg-emblem"></div>
+            <div class="dlg-speaker-meta">
+              <div class="dlg-speaker-name-row">
+                <h2 id="crew-chat-name">Mekanik Kerem</h2>
+                <span class="npc-id-chip">EKİP TELSİZİ</span>
+                <span id="crew-chat-mood" class="npc-mood-pill mood-calm">SAKİN</span>
+              </div>
+              <div id="crew-chat-trait" class="choice-perk">Tamirci · Pratik</div>
             </div>
-            <h2 id="crew-chat-name">Mekanik Kerem</h2>
-            <div id="crew-chat-trait" class="choice-perk">Tamirci · Pratik</div>
           </div>
-          <button id="btn-crew-chat-close" class="field-btn" title="Telsizi Kapat (ESC / B)">KAPAT</button>
-        </div>
 
-        <div id="crew-chat-tabs" class="crew-chat-tabs"></div>
-
-        <div class="npc-trust-row">
-          <span class="npc-trust-lbl">EKİP GÜVENİ</span>
-          <div class="meter-track npc-trust-track">
-            <div id="crew-chat-trust-bar" class="meter-fill f-pine" style="width: 55%"></div>
+          <div class="dlg-speech-wrap">
+            <div id="crew-player-prompt" class="dlg-player-prompt hidden"></div>
+            <div id="crew-chat-bubble" class="dlg-speech-text"></div>
           </div>
-          <span id="crew-chat-trust-val" class="npc-trust-val">55%</span>
-        </div>
 
-        <div id="crew-chat-bubble" class="choice-story npc-dialogue-bubble"></div>
-        <div id="crew-chat-options" class="choice-buttons"></div>
+          <div class="dlg-talk-footer">
+            <div class="dlg-topic-col">
+              <div id="crew-topic-label" class="dlg-topic-label">KONUŞMA KONULARI</div>
+              <div id="crew-chat-options" class="dlg-topic-btns"></div>
+            </div>
+            <button id="btn-crew-go-decide" class="dlg-cta-btn" type="button">
+              <span id="crew-go-decide-label" class="dlg-cta-text">KARAR &amp; DESTEK</span>
+              <span class="dlg-cta-arrow" aria-hidden="true">→</span>
+              <span class="dlg-key-hint">SPACE</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dlg-decide-pane">
+        <div class="sheet dlg-decide-sheet">
+          <div class="dlg-decide-head">
+            <div class="dlg-decide-id">
+              <span class="dlg-decide-kicker">2 · EKİP KARARI &amp; DESTEK</span>
+              <h2 id="crew-decide-name">Mekanik Kerem</h2>
+              <div id="crew-decide-sub" class="dlg-decide-sub"></div>
+            </div>
+            <button id="btn-crew-back-talk" class="dlg-back-btn" type="button">← Sohbete Dön</button>
+          </div>
+
+          <div id="crew-decide-tabs" class="crew-chat-tabs"></div>
+          <div id="crew-decide-alert" class="warn-strip warn-conflict hidden"></div>
+
+          <div class="dlg-section-label">EKİP AKSİYONLARI &amp; KARARLAR</div>
+          <div id="crew-chat-action-options" class="choice-buttons"></div>
+        </div>
       </div>
     </div>
 
-    <!-- Hurdacı Kaya Trader NPC Modal -->
-    <div id="trader-modal" class="overlay overlay-fp-right hidden">
-      <div class="sheet trader-sheet">
-        <div class="trader-header">
-          <div class="trader-id-wrap">
-            <div id="trader-avatar" class="choice-emblem trader-emblem"></div>
-            <div>
-              <div class="npc-meta-row">
-                <span class="sheet-kicker">SEYYAR TAKAS ATÖLYESİ</span>
-                <span class="npc-id-chip">TÜCCAR NPC</span>
+    <!-- Hurdacı Kaya Trader NPC Modal (2-Phase Dialogue: 1. Sohbet & Pazarlık -> 2. Tezgâh & Takas) -->
+    <div id="trader-modal" class="overlay dlg-stage hidden" data-phase="talk">
+      <div class="dlg-topbar">
+        <div class="dlg-stepper" role="tablist" aria-label="Tüccar aşamaları">
+          <button id="btn-trader-phase-talk" class="dlg-step is-active" data-step="talk" type="button" role="tab">
+            <span class="dlg-step-num">1</span>
+            <span>SOHBET &amp; PAZARLIK</span>
+          </button>
+          <span class="dlg-step-sep" aria-hidden="true">›</span>
+          <button id="btn-trader-phase-decide" class="dlg-step" data-step="decide" type="button" role="tab">
+            <span class="dlg-step-num">2</span>
+            <span>TEZGÂH &amp; TAKAS</span>
+            <span id="trader-discount-dot" class="dlg-discount-dot hidden">-1</span>
+          </button>
+        </div>
+        <div class="dlg-top-meta">
+          <div id="trader-wallet" class="trader-wallet dlg-top-wallet"></div>
+          <button id="btn-trader-close" class="field-btn" title="Tezgâhtan Ayrıl (ESC)">
+            <span>YOLA DÖN</span>
+            <span class="key-tag">ESC</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="dlg-talk-pane">
+        <div class="dlg-talk-card">
+          <div class="dlg-speaker-row">
+            <div id="trader-avatar" class="choice-emblem dlg-emblem trader-emblem"></div>
+            <div class="dlg-speaker-meta">
+              <div class="dlg-speaker-name-row">
+                <h2 id="trader-title">Hurdacı Kaya</h2>
+                <span class="dlg-role-tag dlg-tag-trader">TÜCCAR NPC</span>
                 <span id="trader-mood" class="npc-mood-pill mood-calm">SAKİN</span>
               </div>
-              <h2 id="trader-title">Hurdacı Kaya</h2>
               <div id="trader-subtitle" class="choice-perk">Çamlı Kavşak Tezgâhı · Malzeme Getir, Parça Takalım</div>
             </div>
           </div>
-          <button id="btn-trader-close" class="field-btn" title="Tezgâhtan Ayrıl (ESC)">YOLA DÖN</button>
-        </div>
 
-        <div id="trader-wallet" class="trader-wallet"></div>
+          <div class="dlg-speech-wrap">
+            <div id="trader-player-prompt" class="dlg-player-prompt hidden"></div>
+            <div id="trader-dialogue" class="dlg-speech-text"></div>
+          </div>
 
-        <div class="trader-grid">
-          <section class="trader-chat-col">
-            <div class="mini-head">KAYA İLE SOHBET &amp; PAZARLIK</div>
-            <div id="trader-dialogue" class="choice-story npc-dialogue-bubble"></div>
-            <div id="trader-chat-options" class="trader-chat-options"></div>
-          </section>
-
-          <section class="trader-shop-col">
-            <div class="trader-subtabs">
-              <button id="btn-trader-tab-upgrades" class="trader-tab active" type="button">ARAÇ GELİŞTİRMELERİ</button>
-              <button id="btn-trader-tab-barter" class="trader-tab" type="button">MALZEME TAKASI &amp; BAKIM</button>
+          <div class="dlg-talk-footer">
+            <div class="dlg-topic-col">
+              <div class="dlg-topic-label">KAYA İLE SOHBET &amp; PAZARLIK</div>
+              <div id="trader-chat-options" class="dlg-topic-btns"></div>
             </div>
-            <div id="trader-shop-list" class="trader-shop-list"></div>
-          </section>
+            <button id="btn-trader-go-decide" class="dlg-cta-btn" type="button">
+              <span class="dlg-cta-text">TEZGÂHA GEÇ</span>
+              <span class="dlg-cta-arrow" aria-hidden="true">→</span>
+              <span class="dlg-key-hint">SPACE</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dlg-decide-pane">
+        <div class="sheet dlg-decide-sheet dlg-trader-sheet">
+          <div class="dlg-decide-head">
+            <div class="dlg-decide-id">
+              <span class="dlg-decide-kicker">2 · TEZGÂH &amp; TAKAS</span>
+              <h2>Hurdacı Kaya Atölyesi</h2>
+              <div id="trader-shop-note" class="dlg-decide-sub">Araç parçası tak veya malzeme takas et</div>
+            </div>
+            <button id="btn-trader-back-talk" class="dlg-back-btn" type="button">← Sohbete Dön</button>
+          </div>
+
+          <div id="trader-shop-quote" class="dlg-mini-quote hidden"></div>
+
+          <div class="trader-subtabs">
+            <button id="btn-trader-tab-upgrades" class="trader-tab active" type="button">ARAÇ GELİŞTİRMELERİ</button>
+            <button id="btn-trader-tab-barter" class="trader-tab" type="button">MALZEME TAKASI &amp; BAKIM</button>
+          </div>
+          <div id="trader-shop-list" class="trader-shop-list"></div>
         </div>
       </div>
     </div>

@@ -123,7 +123,7 @@ export class TraderManager {
     return best;
   }
 
-  getFirstPersonInspectPose(op) {
+  getFirstPersonInspectPose(op, phase = 'talk') {
     op.group.updateMatrixWorld(true);
     const headWorld = new THREE.Vector3();
     if (op.npc && op.npc.headGroup) {
@@ -132,10 +132,17 @@ export class TraderManager {
       headWorld.copy(op.pos).add(new THREE.Vector3(0, 1.7, 0));
     }
     const fwd = new THREE.Vector3(Math.sin(op.facingYaw), 0, Math.cos(op.facingYaw)).normalize();
-    // Right-handed Three.js: screen-RIGHT = (-fwd) x up = (fwd.z, 0, -fwd.x) -> frames Kaya cleanly on the left!
+    // Right-handed Three.js: screen-RIGHT = (-fwd) x up = (fwd.z, 0, -fwd.x)
     const camRight = new THREE.Vector3(fwd.z, 0, -fwd.x).normalize();
-    const eye = headWorld.clone().addScaledVector(fwd, 2.35).add(new THREE.Vector3(0, 0.06, 0));
-    const look = headWorld.clone().addScaledVector(camRight, 0.82).add(new THREE.Vector3(0, -0.1, 0));
+    const isDecide = phase === 'decide';
+    const eye = headWorld
+      .clone()
+      .addScaledVector(fwd, isDecide ? 2.38 : 2.15)
+      .add(new THREE.Vector3(0, isDecide ? 0.06 : 0.08, 0));
+    const look = headWorld
+      .clone()
+      .addScaledVector(camRight, isDecide ? 0.78 : 0.0)
+      .add(new THREE.Vector3(0, isDecide ? -0.1 : -0.24, 0));
     return { eye, look };
   }
 }

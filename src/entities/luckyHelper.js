@@ -134,7 +134,7 @@ export class LuckyHelperManager {
     return best;
   }
 
-  getFirstPersonInspectPose(helper) {
+  getFirstPersonInspectPose(helper, phase = 'talk') {
     helper.group.updateMatrixWorld(true);
     const headWorld = new THREE.Vector3();
     if (helper.fig && helper.fig.headGroup) {
@@ -144,8 +144,15 @@ export class LuckyHelperManager {
     }
     const fwd = new THREE.Vector3(Math.sin(helper.facingYaw), 0, Math.cos(helper.facingYaw)).normalize();
     const camRight = new THREE.Vector3(fwd.z, 0, -fwd.x).normalize();
-    const eye = headWorld.clone().addScaledVector(fwd, 2.15).add(new THREE.Vector3(0, 0.02, 0));
-    const look = headWorld.clone().addScaledVector(camRight, 0.62).add(new THREE.Vector3(0, -0.1, 0));
+    const isDecide = phase === 'decide';
+    const eye = headWorld
+      .clone()
+      .addScaledVector(fwd, isDecide ? 2.18 : 2.02)
+      .add(new THREE.Vector3(0, isDecide ? 0.02 : 0.05, 0));
+    const look = headWorld
+      .clone()
+      .addScaledVector(camRight, isDecide ? 0.58 : 0.0)
+      .add(new THREE.Vector3(0, isDecide ? -0.1 : -0.24, 0));
     return { eye, look };
   }
 

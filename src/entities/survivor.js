@@ -161,7 +161,7 @@ export class SurvivorManager {
    * Her sığınak tipine özel mesafe ve doğru `camRight` ofseti ile NPC ekranın sol tarafında
    * net ve engelsiz görünürken diyalog paneli sağ tarafta açılır (sıfır üst üste binme!).
    */
-  getFirstPersonInspectPose(enc) {
+  getFirstPersonInspectPose(enc, phase = 'talk') {
     enc.group.updateMatrixWorld(true);
     const headWorld = new THREE.Vector3();
     if (enc.primary && enc.primary.headGroup) {
@@ -176,7 +176,7 @@ export class SurvivorManager {
     const camRight = new THREE.Vector3(fwd.z, 0, -fwd.x).normalize();
 
     const sType = enc.cfg.shelterType;
-    const dist =
+    const baseDist =
       sType === 'barricade_cabin'
         ? 1.78
         : sType === 'cabin'
@@ -188,17 +188,20 @@ export class SurvivorManager {
               : sType === 'watchtower'
                 ? 1.92
                 : 1.92;
-    const eyeLift = sType === 'cave' ? 0.1 : sType === 'barricade_cabin' ? 0.08 : 0.02;
+    const isDecide = phase === 'decide';
+    const dist = isDecide ? baseDist * 1.03 : baseDist * 0.96;
+    const eyeLift = (sType === 'cave' ? 0.1 : sType === 'barricade_cabin' ? 0.08 : 0.02) + (isDecide ? 0.02 : 0.04);
 
-    // Place camera directly in front of the NPC and pan slightly screen-RIGHT so NPC sits cleanly in the left third!
+    // Konuşma anı: NPC ortada temiz portre (alt diyalog çubuğunun üstünde).
+    // Karar anı: Kamera hafif sağa kayar, NPC sol üçte birde kalır, sağda karar çekmecesi açılır.
     const eye = headWorld
       .clone()
       .addScaledVector(fwd, dist)
       .add(new THREE.Vector3(0, eyeLift, 0));
     const look = headWorld
       .clone()
-      .addScaledVector(camRight, 0.58)
-      .add(new THREE.Vector3(0, -0.1, 0));
+      .addScaledVector(camRight, isDecide ? 0.56 : 0.0)
+      .add(new THREE.Vector3(0, isDecide ? -0.09 : -0.22, 0));
     return { eye, look };
   }
 

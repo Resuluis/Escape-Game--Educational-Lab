@@ -216,6 +216,7 @@ class VadiKacisiGame {
     this._dialogueCamInit = false;
     this._dialogueHiddenZombies = [];
     this._dialogueFocusActive = false;
+    this.dialoguePhase = 'talk';
     this.garageTurntable = true;
     this.garageWideView = false;
     this.garageCockpitPreview = false;
@@ -472,26 +473,41 @@ class VadiKacisiGame {
 
       choiceAvatar: document.getElementById('choice-avatar'),
       choiceTitle: document.getElementById('choice-title'),
+      choiceRoleTag: document.getElementById('choice-role-tag'),
       choicePerk: document.getElementById('choice-perk'),
       choiceTemperament: document.getElementById('choice-temperament'),
       choiceRepReq: document.getElementById('choice-rep-req'),
       choiceSeatsBadge: document.getElementById('choice-seats-badge'),
+      choiceClueStrip: document.getElementById('choice-clue-strip'),
+      choiceSpeechWrap: document.getElementById('choice-speech-wrap'),
+      choicePlayerPrompt: document.getElementById('choice-player-prompt'),
       choiceStory: document.getElementById('choice-story'),
       choiceNoVehicleWarn: document.getElementById('choice-no-vehicle-warn'),
       choiceInquiryBox: document.getElementById('choice-inquiry-box'),
       choiceInquiryBtns: document.getElementById('choice-inquiry-btns'),
-      choiceInquiryReply: document.getElementById('choice-inquiry-reply'),
+      choiceDecideTitle: document.getElementById('choice-decide-title'),
+      choiceDecideSub: document.getElementById('choice-decide-sub'),
+      choiceClueSummary: document.getElementById('choice-clue-summary'),
       choiceRepWarn: document.getElementById('choice-rep-warn'),
       choiceConflictBox: document.getElementById('choice-conflict-box'),
       choiceOverloadWarn: document.getElementById('choice-overload-warn'),
       choiceButtons: document.getElementById('choice-buttons'),
+      btnChoicePhaseTalk: document.getElementById('btn-choice-phase-talk'),
+      btnChoicePhaseDecide: document.getElementById('btn-choice-phase-decide'),
+      btnChoiceGoDecide: document.getElementById('btn-choice-go-decide'),
+      btnChoiceBackTalk: document.getElementById('btn-choice-back-talk'),
 
       helperModal: document.getElementById('helper-modal'),
       helperAvatar: document.getElementById('helper-avatar'),
       helperName: document.getElementById('helper-name'),
+      helperDecideName: document.getElementById('helper-decide-name'),
       helperQuote: document.getElementById('helper-quote'),
       btnHelperAccept: document.getElementById('btn-helper-accept'),
       btnHelperDecline: document.getElementById('btn-helper-decline'),
+      btnHelperPhaseTalk: document.getElementById('btn-helper-phase-talk'),
+      btnHelperPhaseDecide: document.getElementById('btn-helper-phase-decide'),
+      btnHelperGoDecide: document.getElementById('btn-helper-go-decide'),
+      btnHelperBackTalk: document.getElementById('btn-helper-back-talk'),
       btnRespawnCheckpoint: document.getElementById('btn-respawn-checkpoint'),
       respawnCpLabel: document.getElementById('respawn-cp-label'),
 
@@ -501,10 +517,23 @@ class VadiKacisiGame {
       crewChatName: document.getElementById('crew-chat-name'),
       crewChatTrait: document.getElementById('crew-chat-trait'),
       crewChatTabs: document.getElementById('crew-chat-tabs'),
+      crewDecideTabs: document.getElementById('crew-decide-tabs'),
       crewChatTrustBar: document.getElementById('crew-chat-trust-bar'),
       crewChatTrustVal: document.getElementById('crew-chat-trust-val'),
+      crewPlayerPrompt: document.getElementById('crew-player-prompt'),
       crewChatBubble: document.getElementById('crew-chat-bubble'),
+      crewTopicLabel: document.getElementById('crew-topic-label'),
       crewChatOptions: document.getElementById('crew-chat-options'),
+      crewChatActionOptions: document.getElementById('crew-chat-action-options'),
+      crewDecideName: document.getElementById('crew-decide-name'),
+      crewDecideSub: document.getElementById('crew-decide-sub'),
+      crewDecideAlert: document.getElementById('crew-decide-alert'),
+      crewDecideAlertDot: document.getElementById('crew-decide-alert-dot'),
+      crewGoDecideLabel: document.getElementById('crew-go-decide-label'),
+      btnCrewPhaseTalk: document.getElementById('btn-crew-phase-talk'),
+      btnCrewPhaseDecide: document.getElementById('btn-crew-phase-decide'),
+      btnCrewGoDecide: document.getElementById('btn-crew-go-decide'),
+      btnCrewBackTalk: document.getElementById('btn-crew-back-talk'),
 
       traderModal: document.getElementById('trader-modal'),
       traderAvatar: document.getElementById('trader-avatar'),
@@ -512,11 +541,19 @@ class VadiKacisiGame {
       traderTitle: document.getElementById('trader-title'),
       traderSubtitle: document.getElementById('trader-subtitle'),
       traderWallet: document.getElementById('trader-wallet'),
+      traderPlayerPrompt: document.getElementById('trader-player-prompt'),
       traderDialogue: document.getElementById('trader-dialogue'),
       traderChatOptions: document.getElementById('trader-chat-options'),
+      traderShopNote: document.getElementById('trader-shop-note'),
+      traderShopQuote: document.getElementById('trader-shop-quote'),
+      traderDiscountDot: document.getElementById('trader-discount-dot'),
       btnTraderTabUpgrades: document.getElementById('btn-trader-tab-upgrades'),
       btnTraderTabBarter: document.getElementById('btn-trader-tab-barter'),
       traderShopList: document.getElementById('trader-shop-list'),
+      btnTraderPhaseTalk: document.getElementById('btn-trader-phase-talk'),
+      btnTraderPhaseDecide: document.getElementById('btn-trader-phase-decide'),
+      btnTraderGoDecide: document.getElementById('btn-trader-go-decide'),
+      btnTraderBackTalk: document.getElementById('btn-trader-back-talk'),
 
       endBadge: document.getElementById('end-badge'),
       endTitle: document.getElementById('end-title'),
@@ -701,6 +738,36 @@ class VadiKacisiGame {
         else if (e.code === 'KeyM') this.toggleMute();
         else if (e.code === 'KeyP' || e.code === 'Escape') this.togglePause();
         return;
+      }
+      if (
+        this.state === 'choice' ||
+        this.state === 'luckyHelper' ||
+        this.state === 'crewChat' ||
+        this.state === 'trader'
+      ) {
+        const modalKey = this.state === 'luckyHelper' ? 'helper' : this.state;
+        if (e.code === 'Tab') {
+          e.preventDefault();
+          this._setDialoguePhase(modalKey, this.dialoguePhase === 'talk' ? 'decide' : 'talk');
+          return;
+        }
+        if ((e.code === 'Space' || e.code === 'Enter') && this.dialoguePhase === 'talk') {
+          const activeTag = document.activeElement?.tagName;
+          if (activeTag !== 'BUTTON' || e.code === 'Space') {
+            e.preventDefault();
+            this._setDialoguePhase(modalKey, 'decide');
+            return;
+          }
+        }
+        if (e.code === 'Backspace' && this.dialoguePhase === 'decide') {
+          e.preventDefault();
+          this._setDialoguePhase(modalKey, 'talk');
+          return;
+        }
+        if (this.state === 'choice' && e.code === 'Escape' && this.dialoguePhase === 'decide') {
+          this._setDialoguePhase('choice', 'talk');
+          return;
+        }
       }
       if (this.state === 'crewChat' && (e.code === 'Escape' || e.code === 'KeyB')) {
         this.closeCrewChat();
@@ -921,6 +988,26 @@ class VadiKacisiGame {
     if (this.ui.btnHelperDecline) {
       this.ui.btnHelperDecline.addEventListener('click', () => this.closeLuckyHelperModal());
     }
+    // 2-Phase Dialogue Switchers (1. Konuşma <-> 2. Karar)
+    this.ui.btnChoicePhaseTalk?.addEventListener('click', () => this._setDialoguePhase('choice', 'talk'));
+    this.ui.btnChoicePhaseDecide?.addEventListener('click', () => this._setDialoguePhase('choice', 'decide'));
+    this.ui.btnChoiceGoDecide?.addEventListener('click', () => this._setDialoguePhase('choice', 'decide'));
+    this.ui.btnChoiceBackTalk?.addEventListener('click', () => this._setDialoguePhase('choice', 'talk'));
+
+    this.ui.btnHelperPhaseTalk?.addEventListener('click', () => this._setDialoguePhase('helper', 'talk'));
+    this.ui.btnHelperPhaseDecide?.addEventListener('click', () => this._setDialoguePhase('helper', 'decide'));
+    this.ui.btnHelperGoDecide?.addEventListener('click', () => this._setDialoguePhase('helper', 'decide'));
+    this.ui.btnHelperBackTalk?.addEventListener('click', () => this._setDialoguePhase('helper', 'talk'));
+
+    this.ui.btnCrewPhaseTalk?.addEventListener('click', () => this._setDialoguePhase('crewChat', 'talk'));
+    this.ui.btnCrewPhaseDecide?.addEventListener('click', () => this._setDialoguePhase('crewChat', 'decide'));
+    this.ui.btnCrewGoDecide?.addEventListener('click', () => this._setDialoguePhase('crewChat', 'decide'));
+    this.ui.btnCrewBackTalk?.addEventListener('click', () => this._setDialoguePhase('crewChat', 'talk'));
+
+    this.ui.btnTraderPhaseTalk?.addEventListener('click', () => this._setDialoguePhase('trader', 'talk'));
+    this.ui.btnTraderPhaseDecide?.addEventListener('click', () => this._setDialoguePhase('trader', 'decide'));
+    this.ui.btnTraderGoDecide?.addEventListener('click', () => this._setDialoguePhase('trader', 'decide'));
+    this.ui.btnTraderBackTalk?.addEventListener('click', () => this._setDialoguePhase('trader', 'talk'));
     this.ui.btnPause.addEventListener('click', () => this.togglePause());
     document.getElementById('btn-resume').addEventListener('click', () => this.togglePause());
     const btnPauseSkills = document.getElementById('btn-pause-skills');
@@ -3297,7 +3384,9 @@ class VadiKacisiGame {
   toggleMute() {
     this.sound.setMuted(!this.sound.muted);
     this.ui.icoMute.innerHTML = icon(this.sound.muted ? 'soundOff' : 'soundOn', 16);
-    this.ui.muteLabel.textContent = this.sound.muted ? 'SES: KAPALI' : 'SES: AÇIK';
+    const muteText = this.sound.muted ? 'SES: KAPALI' : 'SES: AÇIK';
+    this.ui.muteLabel.textContent = muteText;
+    if (this.ui.muteLabelO) this.ui.muteLabelO.textContent = muteText;
     if (this.ui.icoIntroMute) {
       this.ui.icoIntroMute.innerHTML = icon(this.sound.muted ? 'soundOff' : 'soundOn', 14);
     }
@@ -4388,11 +4477,55 @@ class VadiKacisiGame {
     }
   }
 
+  _setDialoguePhase(modalType, phase = 'talk', silent = false) {
+    const nextPhase = phase === 'decide' ? 'decide' : 'talk';
+    const changed = this.dialoguePhase !== nextPhase;
+    this.dialoguePhase = nextPhase;
+
+    const map = {
+      choice: {
+        modal: this.ui.choiceModal,
+        talkBtn: this.ui.btnChoicePhaseTalk,
+        decideBtn: this.ui.btnChoicePhaseDecide,
+      },
+      helper: {
+        modal: this.ui.helperModal,
+        talkBtn: this.ui.btnHelperPhaseTalk,
+        decideBtn: this.ui.btnHelperPhaseDecide,
+      },
+      crewChat: {
+        modal: this.ui.crewChatModal,
+        talkBtn: this.ui.btnCrewPhaseTalk,
+        decideBtn: this.ui.btnCrewPhaseDecide,
+      },
+      trader: {
+        modal: this.ui.traderModal,
+        talkBtn: this.ui.btnTraderPhaseTalk,
+        decideBtn: this.ui.btnTraderPhaseDecide,
+      },
+    };
+    const entry = map[modalType];
+    if (!entry || !entry.modal) return;
+    entry.modal.dataset.phase = nextPhase;
+    if (entry.talkBtn) {
+      entry.talkBtn.classList.toggle('is-active', nextPhase === 'talk');
+      entry.talkBtn.setAttribute('aria-selected', nextPhase === 'talk' ? 'true' : 'false');
+    }
+    if (entry.decideBtn) {
+      entry.decideBtn.classList.toggle('is-active', nextPhase === 'decide');
+      entry.decideBtn.setAttribute('aria-selected', nextPhase === 'decide' ? 'true' : 'false');
+    }
+    if (changed && !silent && this.sound) {
+      this.sound.playNpcBlip(nextPhase === 'decide' ? 520 : 390);
+    }
+  }
+
   openLuckyHelperModal(helper) {
     if (this.state !== 'playing' || !helper || helper.claimed) return;
     this._clearInput();
     this.state = 'luckyHelper';
     this.activeLuckyHelper = helper;
+    this._setDialoguePhase('helper', 'talk', true);
     this._enterDialogueFocus(helper.pos, true);
     this.vehicle.speed *= 0.15;
     this.sound.updateEngine(0, false, false);
@@ -4400,6 +4533,7 @@ class VadiKacisiGame {
     this.sound.playNpcBlip(490);
 
     if (this.ui.helperName) this.ui.helperName.textContent = helper.name;
+    if (this.ui.helperDecideName) this.ui.helperDecideName.textContent = helper.name;
     if (this.ui.helperQuote) this.ui.helperQuote.textContent = `“${helper.quote}”`;
     if (this.ui.helperModal) this.ui.helperModal.classList.remove('hidden');
   }
@@ -4547,8 +4681,10 @@ class VadiKacisiGame {
     this.state = 'choice';
     this.fpLook?.sync();
     this.activeEncounter = enc;
+    this._setDialoguePhase('choice', 'talk', true);
     this._enterDialogueFocus(enc.npcWorldPos || enc.pos, true);
     enc._goodwillGifted = false;
+    enc._goodwillNote = null;
     this.vehicle.speed *= 0.2;
     this.sound.updateEngine(0, false, false);
     this.sound.setBgmDuck(true);
@@ -4565,16 +4701,34 @@ class VadiKacisiGame {
     const willOverload = currentSeats + cfg.seatsNeeded > maxSeats;
     const vehStatus = this._getEncounterVehicleStatus(enc);
 
-    this.ui.choiceAvatar.innerHTML = icon(cfg.roleIcon, 28);
-    this.ui.choiceTitle.textContent = `${cfg.name} — İddia: ${cfg.claimedRole}`;
-    this.ui.choicePerk.textContent = `Söylediği Pasif Yetenek: ${cfg.claimedPerkLabel}`;
+    this.ui.choiceAvatar.innerHTML = icon(cfg.roleIcon, 26);
+    this.ui.choiceTitle.textContent = cfg.name;
+    if (this.ui.choiceRoleTag) {
+      this.ui.choiceRoleTag.textContent = `İDDİA: ${cfg.claimedRole.toUpperCase()}`;
+    }
+    this.ui.choicePerk.textContent = `Pasif Yetenek İddiası: ${cfg.claimedPerkLabel}`;
     if (this.ui.choiceTemperament) {
       this.ui.choiceTemperament.textContent = `MİZAÇ: ${cfg.temperamentLabel}`;
+    }
+    if (this.ui.choiceDecideTitle) {
+      this.ui.choiceDecideTitle.textContent = cfg.name;
+    }
+    if (this.ui.choiceDecideSub) {
+      this.ui.choiceDecideSub.textContent = `İddia: ${cfg.claimedRole} · Mizaç: ${cfg.temperamentLabel}`;
     }
     this.ui.choiceSeatsBadge.textContent = vehStatus.usable
       ? `Koltuk ${currentSeats}/${maxSeats}`
       : 'ARAÇ YOK';
+
+    if (this.ui.choicePlayerPrompt) {
+      this.ui.choicePlayerPrompt.textContent = '';
+      this.ui.choicePlayerPrompt.classList.add('hidden');
+    }
+    if (this.ui.choiceSpeechWrap) {
+      this.ui.choiceSpeechWrap.classList.remove('is-suspicious', 'is-goodwill');
+    }
     this.ui.choiceStory.textContent = `“${cfg.story}”`;
+
     if (this.ui.choiceNoVehicleWarn) {
       this.ui.choiceNoVehicleWarn.classList.toggle('hidden', vehStatus.usable);
       if (!vehStatus.usable) {
@@ -4584,25 +4738,64 @@ class VadiKacisiGame {
     this.ui.choiceOverloadWarn.classList.toggle('hidden', !vehStatus.usable || !willOverload);
 
     this._renderEncounterInquiries(enc);
+    this._renderEncounterClues(enc);
     this._renderEncounterButtons(enc);
-    if (!vehStatus.usable) {
-      const deferBtn = document.createElement('button');
-      deferBtn.className = 'choice-opt tone-warn';
-      deferBtn.innerHTML = `
-        <div>
-          <div class="opt-title">Aracı Getirmek İçin Geri Dön</div>
-          <div class="opt-sub">Seçimi ertele — aracını yanına sürüp tekrar gel</div>
-        </div>
-        <span class="opt-badge">ERTELE</span>
-      `;
-      deferBtn.addEventListener('click', () => {
-        enc._reopenCooldownUntil = this.elapsedTime + 6.5;
-        this._closeEncounterModal();
-        this.showToast('Önce aracını kurtarma noktasının yanına getir.', 'car');
-      });
-      this.ui.choiceButtons.appendChild(deferBtn);
-    }
     this.ui.choiceModal.classList.remove('hidden');
+  }
+
+  _renderEncounterClues(enc) {
+    const qs = enc.cfg.inspectQuestions || [];
+    const asked = enc.askedHints || new Set();
+
+    // 1. Live Clue Pills in Phase 1 (Konuşma Anı)
+    if (this.ui.choiceClueStrip) {
+      this.ui.choiceClueStrip.innerHTML = '';
+      qs.forEach((q) => {
+        const isAsked = asked.has(q.id);
+        const pill = document.createElement('span');
+        const stateCls = !isAsked ? 'is-pending' : q.suspicious ? 'is-suspicious' : 'is-clear';
+        const stateIcon = !isAsked ? '○' : q.suspicious ? '!' : '✓';
+        pill.className = `dlg-clue-pill ${stateCls}`;
+        pill.innerHTML = `<span class="dlg-clue-dot">${stateIcon}</span><span>${q.badge || q.id.toUpperCase()}</span>`;
+        pill.title = !isAsked
+          ? `${q.badge}: Henüz sorulmadı`
+          : q.suspicious
+            ? `${q.badge}: Şüpheli tepki tespit edildi!`
+            : `${q.badge}: Sorgulandı`;
+        this.ui.choiceClueStrip.appendChild(pill);
+      });
+    }
+
+    // 2. Compact Clue & Readiness Summary in Phase 2 (Karar Anı)
+    if (this.ui.choiceClueSummary) {
+      const askedCount = qs.filter((q) => asked.has(q.id)).length;
+      const suspiciousQs = qs.filter((q) => asked.has(q.id) && q.suspicious);
+      const chipsHtml = qs
+        .map((q) => {
+          const isAsked = asked.has(q.id);
+          const cls = !isAsked ? 'is-pending' : q.suspicious ? 'is-suspicious' : 'is-clear';
+          const verdict = !isAsked ? 'Sorulmadı' : q.suspicious ? 'ŞÜPHELİ!' : 'Tutarlı';
+          return `<span class="dlg-summary-chip ${cls}"><strong>${q.badge || q.id}</strong> · ${verdict}</span>`;
+        })
+        .join('');
+
+      let hintLine = '';
+      if (enc._goodwillNote) {
+        hintLine = `<div class="dlg-summary-note is-good">${enc._goodwillNote}</div>`;
+      } else if (askedCount === 0) {
+        hintLine = `<div class="dlg-summary-note">Henüz soru sormadın — karar vermeden önce <strong>Konuşmaya Dön</strong> ile sorgulayabilirsin.</div>`;
+      } else if (suspiciousQs.length > 0) {
+        hintLine = `<div class="dlg-summary-note is-danger">Dikkat! ${suspiciousQs.map((q) => q.badge).join(' & ')} yanıtında şüpheli ipucu fark edildi.</div>`;
+      } else {
+        hintLine = `<div class="dlg-summary-note is-clear">${askedCount}/${qs.length} soru soruldu — alınan yanıtlar tutarlı görünüyor.</div>`;
+      }
+
+      this.ui.choiceClueSummary.innerHTML = `
+        <div class="dlg-summary-head">SORGULAMA ÖZETİ (${askedCount}/${qs.length})</div>
+        <div class="dlg-summary-chips">${chipsHtml}</div>
+        ${hintLine}
+      `;
+    }
   }
 
   _findConflictingPassenger(cfg) {
@@ -4695,10 +4888,16 @@ class VadiKacisiGame {
             this.inventory[giftType] = Math.max(0, this.inventory[giftType] - 1);
             this.reputation += 10;
             enc._goodwillGifted = true;
+            enc._goodwillNote = `“Bunu paylaşman sözüne güvenebileceğimi gösterdi kaptan. Gelmeye hazırım.” (+10 İtibar)`;
             this.sound.playPickup();
-            this.ui.choiceInquiryReply.textContent = `“Bunu paylaşman sözüne güvenebileceğimi gösterdi kaptan. Gelmeye hazırım.”`;
-            this.ui.choiceInquiryReply.className = 'inquiry-reply';
-            this.ui.choiceInquiryReply.classList.remove('hidden');
+            if (this.ui.choiceStory) {
+              this.ui.choiceStory.textContent = `“Bunu paylaşman sözüne güvenebileceğimi gösterdi kaptan. Gelmeye hazırım.”`;
+            }
+            if (this.ui.choiceSpeechWrap) {
+              this.ui.choiceSpeechWrap.classList.remove('is-suspicious');
+              this.ui.choiceSpeechWrap.classList.add('is-goodwill');
+            }
+            this._renderEncounterClues(enc);
             this._renderEncounterButtons(enc);
           },
           false,
@@ -4762,6 +4961,20 @@ class VadiKacisiGame {
       'neutral',
       () => this._rejectOrExposeEncounter(enc, false)
     );
+
+    if (!vehStatus.usable) {
+      addBtn(
+        'Aracı Getirmek İçin Geri Dön',
+        'Seçimi ertele — aracını yanına sürüp tekrar gel',
+        'ERTELE',
+        'warn',
+        () => {
+          enc._reopenCooldownUntil = this.elapsedTime + 6.5;
+          this._closeEncounterModal();
+          this.showToast('Önce aracını kurtarma noktasının yanına getir.', 'car');
+        }
+      );
+    }
   }
 
   _completeEncounterBoard(enc, { repDelta = 12, swapOutPassenger = null, hasConflict = false }) {
@@ -4925,22 +5138,40 @@ class VadiKacisiGame {
       return;
     }
     this.ui.choiceInquiryBox.classList.remove('hidden');
-    this.ui.choiceInquiryReply.classList.add('hidden');
-    this.ui.choiceInquiryReply.className = 'inquiry-reply hidden';
-    this.ui.choiceInquiryReply.textContent = '';
     this.ui.choiceInquiryBtns.innerHTML = '';
+
+    const shortTitles = {
+      health: 'Sağlık & Isırık Sor',
+      skill: 'Mesleğini Test Et',
+      motive: 'Ekip Uyumunu Sor',
+    };
 
     qs.forEach((q) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `inquiry-chip ${enc.askedHints && enc.askedHints.has(q.id) ? 'is-asked' : ''}`;
-      btn.textContent = q.label;
+      const isAsked = enc.askedHints && enc.askedHints.has(q.id);
+      btn.className = `dlg-topic-btn ${isAsked ? (q.suspicious ? 'is-asked is-suspicious' : 'is-asked') : ''}`;
+      btn.title = q.label;
+      btn.innerHTML = `
+        <span class="dlg-topic-badge">${q.badge || 'SORU'}</span>
+        <span class="dlg-topic-text">${shortTitles[q.id] || q.label}</span>
+      `;
       btn.addEventListener('click', () => {
         if (enc.askedHints) enc.askedHints.add(q.id);
-        btn.classList.add('is-asked');
         this.sound.playNpcBlip(enc.cfg.voiceGender === 'female' ? 540 : 370);
-        this.ui.choiceInquiryReply.textContent = q.reply;
-        this.ui.choiceInquiryReply.className = `inquiry-reply ${q.suspicious ? 'is-suspicious' : ''}`;
+        if (this.ui.choicePlayerPrompt) {
+          this.ui.choicePlayerPrompt.textContent = `SEN: ${q.label}`;
+          this.ui.choicePlayerPrompt.classList.remove('hidden');
+        }
+        if (this.ui.choiceStory) {
+          this.ui.choiceStory.textContent = q.reply;
+        }
+        if (this.ui.choiceSpeechWrap) {
+          this.ui.choiceSpeechWrap.classList.remove('is-goodwill');
+          this.ui.choiceSpeechWrap.classList.toggle('is-suspicious', !!q.suspicious);
+        }
+        this._renderEncounterInquiries(enc);
+        this._renderEncounterClues(enc);
         this._renderEncounterButtons(enc);
       });
       this.ui.choiceInquiryBtns.appendChild(btn);
@@ -4979,6 +5210,7 @@ class VadiKacisiGame {
     this.sound.unlock();
     this._clearInput();
     this.state = 'crewChat';
+    this._setDialoguePhase('crewChat', 'talk', true);
     this._enterDialogueFocus(this.vehicle.position, false);
     this.vehicle.speed *= 0.25;
     this.sound.updateEngine(0, false, false);
@@ -4992,6 +5224,11 @@ class VadiKacisiGame {
           ? this.activeCrewNpcId
           : validIds[0];
     this.activeCrewSubmenu = null;
+
+    if (this.ui.crewPlayerPrompt) {
+      this.ui.crewPlayerPrompt.textContent = '';
+      this.ui.crewPlayerPrompt.classList.add('hidden');
+    }
 
     const prof = this.npcAI.getProfile(this.activeCrewNpcId);
     if (prof) {
@@ -5028,40 +5265,89 @@ class VadiKacisiGame {
     this.ui.crewChatTrustVal.textContent = `${st.trust}%`;
     if (replyText) this.ui.crewChatBubble.textContent = replyText;
 
-    // Tabs for switching between rescued passengers in the car
-    this.ui.crewChatTabs.innerHTML = '';
-    this.passengers.forEach((p) => {
-      if (!this.npcAI.getProfile(p.npcId)) return;
-      const tab = document.createElement('button');
-      tab.type = 'button';
-      tab.className = `crew-tab ${p.npcId === npcId ? 'active' : ''}`;
-      tab.innerHTML = `${icon(p.roleIcon, 13)}<span>${p.name}</span>`;
-      tab.addEventListener('click', () => {
-        this.activeCrewNpcId = p.npcId;
-        this.activeCrewSubmenu = null;
-        const nextProf = this.npcAI.getProfile(p.npcId);
-        this.sound.playNpcBlip(nextProf.voicePitch);
-        this.vehicle.setPassengerSpeaking(p.npcId, 3.0);
-        this._renderCrewChat(`“${nextProf.greeting}”`);
+    if (this.ui.crewDecideName) this.ui.crewDecideName.textContent = prof.name;
+    if (this.ui.crewDecideSub) {
+      this.ui.crewDecideSub.textContent = `${prof.role} · ${prof.trait} · Güven %${st.trust}`;
+    }
+
+    const hasUrgentAction = !!(st.infectionWarned || st.hasConflict || this.npcAI.hasActiveConflict());
+    if (this.ui.crewDecideAlertDot) {
+      this.ui.crewDecideAlertDot.classList.toggle('hidden', !hasUrgentAction);
+    }
+    if (this.ui.crewGoDecideLabel) {
+      this.ui.crewGoDecideLabel.textContent = st.infectionWarned
+        ? 'ACİL MÜDAHALE'
+        : hasUrgentAction
+          ? 'ARABUL & DESTEK'
+          : 'KARAR & DESTEK';
+    }
+    if (this.ui.btnCrewGoDecide) {
+      this.ui.btnCrewGoDecide.classList.toggle('is-urgent', !!st.infectionWarned);
+    }
+    if (this.ui.crewDecideAlert) {
+      if (st.infectionWarned) {
+        this.ui.crewDecideAlert.textContent = `UYARI: ${prof.shortName} şüpheli şekilde öksürüyor! Ekibi riske atmadan araçtan indirmeyi düşünebilirsin.`;
+        this.ui.crewDecideAlert.classList.remove('hidden');
+      } else if (st.hasConflict || this.npcAI.hasActiveConflict()) {
+        this.ui.crewDecideAlert.textContent = `EKİP GERGİNLİĞİ: Arabuluculuk yapmazsan ekip pasif yetenekleri düşük verimle çalışır.`;
+        this.ui.crewDecideAlert.classList.remove('hidden');
+      } else {
+        this.ui.crewDecideAlert.classList.add('hidden');
+      }
+    }
+
+    // Sync crew switcher tabs in BOTH Talk and Decide views
+    const renderTabsInto = (container) => {
+      if (!container) return;
+      container.innerHTML = '';
+      this.passengers.forEach((p) => {
+        if (!this.npcAI.getProfile(p.npcId)) return;
+        const pSt = this.npcAI.getState(p.npcId);
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.className = `crew-tab ${p.npcId === npcId ? 'active' : ''} ${pSt?.infectionWarned ? 'is-alert' : ''}`;
+        tab.innerHTML = `${icon(p.roleIcon, 13)}<span>${p.name}</span>${pSt?.infectionWarned ? '<span class="crew-tab-dot">!</span>' : ''}`;
+        tab.addEventListener('click', () => {
+          this.activeCrewNpcId = p.npcId;
+          this.activeCrewSubmenu = null;
+          if (this.ui.crewPlayerPrompt) {
+            this.ui.crewPlayerPrompt.textContent = '';
+            this.ui.crewPlayerPrompt.classList.add('hidden');
+          }
+          const nextProf = this.npcAI.getProfile(p.npcId);
+          this.sound.playNpcBlip(nextProf.voicePitch);
+          this.vehicle.setPassengerSpeaking(p.npcId, 3.0);
+          this._renderCrewChat(`“${nextProf.greeting}”`);
+        });
+        container.appendChild(tab);
       });
-      this.ui.crewChatTabs.appendChild(tab);
-    });
+    };
+    renderTabsInto(this.ui.crewChatTabs);
+    renderTabsInto(this.ui.crewDecideTabs);
 
-    const menu = this.npcAI.getCrewChatMenu(npcId, ctx, this.activeCrewSubmenu);
+    const talkMenu = this.npcAI.getCrewChatMenu(npcId, ctx, this.activeCrewSubmenu);
+    const rootMenu = this.activeCrewSubmenu ? this.npcAI.getCrewChatMenu(npcId, ctx, null) : talkMenu;
     this.ui.crewChatOptions.innerHTML = '';
-    if (!menu) return;
+    if (this.ui.crewChatActionOptions) this.ui.crewChatActionOptions.innerHTML = '';
+    if (!talkMenu || !rootMenu) return;
 
-    menu.options.forEach((opt) => {
+    const ACTION_IDS = new Set(['resolve_conflict', 'support', 'eject_suspect']);
+
+    // 1. Konuşma Konuları (Talk Phase — pure conversation & reporting)
+    const talkOpts = talkMenu.options.filter((opt) => !ACTION_IDS.has(opt.id));
+    if (this.ui.crewTopicLabel) {
+      this.ui.crewTopicLabel.textContent =
+        this.activeCrewSubmenu === 'story' ? 'YANITINI SEÇ' : 'KONUŞMA KONULARI';
+    }
+    talkOpts.forEach((opt) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `choice-opt tone-${opt.tone || 'good'}`;
+      btn.className = `dlg-topic-btn tone-${opt.tone || 'good'}`;
       if (opt.disabled) btn.disabled = true;
+      btn.title = opt.sub || opt.label;
       btn.innerHTML = `
-        <div>
-          <div class="opt-title">${opt.label}</div>
-          ${opt.sub ? `<div class="opt-sub">${opt.sub}</div>` : ''}
-        </div>
-        <span class="opt-badge">${opt.badge}</span>
+        <span class="dlg-topic-badge">${opt.badge}</span>
+        <span class="dlg-topic-text">${opt.label}</span>
       `;
       btn.addEventListener('click', () => {
         const res = this.npcAI.handleCrewChatAction(npcId, opt.id, this._buildNpcContext());
@@ -5069,17 +5355,48 @@ class VadiKacisiGame {
         this.sound.playNpcBlip(res.voicePitch);
         this.vehicle.setPassengerSpeaking(npcId, 3.0);
         this.activeCrewSubmenu = res.submenu;
-        if (res.effect && res.effect.ejectPassengerId) {
-          this._ejectPassengerFromCrewChat(res.effect.ejectPassengerId);
-          return;
-        }
-        if (res.effect) {
-          this._applyCrewSupportEffect(prof, res.effect);
+        if (this.ui.crewPlayerPrompt) {
+          this.ui.crewPlayerPrompt.textContent = `SEN: ${opt.label}`;
+          this.ui.crewPlayerPrompt.classList.remove('hidden');
         }
         this._renderCrewChat(`“${res.reply}”`);
       });
       this.ui.crewChatOptions.appendChild(btn);
     });
+
+    // 2. Karar & Saha Desteği (Decide Phase — tactical actions & ejection)
+    if (this.ui.crewChatActionOptions) {
+      const actionOpts = rootMenu.options.filter((opt) => ACTION_IDS.has(opt.id));
+      actionOpts.forEach((opt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `choice-opt tone-${opt.tone || 'good'}`;
+        if (opt.disabled) btn.disabled = true;
+        btn.innerHTML = `
+          <div>
+            <div class="opt-title">${opt.label}</div>
+            ${opt.sub ? `<div class="opt-sub">${opt.sub}</div>` : ''}
+          </div>
+          <span class="opt-badge">${opt.badge}</span>
+        `;
+        btn.addEventListener('click', () => {
+          const res = this.npcAI.handleCrewChatAction(npcId, opt.id, this._buildNpcContext());
+          if (!res) return;
+          this.sound.playNpcBlip(res.voicePitch);
+          this.vehicle.setPassengerSpeaking(npcId, 3.0);
+          this.activeCrewSubmenu = null;
+          if (res.effect && res.effect.ejectPassengerId) {
+            this._ejectPassengerFromCrewChat(res.effect.ejectPassengerId);
+            return;
+          }
+          if (res.effect) {
+            this._applyCrewSupportEffect(prof, res.effect);
+          }
+          this._renderCrewChat(`“${res.reply}”`);
+        });
+        this.ui.crewChatActionOptions.appendChild(btn);
+      });
+    }
   }
 
   _applyCrewSupportEffect(prof, fx) {
@@ -5112,12 +5429,25 @@ class VadiKacisiGame {
   // HURDACI KAYA — TRADER NPC HUB (Bounded Chat + Upgrade Purchase + Barter)
   // =========================================================================
 
+  _setTraderReaction(text, showInShop = false) {
+    if (this.ui.traderDialogue) this.ui.traderDialogue.textContent = text;
+    if (this.ui.traderShopQuote) {
+      if (showInShop && text) {
+        this.ui.traderShopQuote.textContent = text;
+        this.ui.traderShopQuote.classList.remove('hidden');
+      } else if (!showInShop) {
+        this.ui.traderShopQuote.classList.add('hidden');
+      }
+    }
+  }
+
   openTraderModal(outpost) {
     if (this.state !== 'playing' || !outpost) return;
     this.sound.unlock();
     this._clearInput();
     this.state = 'trader';
     this.activeTraderOutpost = outpost;
+    this._setDialoguePhase('trader', 'talk', true);
     this._enterDialogueFocus(outpost.pos, true);
     this.vehicle.speed = 0;
     this.sound.updateEngine(0, false, false);
@@ -5130,7 +5460,14 @@ class VadiKacisiGame {
 
     this.ui.traderTitle.textContent = TRADER_NPC.name;
     this.ui.traderSubtitle.textContent = `${outpost.cfg.label} · Malzeme Ver, Aracı Güçlendir`;
-    this.ui.traderDialogue.textContent = greeting;
+    if (this.ui.traderShopNote) {
+      this.ui.traderShopNote.textContent = `${outpost.cfg.label} · Parça tak veya malzeme takas et`;
+    }
+    if (this.ui.traderPlayerPrompt) {
+      this.ui.traderPlayerPrompt.textContent = '';
+      this.ui.traderPlayerPrompt.classList.add('hidden');
+    }
+    this._setTraderReaction(greeting, false);
     if (this.ui.npcChatterBox) this.ui.npcChatterBox.classList.add('hidden');
 
     this._renderTraderModal();
@@ -5182,33 +5519,45 @@ class VadiKacisiGame {
     this.ui.traderMood.className = `npc-mood-pill mood-${moodMeta.tone}`;
 
     this.ui.traderWallet.innerHTML = `
-      <span class="wallet-pill">${icon('parts', 14)}<span>Hurda Parça: ${this.inventory.parts}</span></span>
-      <span class="wallet-pill">${icon('scrap', 14)}<span>Tamir Kiti: ${this.inventory.scrap}</span></span>
-      <span class="wallet-pill">${icon('battery', 14)}<span>Enerji: ${this.inventory.battery}</span></span>
-      <span class="wallet-pill">${icon('medkit', 14)}<span>Medkit: ${this.inventory.medkit}</span></span>
-      ${tState.discountAvailable ? '<span class="wallet-discount">-1 HURDA İNDİRİMİ AKTİF</span>' : ''}
+      <span class="wallet-pill" title="Hurda Parça">${icon('parts', 13)}<span>${this.inventory.parts}</span></span>
+      <span class="wallet-pill" title="Tamir Kiti">${icon('scrap', 13)}<span>${this.inventory.scrap}</span></span>
+      <span class="wallet-pill" title="Enerji">${icon('battery', 13)}<span>${this.inventory.battery}</span></span>
+      <span class="wallet-pill" title="Medkit">${icon('medkit', 13)}<span>${this.inventory.medkit}</span></span>
+      ${tState.discountAvailable ? '<span class="wallet-discount">-1 HURDA</span>' : ''}
     `;
 
-    // Left column: Bounded Trader NPC Chat & Haggling
+    if (this.ui.traderDiscountDot) {
+      this.ui.traderDiscountDot.classList.toggle('hidden', !tState.discountAvailable);
+    }
+
+    // Phase 1: Bounded Trader NPC Chat & Haggling (compact topic chips)
     const chatOpts = this.npcAI.getTraderChatOptions(outpost, ctx);
+    const shortLabels = {
+      haggle: 'İndirim Pazarlığı Yap',
+      intel: 'İlerideki Tehlikeleri Sor',
+      tips: 'Hurda & İtibar Tüyosu',
+      crew_comment: 'Araç & Ekip Yorumu',
+    };
     this.ui.traderChatOptions.innerHTML = '';
     chatOpts.forEach((opt) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `choice-opt tone-${opt.tone || 'good'}`;
+      btn.className = `dlg-topic-btn tone-${opt.tone || 'good'}`;
       if (opt.disabled) btn.disabled = true;
+      btn.title = `${opt.label} — ${opt.sub}`;
       btn.innerHTML = `
-        <div>
-          <div class="opt-title">${opt.label}</div>
-          <div class="opt-sub">${opt.sub}</div>
-        </div>
-        <span class="opt-badge">${opt.badge}</span>
+        <span class="dlg-topic-badge">${opt.badge}</span>
+        <span class="dlg-topic-text">${shortLabels[opt.id] || opt.label}</span>
       `;
       btn.addEventListener('click', () => {
         const res = this.npcAI.handleTraderChat(outpost, opt.id, this._buildNpcContext());
         if (!res) return;
         this.sound.playNpcBlip(res.voicePitch);
-        this.ui.traderDialogue.textContent = res.reply;
+        if (this.ui.traderPlayerPrompt) {
+          this.ui.traderPlayerPrompt.textContent = `SEN: ${opt.label}`;
+          this.ui.traderPlayerPrompt.classList.remove('hidden');
+        }
+        this._setTraderReaction(res.reply, false);
         if (res.discountGranted) {
           this.sound.playPickup();
           this.showToast("Hurdacı Kaya'dan -1 Hurda Parça indirimi kazandın!", 'trader');
@@ -5291,7 +5640,7 @@ class VadiKacisiGame {
           apply: () => {
             this.vehicle.repair(40);
             this.vehicle.battery = Math.min(this.vehicle.maxBattery, this.vehicle.battery + 30);
-            this.ui.traderDialogue.textContent = '“İki somun, bir takviye akü — araç kendine geldi evlat!”';
+            this._setTraderReaction('“İki somun, bir takviye akü — araç kendine geldi evlat!”', true);
           },
         },
         {
@@ -5303,7 +5652,7 @@ class VadiKacisiGame {
           btnLabel: 'TAKAS ET',
           apply: () => {
             this.inventory.parts += ECONOMY.SELL_TO_PARTS.medkit;
-            this.ui.traderDialogue.textContent = '“Medkit vadide altın değerinde! Buyur iki sağlam hurda parçan.”';
+            this._setTraderReaction('“Medkit vadide altın değerinde! Buyur iki sağlam hurda parçan.”', true);
           },
         },
         {
@@ -5315,7 +5664,7 @@ class VadiKacisiGame {
           btnLabel: 'TAKAS ET',
           apply: () => {
             this.inventory.parts += ECONOMY.SELL_TO_PARTS.battery;
-            this.ui.traderDialogue.textContent = '“Taze lityum hücresi! Karşılığında +2 Hurda Parça senin.”';
+            this._setTraderReaction('“Taze lityum hücresi! Karşılığında +2 Hurda Parça senin.”', true);
           },
         },
         {
@@ -5327,7 +5676,7 @@ class VadiKacisiGame {
           btnLabel: 'TAKAS ET',
           apply: () => {
             this.inventory.parts += ECONOMY.SELL_TO_PARTS.scrap;
-            this.ui.traderDialogue.textContent = '“Bu alet seti işime yarar, karşılığında +2 Hurda Parça verdim gitti.”';
+            this._setTraderReaction('“Bu alet seti işime yarar, karşılığında +2 Hurda Parça verdim gitti.”', true);
           },
         },
         {
@@ -5339,7 +5688,7 @@ class VadiKacisiGame {
           btnLabel: 'AL',
           apply: () => {
             this.inventory.scrap += 1;
-            this.ui.traderDialogue.textContent = '“Sağlam bir tamir kiti hazırladım, yolda bozulursan [2] ile basarsın.”';
+            this._setTraderReaction('“Sağlam bir tamir kiti hazırladım, yolda bozulursan [2] ile basarsın.”', true);
           },
         },
         {
@@ -5351,7 +5700,7 @@ class VadiKacisiGame {
           btnLabel: 'AL',
           apply: () => {
             this.inventory.battery += 1;
-            this.ui.traderDialogue.textContent = '“Tam dolu 2035 hücresi! [1] tuşuna basınca anında şarj eder.”';
+            this._setTraderReaction('“Tam dolu 2035 hücresi! [1] tuşuna basınca anında şarj eder.”', true);
           },
         },
         {
@@ -5363,7 +5712,7 @@ class VadiKacisiGame {
           btnLabel: 'AL',
           apply: () => {
             this.inventory.medkit += 1;
-            this.ui.traderDialogue.textContent = '“İlk yardım çantan hazır evlat, kendine dikkat et.”';
+            this._setTraderReaction('“İlk yardım çantan hazır evlat, kendine dikkat et.”', true);
           },
         },
       ];
@@ -5416,7 +5765,10 @@ class VadiKacisiGame {
     this.sound.playTradeBuy();
     this.particles.spawnBurst(this.vehicle.position, 0xfbbf24, 14);
     this.spawnComicPopup(this.vehicle.position, `${upgrade.name.toUpperCase()} TAKILDI!`, '#f5c056');
-    this.ui.traderDialogue.textContent = `“Harika seçim kaptan! ${upgrade.name} şasiye cıvatalandı bile — güle güle kullan, zombilere acıma!”`;
+    this._setTraderReaction(
+      `“Harika seçim kaptan! ${upgrade.name} şasiye cıvatalandı bile — güle güle kullan, zombilere acıma!”`,
+      true
+    );
     this.decisionLog.push(`Hurdacı Kaya'dan ${upgrade.name} satın alındı.`);
     this.showToast(`${upgrade.name} satın alındı ve araca takıldı!`, upgrade.icon);
     this._updateHUD(this.inVehicle ? this.vehicle.position : this.player.position);
@@ -5925,7 +6277,6 @@ class VadiKacisiGame {
         : outcome === 'extracted'
           ? 'GÜVENLİ DÖNÜŞ'
           : 'NABIZ DURDU';
-    this.ui.endTitle.textContent = endTitleText;
     this.ui.endTitle.classList.toggle('lp-title--green', isSuccess);
     this.ui.endTitle.classList.toggle('lp-title--red', !isSuccess);
     this.ui.endOverlay.classList.toggle('is-victory', isSuccess);
@@ -5937,8 +6288,11 @@ class VadiKacisiGame {
       const canPlayNext =
         outcome === 'completed' && nextLvl && getLevelStatus(nextLvl.id, this.saveManager.state).unlocked;
       this.ui.btnNextLevel.classList.toggle('hidden', !canPlayNext);
-      const span = this.ui.btnNextLevel.querySelector('span:last-child');
-      if (span && nextLvl) span.textContent = `SONRAKİ SEVİYE (${nextLvl.name.split(':')[0]})`;
+      if (nextLvl) {
+        const nextText = `SONRAKİ SEVİYE (${nextLvl.name.split(':')[0]})`;
+        if (this.ui.nextLevelLabel) this.ui.nextLevelLabel.textContent = nextText;
+        if (this.ui.nextLevelLabelO) this.ui.nextLevelLabelO.textContent = nextText;
+      }
     }
 
     this.ui.esRescued.textContent = `${this.passengers.length}`;
@@ -5975,8 +6329,10 @@ class VadiKacisiGame {
     if (this.ui.btnRespawnCheckpoint) {
       const canRespawn = !isSuccess && !!this.savedCheckpoint;
       this.ui.btnRespawnCheckpoint.classList.toggle('hidden', !canRespawn);
-      if (canRespawn && this.ui.respawnCpLabel) {
-        this.ui.respawnCpLabel.textContent = `KONTROL NOKTASI ${this.savedCheckpoint.level}'DEN DEVAM ET`;
+      if (canRespawn) {
+        const cpText = `KONTROL NOKTASI ${this.savedCheckpoint.level}'DEN DEVAM ET`;
+        if (this.ui.respawnCpLabel) this.ui.respawnCpLabel.textContent = cpText;
+        if (this.ui.respawnCpLabelO) this.ui.respawnCpLabelO.textContent = cpText;
       }
     }
 
@@ -7513,32 +7869,38 @@ class VadiKacisiGame {
       this.state === 'luckyHelper' ||
       this.state === 'crewChat'
     ) {
-      // 1st-Person Face-to-Face NPC Dialogue Camera (smooth close-up portrait framing!)
+      // 1st-Person Face-to-Face NPC Dialogue Camera (Konuşma: merkez portre | Karar: sol üçte bir!)
       let fpPose = null;
+      const dPhase = this.dialoguePhase || 'talk';
       if (this.state === 'choice' && this.activeEncounter) {
-        fpPose = this.survivors.getFirstPersonInspectPose(this.activeEncounter);
+        fpPose = this.survivors.getFirstPersonInspectPose(this.activeEncounter, dPhase);
       } else if (this.state === 'trader' && this.activeTraderOutpost) {
-        fpPose = this.traders.getFirstPersonInspectPose(this.activeTraderOutpost);
+        fpPose = this.traders.getFirstPersonInspectPose(this.activeTraderOutpost, dPhase);
       } else if (this.state === 'luckyHelper' && this.activeLuckyHelper) {
-        fpPose = this.luckyHelpers.getFirstPersonInspectPose(this.activeLuckyHelper);
+        fpPose = this.luckyHelpers.getFirstPersonInspectPose(this.activeLuckyHelper, dPhase);
       } else if (this.state === 'crewChat') {
-        fpPose = this.vehicle.getCockpitPassengerLookPose(this.activeCrewNpcId);
+        fpPose = this.vehicle.getCockpitPassengerLookPose(this.activeCrewNpcId, dPhase);
       }
 
       if (fpPose) {
+        const targetFov = dPhase === 'decide' ? 43 : 46;
         if (!this._dialogueCamInit) {
           // İlk karede anında temiz kadraja otur — araç/ağaç/duvar içinden geçip üst üste binmesin!
           this.camera.near = 0.08;
-          this.camera.fov = 46;
+          this.camera.fov = targetFov;
           this.camera.updateProjectionMatrix();
           this.camera.position.copy(fpPose.eye);
           this._dialogueCamLook.copy(fpPose.look);
           this.camera.lookAt(this._dialogueCamLook);
           this._dialogueCamInit = true;
         } else {
-          const lerpAlpha = Math.min(1, dt * 8.5);
+          const lerpAlpha = Math.min(1, dt * 7.5);
           this.camera.position.lerp(fpPose.eye, lerpAlpha);
           this._dialogueCamLook.lerp(fpPose.look, lerpAlpha);
+          if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+            this.camera.fov += (targetFov - this.camera.fov) * lerpAlpha;
+            this.camera.updateProjectionMatrix();
+          }
           this.camera.lookAt(this._dialogueCamLook);
         }
       }
