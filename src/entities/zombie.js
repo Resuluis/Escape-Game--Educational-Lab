@@ -4,7 +4,7 @@ import { getRoadCenterX, getTrailHalfWidth, getTerrainHeight } from '../world/te
 import { testCircleVsVehicleOBB } from './vehicle.js';
 
 // Stylized, non-gory "ithappy ZOMBIES MINI" inspired cartoon zombies!
-const VARIANTS = [
+export const ZOMBIE_VARIANTS = [
   {
     id: 'casual',
     skin: 0x3ec858,
@@ -218,16 +218,51 @@ function pushOutOfWorldColliders(pos, radius, colliders) {
 }
 
 export class ZombieManager {
-  constructor(scene, worldColliders = []) {
+  constructor(scene, worldColliders = [], options = {}) {
     this.scene = scene;
+    this.env = options.env || null; // Optional environment override for Workshop/Lab arenas
     this.zombies = [];
-    this.spawnValleyZombies(worldColliders);
+    if (options.autoSpawn !== false) {
+      this.spawnValleyZombies(worldColliders);
+    }
+  }
+
+  _getTerrainHeight(x, z) {
+    return this.env && this.env.getTerrainHeight ? this.env.getTerrainHeight(x, z) : getTerrainHeight(x, z);
+  }
+
+  _getRoadCenterX(z) {
+    return this.env && this.env.getRoadCenterX ? this.env.getRoadCenterX(z) : getRoadCenterX(z);
+  }
+
+  clearAll() {
+    this.zombies.forEach((z) => this.scene.remove(z.mesh));
+    this.zombies = [];
+  }
+
+  spawnZombieAt(x, z, variantId = 'casual', isHordePack = false, worldColliders = []) {
+    const variant = ZOMBIE_VARIANTS.find((v) => v.id === variantId) || ZOMBIE_VARIANTS[0];
+    this._addZombie(x, z, variant, isHordePack, Math.random() * Math.PI * 2, worldColliders);
+    return this.zombies[this.zombies.length - 1];
+  }
+
+  knockoutAll(origin) {
+    let count = 0;
+    for (const z of this.zombies) {
+      if (z.state === 'dead' || z.state === 'ko') continue;
+      const dx = z.pos.x - origin.x;
+      const dz = z.pos.z - origin.z;
+      const len = Math.hypot(dx, dz) || 1;
+      z.hp = 0;
+      this._launchVehicleKnockout(z, dx / len, dz / len, 13.5, true);
+      count++;
+    }
+    return count;
   }
 
   spawnValleyZombies(worldColliders = []) {
     // Clear previous zombies on restart
-    this.zombies.forEach((z) => this.scene.remove(z.mesh));
-    this.zombies = [];
+    this.clearAll();
 
     let seed = 918273;
     const rand = () => {
@@ -237,7 +272,7 @@ export class ZombieManager {
 
     const nearEncounter = (x, z) => {
       for (const enc of ENCOUNTERS) {
-        const ex = getRoadCenterX(enc.z) + enc.sideOffset;
+        const ex = this._getRoadCenterX(enc.z) + enc.sideOffset;
         if ((x - ex) ** 2 + (z - enc.z) ** 2 < 9.5 * 9.5) return true;
       }
       return false;
@@ -250,7 +285,7 @@ export class ZombieManager {
 
       for (let i = 0; i < count; i++) {
         const zz = z + (rand() - 0.5) * 14;
-        const roadX = getRoadCenterX(zz);
+        const roadX = this._getRoadCenterX(zz);
         const halfW = getTrailHalfWidth(zz);
         const onRoadChance = 0.28 + progress * 0.22;
         let x;
@@ -267,13 +302,13 @@ export class ZombieManager {
         if (progress > 0.28 && rand() < 0.32) variantIdx = 3; // runner
         if (progress > 0.55 && rand() < 0.24) variantIdx = 4; // bruiser
 
-        this._addZombie(x, zz, VARIANTS[variantIdx], false, rand() * Math.PI * 2, worldColliders);
+        this._addZombie(x, zz, ZOMBIE_VARIANTS[variantIdx], false, rand() * Math.PI * 2, worldColliders);
       }
     }
 
     // 2. Zombies lurking outside survivor hiding spots (circling Kerem's tree, cave mouth & watchtower!)
     ENCOUNTERS.forEach((enc, idx) => {
-      const ex = getRoadCenterX(enc.z) + enc.sideOffset;
+      const ex = this._getRoadCenterX(enc.z) + enc.sideOffset;
       const dirToRoad = enc.sideOffset > 0 ? -1 : 1;
       const guards = enc.shelterType === 'tree' || enc.shelterType === 'watchtower' ? 3 : 2;
       for (let g = 0; g < guards; g++) {
@@ -281,16 +316,16 @@ export class ZombieManager {
         const gx = ex + dirToRoad * (3.6 + Math.cos(angle) * 2.1);
         const gz = enc.z + Math.sin(angle) * 3.3;
         const vIdx = (idx + g) % 3;
-        this._addZombie(gx, gz, VARIANTS[vIdx], false, rand() * Math.PI * 2, worldColliders);
+        this._addZombie(gx, gz, ZOMBIE_VARIANTS[vIdx], false, rand() * Math.PI * 2, worldColliders);
       }
     });
 
     // 3. Trailing Pursuing Horde pack starting behind the player out of the start clearing
     for (let i = 0; i < 10; i++) {
       const zz = 32 + (i % 4) * 5.2;
-      const x = getRoadCenterX(zz) + (i - 4.5) * 2.8;
+      const x = this._getRoadCenterX(zz) + (i - 4.5) * 2.8;
       const vIdx = i % 5 === 0 ? 3 : i % 3;
-      this._addZombie(x, zz, VARIANTS[vIdx], true, rand() * Math.PI * 2, worldColliders);
+      this._addZombie(x, zz, ZOMBIE_VARIANTS[vIdx], true, rand() * Math.PI * 2, worldColliders);
     }
   }
 
@@ -299,7 +334,7 @@ export class ZombieManager {
     const radius = 0.48 * variant.scale;
     const pos = new THREE.Vector3(x, 0, z);
     pushOutOfWorldColliders(pos, radius + 0.15, worldColliders);
-    pos.y = getTerrainHeight(pos.x, pos.z);
+    pos.y = this._getTerrainHeight(pos.x, pos.z);
 
     parts.group.position.copy(pos);
     this.scene.add(parts.group);
@@ -380,6 +415,7 @@ export class ZombieManager {
   }
 
   _resolveVehicleOBB(z, vehicle, targetInVehicle, callbacks) {
+    if (!vehicle) return false;
     const hit = testCircleVsVehicleOBB(
       z.pos.x,
       z.pos.z,
@@ -462,10 +498,13 @@ export class ZombieManager {
     return true;
   }
 
-  update(dt, targetPos, targetInVehicle, vehicle, worldColliders, hordeFrontZ, zoneSpeedMult, callbacks) {
-    const noiseRadius = targetInVehicle
-      ? 22 + Math.min(22, Math.abs(vehicle.speed) * 0.9)
+  update(dt, targetPos, targetInVehicle, vehicle, worldColliders, hordeFrontZ, zoneSpeedMult, callbacks, labOverrides = null) {
+    const baseNoise = targetInVehicle
+      ? 22 + Math.min(22, Math.abs(vehicle ? vehicle.speed : 0) * 0.9)
       : 15.5;
+    const noiseRadius = labOverrides && labOverrides.noiseRadius != null ? labOverrides.noiseRadius : baseNoise;
+    const attackCd = labOverrides && labOverrides.attackCooldown != null ? labOverrides.attackCooldown : 1.35;
+    const freezeAI = !!(labOverrides && labOverrides.freezeAI);
 
     // Collect indices of active nearby zombies for proper crowd separation
     const activeIndices = [];
@@ -478,14 +517,14 @@ export class ZombieManager {
       // Dead / KO'd zombies stay defeated!
       // Only trailing horde pack zombies silently recycle FAR behind the camera (> 48m back) so the pursuing horde persists without ever popping up visibly.
       if (z.state === 'dead') {
-        if (z.isHordePack) {
+        if (z.isHordePack && !this.env) {
           z.respawnCooldown -= dt;
           const farBehindZ = Math.max(hordeFrontZ + 18, targetPos.z + 52);
           if (z.respawnCooldown <= 0 && farBehindZ > targetPos.z + 46) {
-            const rx = getRoadCenterX(farBehindZ) + ((i % 7) - 3) * 3.1;
+            const rx = this._getRoadCenterX(farBehindZ) + ((i % 7) - 3) * 3.1;
             z.pos.set(rx, 0, farBehindZ);
             pushOutOfWorldColliders(z.pos, z.radius + 0.2, worldColliders);
-            z.pos.y = getTerrainHeight(z.pos.x, z.pos.z);
+            z.pos.y = this._getTerrainHeight(z.pos.x, z.pos.z);
             z.hp = z.variant.hp;
             z.state = 'chase';
             z.airY = 0;
@@ -502,13 +541,13 @@ export class ZombieManager {
       }
 
       // Silently reposition lagging horde pack zombies ONLY when BOTH current & target positions are far behind the camera frustum!
-      if (z.isHordePack && z.state !== 'ko' && z.state !== 'stagger') {
+      if (z.isHordePack && !this.env && z.state !== 'ko' && z.state !== 'stagger') {
         const desiredZ = hordeFrontZ + (i % 4) * 4.5;
         if (z.pos.z > targetPos.z + 44 && desiredZ > targetPos.z + 38 && z.pos.z - desiredZ > 18) {
           z.pos.z = desiredZ;
-          z.pos.x = getRoadCenterX(desiredZ) + ((i % 7) - 3) * 3.2;
+          z.pos.x = this._getRoadCenterX(desiredZ) + ((i % 7) - 3) * 3.2;
           pushOutOfWorldColliders(z.pos, z.radius + 0.15, worldColliders);
-          z.pos.y = getTerrainHeight(z.pos.x, z.pos.z);
+          z.pos.y = this._getTerrainHeight(z.pos.x, z.pos.z);
         }
       }
 
@@ -531,7 +570,7 @@ export class ZombieManager {
           }
           this._resolveVehicleOBB(z, vehicle, targetInVehicle, null);
 
-          const floorY = getTerrainHeight(z.pos.x, z.pos.z);
+          const floorY = this._getTerrainHeight(z.pos.x, z.pos.z);
           if (z.airY <= 0) {
             z.airY = 0;
             // Small soft skid on landing — NO chaotic underground rolling!
@@ -567,7 +606,7 @@ export class ZombieManager {
           pushOutOfWorldColliders(z.pos, z.radius, worldColliders);
           this._resolveVehicleOBB(z, vehicle, targetInVehicle, null);
 
-          z.pos.y = getTerrainHeight(z.pos.x, z.pos.z);
+          z.pos.y = this._getTerrainHeight(z.pos.x, z.pos.z);
           z.parts.pivot.position.y = LYING_PIVOT_Y;
           z.parts.pivot.rotation.set(z.koFallDir * (Math.PI * 0.5), 0, 0);
           z.mesh.position.copy(z.pos);
@@ -614,7 +653,7 @@ export class ZombieManager {
         }
         this._resolveVehicleOBB(z, vehicle, targetInVehicle, callbacks);
 
-        z.pos.y = getTerrainHeight(z.pos.x, z.pos.z) + z.airY;
+        z.pos.y = this._getTerrainHeight(z.pos.x, z.pos.z) + z.airY;
         z.mesh.position.copy(z.pos);
         z.mesh.rotation.set(0, z.yaw, 0);
 
@@ -640,7 +679,7 @@ export class ZombieManager {
         pushOutOfWorldColliders(z.pos, z.radius, worldColliders);
         this._resolveVehicleOBB(z, vehicle, targetInVehicle, callbacks);
 
-        z.pos.y = getTerrainHeight(z.pos.x, z.pos.z);
+        z.pos.y = this._getTerrainHeight(z.pos.x, z.pos.z);
         z.mesh.position.copy(z.pos);
         z.mesh.rotation.set(0, z.yaw, 0);
         z.parts.pivot.position.y = STAND_PIVOT_Y;
@@ -657,36 +696,38 @@ export class ZombieManager {
       }
 
       // --- STATES: IDLE & CHASE ---
-      const dx = targetPos.x - z.pos.x;
-      const dz = targetPos.z - z.pos.z;
-      const dist = Math.hypot(dx, dz);
+      if (!freezeAI) {
+        const dx = targetPos.x - z.pos.x;
+        const dz = targetPos.z - z.pos.z;
+        const dist = Math.hypot(dx, dz);
 
-      const alertDist = z.isHordePack ? 145 : noiseRadius;
-      if (dist < alertDist) {
-        z.state = 'chase';
-      } else if (!z.isHordePack && dist > alertDist + 14) {
-        z.state = 'idle';
-      }
-
-      if (z.state === 'chase') {
-        const spd = z.variant.speed * zoneSpeedMult * (z.isHordePack ? 1.12 : 1.0);
-        if (dist > 0.35) {
-          z.pos.x += (dx / dist) * spd * dt;
-          z.pos.z += (dz / dist) * spd * dt;
-          z.yaw = Math.atan2(-dx, -dz);
+        const alertDist = z.isHordePack ? 145 : noiseRadius;
+        if (dist < alertDist) {
+          z.state = 'chase';
+        } else if (!z.isHordePack && dist > alertDist + 14) {
+          z.state = 'idle';
         }
-      } else {
-        // Silly idle shambling near home spot
-        z.phase += dt * 1.1;
-        const wx = z.homeX + Math.sin(z.phase * 0.6) * 2.5;
-        const wz = z.homeZ + Math.cos(z.phase * 0.5) * 2.5;
-        const wdx = wx - z.pos.x;
-        const wdz = wz - z.pos.z;
-        const wd = Math.hypot(wdx, wdz);
-        if (wd > 0.2) {
-          z.pos.x += (wdx / wd) * 1.2 * dt;
-          z.pos.z += (wdz / wd) * 1.2 * dt;
-          z.yaw = Math.atan2(-wdx, -wdz);
+
+        if (z.state === 'chase') {
+          const spd = z.variant.speed * zoneSpeedMult * (z.isHordePack ? 1.12 : 1.0);
+          if (dist > 0.35) {
+            z.pos.x += (dx / dist) * spd * dt;
+            z.pos.z += (dz / dist) * spd * dt;
+            z.yaw = Math.atan2(-dx, -dz);
+          }
+        } else {
+          // Silly idle shambling near home spot
+          z.phase += dt * 1.1;
+          const wx = z.homeX + Math.sin(z.phase * 0.6) * 2.5;
+          const wz = z.homeZ + Math.cos(z.phase * 0.5) * 2.5;
+          const wdx = wx - z.pos.x;
+          const wdz = wz - z.pos.z;
+          const wd = Math.hypot(wdx, wdz);
+          if (wd > 0.2) {
+            z.pos.x += (wdx / wd) * 1.2 * dt;
+            z.pos.z += (wdz / wd) * 1.2 * dt;
+            z.yaw = Math.atan2(-wdx, -wdz);
+          }
         }
       }
 
@@ -738,8 +779,8 @@ export class ZombieManager {
           } else {
             z.pos.x += pMin;
           }
-          if (z.attackCooldown <= 0) {
-            z.attackCooldown = 1.35;
+          if (!freezeAI && z.attackCooldown <= 0) {
+            z.attackCooldown = attackCd;
             if (callbacks && callbacks.onZombieHit) {
               callbacks.onZombieHit(z, false);
             }
@@ -750,8 +791,13 @@ export class ZombieManager {
       // FINAL HARD CONSTRAINT: Vehicle OBB collision (runs AFTER movement & crowd push so NO zombie can EVER enter the vehicle!)
       this._resolveVehicleOBB(z, vehicle, targetInVehicle, callbacks);
 
+      // Optional arena boundary clamp
+      if (this.env && this.env.clampBounds) {
+        this.env.clampBounds(z.pos);
+      }
+
       // If _resolveVehicleOBB transitioned z into 'ko' or 'stagger', sync immediately
-      z.pos.y = getTerrainHeight(z.pos.x, z.pos.z) + z.airY;
+      z.pos.y = this._getTerrainHeight(z.pos.x, z.pos.z) + z.airY;
       z.mesh.position.copy(z.pos);
       z.mesh.rotation.set(0, z.yaw, 0);
 
@@ -762,11 +808,13 @@ export class ZombieManager {
         z.parts.armR.rotation.x = Math.PI * 0.44;
 
         // Goofy zombie waddle animation
-        z.phase += dt * (z.state === 'chase' ? 2.4 : 0.8);
-        const stride = Math.sin(z.phase * 4.5) * (z.state === 'chase' ? 0.65 : 0.25);
+        if (!freezeAI) {
+          z.phase += dt * (z.state === 'chase' ? 2.4 : 0.8);
+        }
+        const stride = freezeAI ? 0 : Math.sin(z.phase * 4.5) * (z.state === 'chase' ? 0.65 : 0.25);
         z.parts.legL.rotation.x = stride;
         z.parts.legR.rotation.x = -stride;
-        z.parts.head.rotation.z = Math.sin(z.phase * 3.1) * 0.16;
+        z.parts.head.rotation.z = freezeAI ? 0 : Math.sin(z.phase * 3.1) * 0.16;
       }
     }
   }

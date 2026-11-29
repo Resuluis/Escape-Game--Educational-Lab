@@ -203,6 +203,8 @@ class VadiKacisiGame {
     document.getElementById('ico-horde').innerHTML = icon('horde', 13);
 
     document.getElementById('ico-start').innerHTML = icon('play', 16);
+    const labEntryIco = document.getElementById('ico-lab-entry');
+    if (labEntryIco) labEntryIco.innerHTML = icon('lab', 16);
     document.getElementById('ico-resume').innerHTML = icon('play', 16);
     this.ui.icoMute.innerHTML = icon('soundOn', 16);
     document.getElementById('ico-pause-restart').innerHTML = icon('restart', 16);

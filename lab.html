@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vadi Kaçışı 2035 — Atölye / LAB</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/lab/lab.css" />
+  </head>
+  <body class="lab-body">
+    <!-- Top Workshop Navigation Bar -->
+    <header class="lab-topbar">
+      <div class="lab-brand">
+        <span id="ico-lab-brand" class="lab-brand-ico"></span>
+        <div class="lab-brand-text">
+          <span class="lab-brand-kicker">VADİ KAÇIŞI 2035</span>
+          <span class="lab-brand-title">ATÖLYE / LAB</span>
+        </div>
+      </div>
+
+      <nav class="lab-tabs" aria-label="Geliştirme Departmanları">
+        <button class="lab-tab active" data-dept="map">
+          <span class="tab-num">01</span>
+          <span class="tab-ico" data-ico="map"></span>
+          <span class="tab-label">HARİTA LABI</span>
+        </button>
+        <button class="lab-tab" data-dept="vehicle">
+          <span class="tab-num">02</span>
+          <span class="tab-ico" data-ico="car"></span>
+          <span class="tab-label">ARAÇ LABI</span>
+        </button>
+        <button class="lab-tab" data-dept="foot">
+          <span class="tab-num">03</span>
+          <span class="tab-ico" data-ico="zombie"></span>
+          <span class="tab-label">YAYA &amp; ZOMBİ LABI</span>
+        </button>
+        <button class="lab-tab" data-dept="audio">
+          <span class="tab-num">04</span>
+          <span class="tab-ico" data-ico="audio"></span>
+          <span class="tab-label">SES LABI</span>
+        </button>
+      </nav>
+
+      <div class="lab-top-actions">
+        <button id="btn-lab-reset" class="lab-action-btn" title="Aktif Labı Sıfırla (R)">
+          <span id="ico-lab-reset" class="ico-slot"></span>
+          <span>SIFIRLA</span>
+        </button>
+        <a href="./index.html" class="lab-action-btn lab-home-btn" title="Ana Oyuna Dön">
+          <span id="ico-lab-back" class="ico-slot"></span>
+          <span>ANA OYUN</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Main Split Workspace: Interactive Stage (Left) + Department Inspector (Right) -->
+    <main class="lab-workspace">
+      <section class="lab-stage">
+        <!-- Shared 3D WebGL Viewport (used by Map, Vehicle, Foot/Zombie Labs) -->
+        <div id="lab-canvas-host" class="lab-canvas-host"></div>
+
+        <!-- Floating World Overlay Layer (for 3D labels, popups, zombie state tags) -->
+        <div id="lab-overlay-layer" class="lab-overlay-layer"></div>
+
+        <!-- Compact Top-Left Telemetry Strip inside 3D Viewport -->
+        <div id="lab-viewport-hud" class="lab-viewport-hud"></div>
+
+        <!-- Compact Bottom-Left Keybind Hint Bar inside 3D Viewport -->
+        <div id="lab-key-hints" class="lab-key-hints"></div>
+
+        <!-- Audio Lab Full Stage (shown when Department 04 is active) -->
+        <div id="lab-audio-stage" class="lab-audio-stage hidden"></div>
+
+        <!-- Lab Toast Notifications -->
+        <div id="lab-toast-box" class="lab-toast-box"></div>
+      </section>
+
+      <!-- Right Department Inspector Panel -->
+      <aside class="lab-inspector">
+        <div class="inspector-head">
+          <div class="inspector-title-wrap">
+            <span id="inspector-badge" class="inspector-badge">DEPT 01</span>
+            <h2 id="inspector-title" class="inspector-title">Harita Geliştirme Labı</h2>
+          </div>
+          <p id="inspector-desc" class="inspector-desc">
+            Arazi yüksekliği, patika eğrileri, engel colliderları ve prop yerleşimini test et.
+          </p>
+        </div>
+
+        <div id="inspector-body" class="inspector-body"></div>
+      </aside>
+    </main>
+
+    <script type="module" src="/src/lab/labApp.js"></script>
+  </body>
+</html>

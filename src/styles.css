@@ -739,6 +739,22 @@ kbd {
   width: 100%;
 }
 
+.start-actions-row {
+  display: flex;
+  gap: 9px;
+  align-items: stretch;
+}
+
+.start-actions-row .start-cta {
+  flex: 1;
+}
+
+.lab-entry-cta {
+  text-decoration: none;
+  white-space: nowrap;
+  padding: 12px 15px;
+}
+
 /* Pause Sheet */
 .pause-sheet {
   max-width: 390px;

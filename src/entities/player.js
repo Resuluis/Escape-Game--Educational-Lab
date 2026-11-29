@@ -4,8 +4,9 @@ import { getRoadCenterX, getTerrainHeight } from '../world/terrain.js';
 import { testCircleVsVehicleOBB } from './vehicle.js';
 
 export class PlayerCharacter {
-  constructor(scene) {
+  constructor(scene, env = null) {
     this.scene = scene;
+    this.env = env; // Optional environment override for Workshop/Lab arenas
     this.group = new THREE.Group();
     this.position = new THREE.Vector3();
     this.yaw = 0;
@@ -20,6 +21,24 @@ export class PlayerCharacter {
     this._buildMesh();
     this.group.visible = false; // Starts inside the vehicle
     scene.add(this.group);
+  }
+
+  _getTerrainHeight(x, z) {
+    return this.env && this.env.getTerrainHeight ? this.env.getTerrainHeight(x, z) : getTerrainHeight(x, z);
+  }
+
+  _clampPosition() {
+    if (this.env && this.env.clampBounds) {
+      this.env.clampBounds(this.position);
+      return;
+    }
+    const roadX = getRoadCenterX(this.position.z);
+    this.position.x = THREE.MathUtils.clamp(
+      this.position.x,
+      roadX - WORLD.MAX_X_OFFSET,
+      roadX + WORLD.MAX_X_OFFSET
+    );
+    this.position.z = THREE.MathUtils.clamp(this.position.z, WORLD.GOAL_Z - 26, 22);
   }
 
   _buildMesh() {
@@ -189,14 +208,8 @@ export class PlayerCharacter {
       this.walkCycle = 0;
     }
 
-    // Clamp to valley bounds
-    const roadX = getRoadCenterX(this.position.z);
-    this.position.x = THREE.MathUtils.clamp(
-      this.position.x,
-      roadX - WORLD.MAX_X_OFFSET,
-      roadX + WORLD.MAX_X_OFFSET
-    );
-    this.position.z = THREE.MathUtils.clamp(this.position.z, WORLD.GOAL_Z - 26, 22);
+    // Clamp to valley or lab arena bounds
+    this._clampPosition();
 
     // Collisions with props & parked vehicle
     const pRadius = 0.58;
@@ -216,20 +229,22 @@ export class PlayerCharacter {
     }
 
     // Exact OBB collision against parked vehicle (snug around doors, hood & tailgate — zero clipping!)
-    const carHit = testCircleVsVehicleOBB(
-      this.position.x,
-      this.position.z,
-      pRadius,
-      vehicle.position,
-      vehicle.yaw,
-      0.04
-    );
-    if (carHit) {
-      this.position.x += carHit.nx * carHit.penetration;
-      this.position.z += carHit.nz * carHit.penetration;
+    if (vehicle) {
+      const carHit = testCircleVsVehicleOBB(
+        this.position.x,
+        this.position.z,
+        pRadius,
+        vehicle.position,
+        vehicle.yaw,
+        0.04
+      );
+      if (carHit) {
+        this.position.x += carHit.nx * carHit.penetration;
+        this.position.z += carHit.nz * carHit.penetration;
+      }
     }
 
-    this.position.y = getTerrainHeight(this.position.x, this.position.z);
+    this.position.y = this._getTerrainHeight(this.position.x, this.position.z);
     this.group.position.copy(this.position);
     this.group.rotation.y = this.yaw;
 

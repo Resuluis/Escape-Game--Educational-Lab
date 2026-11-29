@@ -126,6 +126,94 @@ const SVG_PATHS = {
     <polygon points="12,3 18.5,12 15,12 19.5,18.5 4.5,18.5 9,12 5.5,12" fill="currentColor"/>
     <rect x="10.7" y="18.5" width="2.6" height="3" fill="currentColor"/>
   `,
+  // Workshop / Lab Department Icons
+  lab: `
+    <path d="M9 3H15M10 3V9L4.5 18.8C4 19.6 4.6 20.5 5.6 20.5H18.4C19.4 20.5 20 19.6 19.5 18.8L14 9V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/>
+    <polygon points="7.4,15 16.6,15 18.6,19 5.4,19" fill="currentColor"/>
+  `,
+  map: `
+    <polygon points="3,6 9,3.5 15,6 21,3.5 21,18 15,20.5 9,18 3,20.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/>
+    <line x1="9" y1="3.5" x2="9" y2="18" stroke="currentColor" stroke-width="1.8"/>
+    <line x1="15" y1="6" x2="15" y2="20.5" stroke="currentColor" stroke-width="1.8"/>
+  `,
+  zombie: `
+    <rect x="5" y="4" width="14" height="13" fill="none" stroke="currentColor" stroke-width="2"/>
+    <rect x="7.8" y="8" width="2.8" height="2.8" fill="currentColor"/>
+    <rect x="13.4" y="7.5" width="3.2" height="3.2" fill="currentColor"/>
+    <rect x="9" y="13" width="6" height="2.2" fill="currentColor"/>
+    <line x1="8" y1="17" x2="8" y2="20.5" stroke="currentColor" stroke-width="2"/>
+    <line x1="16" y1="17" x2="16" y2="20.5" stroke="currentColor" stroke-width="2"/>
+  `,
+  audio: `
+    <line x1="4" y1="10" x2="4" y2="14" stroke="currentColor" stroke-width="2.2"/>
+    <line x1="8" y1="6" x2="8" y2="18" stroke="currentColor" stroke-width="2.2"/>
+    <line x1="12" y1="3.5" x2="12" y2="20.5" stroke="currentColor" stroke-width="2.2"/>
+    <line x1="16" y1="7" x2="16" y2="17" stroke="currentColor" stroke-width="2.2"/>
+    <line x1="20" y1="10" x2="20" y2="14" stroke="currentColor" stroke-width="2.2"/>
+  `,
+  sliders: `
+    <line x1="4" y1="6" x2="20" y2="6" stroke="currentColor" stroke-width="2"/>
+    <rect x="7" y="3.5" width="3.5" height="5" fill="currentColor"/>
+    <line x1="4" y1="12" x2="20" y2="12" stroke="currentColor" stroke-width="2"/>
+    <rect x="14" y="9.5" width="3.5" height="5" fill="currentColor"/>
+    <line x1="4" y1="18" x2="20" y2="18" stroke="currentColor" stroke-width="2"/>
+    <rect x="9" y="15.5" width="3.5" height="5" fill="currentColor"/>
+  `,
+  copy: `
+    <rect x="8.5" y="7.5" width="11.5" height="13" fill="none" stroke="currentColor" stroke-width="2"/>
+    <polyline points="5.5,16 4,16 4,3.5 15.5,3.5 15.5,5" fill="none" stroke="currentColor" stroke-width="2"/>
+  `,
+  back: `
+    <polyline points="11,5 4.5,12 11,19" fill="none" stroke="currentColor" stroke-width="2.2"/>
+    <line x1="5" y1="12" x2="20" y2="12" stroke="currentColor" stroke-width="2.2"/>
+  `,
+  trash: `
+    <line x1="4" y1="6.5" x2="20" y2="6.5" stroke="currentColor" stroke-width="2"/>
+    <path d="M9 6.5V4H15V6.5M6.5 6.5L7.5 20H16.5L17.5 6.5" fill="none" stroke="currentColor" stroke-width="2"/>
+  `,
+  plus: `
+    <line x1="12" y1="4.5" x2="12" y2="19.5" stroke="currentColor" stroke-width="2.4"/>
+    <line x1="4.5" y1="12" x2="19.5" y2="12" stroke="currentColor" stroke-width="2.4"/>
+  `,
+  target: `
+    <circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="12" cy="12" r="2.2" fill="currentColor"/>
+    <line x1="12" y1="2" x2="12" y2="5.5" stroke="currentColor" stroke-width="2"/>
+    <line x1="12" y1="18.5" x2="12" y2="22" stroke="currentColor" stroke-width="2"/>
+    <line x1="2" y1="12" x2="5.5" y2="12" stroke="currentColor" stroke-width="2"/>
+    <line x1="18.5" y1="12" x2="22" y2="12" stroke="currentColor" stroke-width="2"/>
+  `,
+  orbit: `
+    <ellipse cx="12" cy="12" rx="9" ry="4.5" fill="none" stroke="currentColor" stroke-width="1.9" transform="rotate(-24 12 12)"/>
+    <circle cx="12" cy="12" r="2.6" fill="currentColor"/>
+  `,
+  grid: `
+    <rect x="3.5" y="3.5" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"/>
+    <line x1="9.2" y1="3.5" x2="9.2" y2="20.5" stroke="currentColor" stroke-width="1.6"/>
+    <line x1="14.8" y1="3.5" x2="14.8" y2="20.5" stroke="currentColor" stroke-width="1.6"/>
+    <line x1="3.5" y1="9.2" x2="20.5" y2="9.2" stroke="currentColor" stroke-width="1.6"/>
+    <line x1="3.5" y1="14.8" x2="20.5" y2="14.8" stroke="currentColor" stroke-width="1.6"/>
+  `,
+  sun: `
+    <circle cx="12" cy="12" r="4.2" fill="currentColor"/>
+    <line x1="12" y1="2.5" x2="12" y2="5.5" stroke="currentColor" stroke-width="2"/>
+    <line x1="12" y1="18.5" x2="12" y2="21.5" stroke="currentColor" stroke-width="2"/>
+    <line x1="2.5" y1="12" x2="5.5" y2="12" stroke="currentColor" stroke-width="2"/>
+    <line x1="18.5" y1="12" x2="21.5" y2="12" stroke="currentColor" stroke-width="2"/>
+    <line x1="5.2" y1="5.2" x2="7.4" y2="7.4" stroke="currentColor" stroke-width="2"/>
+    <line x1="16.6" y1="16.6" x2="18.8" y2="18.8" stroke="currentColor" stroke-width="2"/>
+    <line x1="18.8" y1="5.2" x2="16.6" y2="7.4" stroke="currentColor" stroke-width="2"/>
+    <line x1="7.4" y1="16.6" x2="5.2" y2="18.8" stroke="currentColor" stroke-width="2"/>
+  `,
+  loop: `
+    <polyline points="17,3.5 20.5,7 17,10.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M20 7H8.5C5.8 7 4 8.8 4 11.5V12" fill="none" stroke="currentColor" stroke-width="2"/>
+    <polyline points="7,20.5 3.5,17 7,13.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M4 17H15.5C18.2 17 20 15.2 20 12.5V12" fill="none" stroke="currentColor" stroke-width="2"/>
+  `,
+  stop: `
+    <rect x="6" y="6" width="12" height="12" fill="currentColor"/>
+  `,
 };
 
 export function icon(name, size = 18, className = '') {

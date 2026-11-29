@@ -63,21 +63,24 @@ export function testCircleVsVehicleOBB(cx, cz, radius, vehiclePos, vehicleYaw, p
 
 // Grounded 2035 American Crew-Cab Electric Pickup (Rivian / F-150 Lightning inspired, low-poly cartoon)
 export class EscapeVehicle {
-  constructor(scene) {
+  constructor(scene, env = null) {
     this.scene = scene;
+    this.env = env; // Optional environment override for Workshop/Lab proving grounds
     this.group = new THREE.Group();
     this.bodyPivot = new THREE.Group();
     this.group.add(this.bodyPivot);
 
-    const startZ = WORLD.START_Z;
-    const startX = getRoadCenterX(startZ);
-    this.position = new THREE.Vector3(startX, getTerrainHeight(startX, startZ), startZ);
+    const startZ = env && env.startZ !== undefined ? env.startZ : WORLD.START_Z;
+    const startX = env && env.startX !== undefined ? env.startX : this._getRoadCenterX(startZ);
+    const startYaw = env && env.startYaw !== undefined ? env.startYaw : getRoadYaw(startZ);
+    this.position = new THREE.Vector3(startX, this._getTerrainHeight(startX, startZ), startZ);
     this.velocity = new THREE.Vector3();
-    this.yaw = getRoadYaw(startZ);
+    this.yaw = startYaw;
     this.speed = 0;
     this.steerAngle = 0;
     this.wheelSpin = 0;
     this.currentSurface = 'trail';
+    this.lastSurfaceInfo = { surface: 'trail', speedMult: 1, dragMult: 1, gripMult: 1, bumpiness: 0.22 };
 
     this.battery = VEHICLE.MAX_BATTERY;
     this.hull = VEHICLE.MAX_HULL;
@@ -110,6 +113,41 @@ export class EscapeVehicle {
     this._tiltQuat = new THREE.Quaternion();
     this.pitchSpring = 0;
     this.rollSpring = 0;
+  }
+
+  _getRoadCenterX(z) {
+    return this.env && this.env.getRoadCenterX ? this.env.getRoadCenterX(z) : getRoadCenterX(z);
+  }
+
+  _getTerrainHeight(x, z) {
+    return this.env && this.env.getTerrainHeight ? this.env.getTerrainHeight(x, z) : getTerrainHeight(x, z);
+  }
+
+  _getTerrainNormal(x, z, target) {
+    return this.env && this.env.getTerrainNormal ? this.env.getTerrainNormal(x, z, target) : getTerrainNormal(x, z, target);
+  }
+
+  _getSurfaceInfo(x, z) {
+    return this.env && this.env.getSurfaceInfo ? this.env.getSurfaceInfo(x, z) : getSurfaceInfo(x, z);
+  }
+
+  setPaintColor(hex) {
+    if (this.paintMat) this.paintMat.color.setHex(hex);
+  }
+
+  clearPassengers() {
+    this.passengerMeshes.forEach((m) => this.bodyPivot.remove(m));
+    this.passengerMeshes = [];
+  }
+
+  setPose(x, z, yaw = 0) {
+    this.position.set(x, this._getTerrainHeight(x, z), z);
+    this.yaw = yaw;
+    this.speed = 0;
+    this.velocity.set(0, 0, 0);
+    this.steerAngle = 0;
+    this.group.position.copy(this.position);
+    this.group.rotation.set(0, this.yaw, 0);
   }
 
   _buildPickupMesh() {
@@ -469,13 +507,13 @@ export class EscapeVehicle {
         }
       }
       if (!blocked) {
-        return new THREE.Vector3(x, getTerrainHeight(x, z), z);
+        return new THREE.Vector3(x, this._getTerrainHeight(x, z), z);
       }
     }
 
     const fallbackX = this.position.x - cos * 2.65;
     const fallbackZ = this.position.z + sin * 2.65;
-    return new THREE.Vector3(fallbackX, getTerrainHeight(fallbackX, fallbackZ), fallbackZ);
+    return new THREE.Vector3(fallbackX, this._getTerrainHeight(fallbackX, fallbackZ), fallbackZ);
   }
 
   getHoodWorldPosition() {
@@ -531,8 +569,9 @@ export class EscapeVehicle {
       this.battery = Math.min(VEHICLE.MAX_BATTERY, this.battery + VEHICLE.SOLAR_TRICKLE * dt);
     }
 
-    const surf = getSurfaceInfo(this.position.x, this.position.z);
+    const surf = this._getSurfaceInfo(this.position.x, this.position.z);
     this.currentSurface = surf.surface;
+    this.lastSurfaceInfo = surf;
 
     const maxSpeed =
       VEHICLE.MAX_SPEED *
@@ -583,24 +622,30 @@ export class EscapeVehicle {
     this.position.x += this.velocity.x * dt;
     this.position.z += this.velocity.z * dt;
 
-    // Valley bounds
-    const roadX = getRoadCenterX(this.position.z);
-    const minX = roadX - WORLD.MAX_X_OFFSET;
-    const maxX = roadX + WORLD.MAX_X_OFFSET;
-    if (this.position.x < minX) {
-      this.position.x = minX;
-      this.speed *= 0.85;
-    } else if (this.position.x > maxX) {
-      this.position.x = maxX;
-      this.speed *= 0.85;
-    }
-    if (this.position.z > 22) {
-      this.position.z = 22;
-      this.speed *= 0.5;
-    }
-    if (this.position.z < WORLD.GOAL_Z - 26) {
-      this.position.z = WORLD.GOAL_Z - 26;
-      this.speed *= 0.5;
+    // Valley or Lab bounds
+    if (this.env && this.env.clampBounds) {
+      if (this.env.clampBounds(this.position)) {
+        this.speed *= 0.65;
+      }
+    } else {
+      const roadX = this._getRoadCenterX(this.position.z);
+      const minX = roadX - WORLD.MAX_X_OFFSET;
+      const maxX = roadX + WORLD.MAX_X_OFFSET;
+      if (this.position.x < minX) {
+        this.position.x = minX;
+        this.speed *= 0.85;
+      } else if (this.position.x > maxX) {
+        this.position.x = maxX;
+        this.speed *= 0.85;
+      }
+      if (this.position.z > 22) {
+        this.position.z = 22;
+        this.speed *= 0.5;
+      }
+      if (this.position.z < WORLD.GOAL_Z - 26) {
+        this.position.z = WORLD.GOAL_Z - 26;
+        this.speed *= 0.5;
+      }
     }
 
     // Smooth sliding collision
@@ -624,8 +669,8 @@ export class EscapeVehicle {
       }
     }
 
-    this.position.y = getTerrainHeight(this.position.x, this.position.z);
-    const normal = getTerrainNormal(this.position.x, this.position.z, this._tmpNormal);
+    this.position.y = this._getTerrainHeight(this.position.x, this.position.z);
+    const normal = this._getTerrainNormal(this.position.x, this.position.z, this._tmpNormal);
 
     this._yawQuat.setFromAxisAngle(this._tmpUp, this.yaw);
     this._tiltQuat.setFromUnitVectors(this._tmpUp, normal);
