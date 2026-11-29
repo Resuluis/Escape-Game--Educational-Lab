@@ -680,6 +680,21 @@ body.lab-body {
   font-variant-numeric: tabular-nums;
 }
 
+.stat-box.part-bent {
+  background: #fef3c7;
+  border-color: var(--ochre-deep);
+}
+.stat-box.part-bent .stat-v {
+  color: #b45309;
+}
+.stat-box.part-off {
+  background: #fee2e2;
+  border-color: var(--alert-deep);
+}
+.stat-box.part-off .stat-v {
+  color: var(--alert-deep);
+}
+
 /* Color Swatches (Vehicle Paint Workshop) */
 .swatch-row {
   display: flex;
@@ -711,6 +726,151 @@ body.lab-body {
   font-size: 11px;
   line-height: 1.4;
   color: var(--ink);
+}
+
+/* Garage Vehicle Model Cards & Upgrade Toggles */
+.garage-model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.garage-model-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 9px;
+  background: var(--paper-alt);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 0 var(--ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.06s ease, background 0.1s ease;
+}
+
+.garage-model-btn:hover {
+  background: #fff;
+}
+
+.garage-model-btn.active {
+  background: var(--slate-dark);
+  color: var(--paper);
+  border-color: var(--ochre);
+}
+
+.gm-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.gm-name {
+  font-size: 11.5px;
+  font-weight: 900;
+}
+
+.gm-cap {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--ochre);
+  color: #fff;
+}
+
+.gm-bars {
+  display: flex;
+  gap: 8px;
+  font-size: 10px;
+  font-weight: 800;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+.upgrade-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.upgrade-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--paper-alt);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 0 var(--ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.upgrade-btn:hover {
+  background: #fff;
+}
+
+.upgrade-btn.active {
+  background: #e1f2d5;
+  border-color: var(--pine-deep);
+}
+
+.up-ico {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--slate-dark);
+  color: var(--paper);
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.upgrade-btn.active .up-ico {
+  background: var(--pine);
+  color: #fff;
+}
+
+.up-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.up-name {
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.up-desc {
+  font-size: 9.5px;
+  line-height: 1.25;
+  color: var(--ink-soft);
+}
+
+.up-state {
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  white-space: nowrap;
+}
+
+.upgrade-btn.active .up-state {
+  background: var(--pine);
+  color: #fff;
+  border-color: var(--pine-deep);
 }
 
 /* ==========================================================================

@@ -204,6 +204,9 @@ export function buildWorld(scene) {
           x: lx + axisX * offset,
           z: ob.z + axisZ * offset,
           radius: logRad + 0.24,
+          kind: 'log',
+          climbable: true,
+          propHeight: 0.48,
         });
       });
 
@@ -213,7 +216,7 @@ export function buildWorld(scene) {
       stump.position.set(stumpX, getTerrainHeight(stumpX, ob.z) - 0.05, ob.z);
       stump.rotation.y = rand() * Math.PI * 2;
       scene.add(stump);
-      colliders.push({ x: stumpX, z: ob.z, radius: 0.72 });
+      colliders.push({ x: stumpX, z: ob.z, radius: 0.72, kind: 'stump', climbable: true, propHeight: 0.45 });
     } else if (ob.kind === 'boulder') {
       // Trail-edge boulder encroaching into one side of the patika
       const r = 1.15 + rand() * 0.45;
@@ -223,7 +226,7 @@ export function buildWorld(scene) {
       rock.position.set(bx, getTerrainHeight(bx, ob.z) - 0.18, ob.z);
       rock.rotation.y = rand() * Math.PI * 2;
       scene.add(rock);
-      colliders.push({ x: bx, z: ob.z, radius: r * 0.84 });
+      colliders.push({ x: bx, z: ob.z, radius: r * 0.84, kind: 'boulder', climbable: true, propHeight: r * 0.56 });
 
       // Smaller companion stone right outside it
       const r2 = 0.75 + rand() * 0.3;
@@ -231,7 +234,7 @@ export function buildWorld(scene) {
       const rock2 = createBoulder(r2, true);
       rock2.position.set(bx2, getTerrainHeight(bx2, ob.z - 1.4) - 0.12, ob.z - 1.4);
       scene.add(rock2);
-      colliders.push({ x: bx2, z: ob.z - 1.4, radius: r2 * 0.82 });
+      colliders.push({ x: bx2, z: ob.z - 1.4, radius: r2 * 0.82, kind: 'boulder', climbable: true, propHeight: r2 * 0.52 });
     } else if (ob.kind === 'pinch') {
       // Narrow rocky canyon gate framing BOTH banks of the trail (clear opening >= 5.2m!)
       [-1, 1].forEach((s) => {
@@ -243,7 +246,7 @@ export function buildWorld(scene) {
         rock.position.set(bx, getTerrainHeight(bx, pz) - 0.18, pz);
         rock.rotation.y = rand() * Math.PI * 2;
         scene.add(rock);
-        colliders.push({ x: bx, z: pz, radius: r * 0.85 });
+        colliders.push({ x: bx, z: pz, radius: r * 0.85, kind: 'boulder', climbable: r <= 1.45, propHeight: r * 0.58 });
       });
 
       // Subtle warning trail marker ahead of the pinch
@@ -275,11 +278,19 @@ export function buildWorld(scene) {
     if (Math.abs(slope) > 0.34 && !isClearZone(getRoadCenterX(z), z, 11)) {
       const outerSide = slope > 0 ? -1 : 1;
       const fx = trailOffsetToWorldX(z, outerSide * (halfW + 2.2));
-      const barrier = z < -420 ? createGuardRail(6.0) : createWoodenFence(4.0);
+      const isGuardRail = z < -420;
+      const barrier = isGuardRail ? createGuardRail(6.0) : createWoodenFence(4.0);
       barrier.position.set(fx, getTerrainHeight(fx, z) - 0.05, z);
       barrier.rotation.y = yaw + Math.PI / 2;
       scene.add(barrier);
-      colliders.push({ x: fx, z, radius: 1.35 });
+      colliders.push({
+        x: fx,
+        z,
+        radius: 1.35,
+        kind: isGuardRail ? 'guardrail' : 'fence',
+        climbable: true,
+        propHeight: isGuardRail ? 0.52 : 0.42,
+      });
     } else if (rand() < 0.28 && !isClearZone(bx, z, 9)) {
       const sx = trailOffsetToWorldX(z, -side * (halfW + 2.5));
       const sign = createSignpost();
@@ -392,13 +403,13 @@ export function buildWorld(scene) {
           rock.position.set(bx, getTerrainHeight(bx, bz) - 0.15, bz);
           rock.rotation.y = rand() * Math.PI * 2;
           scene.add(rock);
-          colliders.push({ x: bx, z: bz, radius: r * 0.85 });
+          colliders.push({ x: bx, z: bz, radius: r * 0.85, kind: 'boulder', climbable: r <= 1.6, propHeight: r * 0.58 });
         } else {
           const stump = createStump();
           stump.position.set(bx, getTerrainHeight(bx, bz) - 0.05, bz);
           stump.rotation.y = rand() * Math.PI * 2;
           scene.add(stump);
-          colliders.push({ x: bx, z: bz, radius: 0.72 });
+          colliders.push({ x: bx, z: bz, radius: 0.72, kind: 'stump', climbable: true, propHeight: 0.45 });
         }
       }
     }
@@ -446,7 +457,7 @@ export function buildWorld(scene) {
     fence.position.set(fx, getTerrainHeight(fx, z + 2.2), z + 2.2);
     fence.rotation.y = side > 0 ? Math.PI / 2 + 0.25 : -Math.PI / 2 - 0.25;
     scene.add(fence);
-    colliders.push({ x: fx, z: z + 2.2, radius: 1.5 });
+    colliders.push({ x: fx, z: z + 2.2, radius: 1.5, kind: 'fence', climbable: true, propHeight: 0.42 });
 
     const tent = createTent(idx % 2 === 1);
     const tx = cx + side * 2.5;

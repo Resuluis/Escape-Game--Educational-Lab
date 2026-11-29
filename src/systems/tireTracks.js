@@ -88,12 +88,22 @@ export class TireTrackManager {
     this._yawQuat = new THREE.Quaternion();
   }
 
-  // Calculate world positions of rear wheels
+  // Calculate world positions of rear wheels (adapts to all vehicle models)
   _getRearWheelPositions(vehicle) {
+    if (typeof vehicle.getRearWheelWorldPositions === 'function') {
+      const rw = vehicle.getRearWheelWorldPositions();
+      if (rw && rw.length >= 2) {
+        return {
+          left: { x: rw[0].x, z: rw[0].z },
+          right: { x: rw[1].x, z: rw[1].z },
+        };
+      }
+    }
+
     const cos = Math.cos(vehicle.yaw);
     const sin = Math.sin(vehicle.yaw);
 
-    // Rear wheel offsets matching vehicle.js: x: +-1.14, z: +1.54
+    // Rear wheel offsets fallback matching default pickup: x: +-1.14, z: +1.54
     const lOffX = -1.14;
     const rOffX = 1.14;
     const rearZ = 1.54;
@@ -151,8 +161,14 @@ export class TireTrackManager {
       }
     }
 
-    // 2. Drop new tire tracks when vehicle is rolling (skip underwater)
-    if (!vehicle || Math.abs(vehicle.speed) < 0.6 || vehicle.currentSurface === 'water') {
+    // 2. Drop new tire tracks when vehicle is rolling on ground (skip airborne, flipped, or underwater)
+    if (
+      !vehicle ||
+      Math.abs(vehicle.speed) < 0.6 ||
+      vehicle.currentSurface === 'water' ||
+      (vehicle.airY && vehicle.airY > 0.08) ||
+      vehicle.isFlipped
+    ) {
       this.hasLastPos = false;
       return;
     }
